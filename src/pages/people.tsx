@@ -198,8 +198,8 @@ function RegisterStudentModal({ onClose, onSaved }: { onClose: () => void; onSav
   const { db, yearId, update, toast, reconnect } = useApp();
   const [f, setF] = useState({
     firstName: "", middleName: "", lastName: "", gender: "Male" as "Male" | "Female", dob: "", address: "",
-    gFather: "", gPhone: "", classId: "c8", sectionId: "", admDate: todayISO(), prevSchool: "",
-    makeLogin: true, username: "", password: "stud123",
+    gFather: "", gPhone: "", classId: db.classes[0]?.id ?? "", sectionId: "", admDate: todayISO(), prevSchool: "",
+    makeLogin: true, username: "", password: "",
   });
   const set = (k: string, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const [conflict, setConflict] = useState<User | null>(null);
@@ -2153,12 +2153,28 @@ export function TeachersPage() {
     email: string;
   } | null>(null);
 
-  const [asg, setAsg] = useState({
-    classId: "c8",
-    sectionId: "sec8b",
-    subjectId: "math",
-    teacherId: "t1",
+  // Defaults come from whatever exists in the database — never from fixed ids.
+  const [asg, setAsg] = useState(() => {
+    const c = db.classes[0];
+    return {
+      classId: c?.id ?? "",
+      sectionId: c?.sections[0]?.id ?? "",
+      subjectId: db.subjects[0]?.id ?? "",
+      teacherId: db.teachers[0]?.id ?? "",
+    };
   });
+  // Data loads after first render; fill any blank (or no-longer-valid) pick
+  // once the real classes / subjects / teachers arrive.
+  useEffect(() => {
+    setAsg((p) => {
+      const cls = db.classes.find((c) => c.id === p.classId) ?? db.classes[0];
+      const sec = cls?.sections.find((x) => x.id === p.sectionId) ?? cls?.sections[0];
+      const sub = db.subjects.find((x) => x.id === p.subjectId) ?? db.subjects[0];
+      const tea = db.teachers.find((x) => x.id === p.teacherId) ?? db.teachers[0];
+      const next = { classId: cls?.id ?? "", sectionId: sec?.id ?? "", subjectId: sub?.id ?? "", teacherId: tea?.id ?? "" };
+      return next.classId === p.classId && next.sectionId === p.sectionId && next.subjectId === p.subjectId && next.teacherId === p.teacherId ? p : next;
+    });
+  }, [db.classes, db.subjects, db.teachers]);
 
   if (
     !hasPermission(db, currentUser, "teachers.view")

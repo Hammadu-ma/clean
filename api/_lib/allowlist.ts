@@ -56,6 +56,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   get_reference: { read: true, args: { p_year_id: ID } },
   my_scope: { read: true, args: { p_year_id: ID } },
   my_permissions: { read: true, args: {} },
+  get_year_grade_flags: { read: true, args: {} },
 
   /* ---------- students ---------- */
   list_students: {

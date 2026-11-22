@@ -218,6 +218,16 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_values: { type: "json", maxKeys: 100 },
     },
   },
+  export_marksheet: {
+    read: true,
+    rateLimit: 30,
+    args: { p_structure_id: { type: "string", maxLength: 128 } },
+  },
+  bulk_save_marks: {
+    read: false,
+    rateLimit: 30,
+    args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 2 } },
+  },
   save_register: {
     read: false,
     rateLimit: 60,

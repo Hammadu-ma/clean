@@ -58,6 +58,8 @@ const { FamiliesPage, GuardianFeesPage, ProfilePage, StudentProfilePage, Student
 
 const bulkImport = named(() => import("./pages/bulkImport"));
 const { BulkStudentsPage } = bulkImport;
+const bulkMarks = named(() => import("./pages/bulkMarks"));
+const { BulkMarksPage } = bulkMarks;
 
 const academics = named(() => import("./pages/academics"));
 const {
@@ -188,6 +190,7 @@ export default function App() {
             <Route path="/admin/grade-configuration" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><GradeConfigurationPage /></Guard>} />
             <Route path="/admin/timetable" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><TimetablePage /></Guard>} />
             <Route path="/admin/marks" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><MarkEntryPage /></Guard>} />
+            <Route path="/admin/marks-import" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><BulkMarksPage /></Guard>} />
             <Route path="/admin/assignments" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="assignments.view permission"><AssignmentsPage /></Guard>} />
             <Route path="/admin/homework" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="homework.view permission"><HomeworkPage /></Guard>} />
             <Route path="/admin/reports" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="results.view permission"><ReportsPage /></Guard>} />
@@ -202,6 +205,7 @@ export default function App() {
             <Route path="/teacher/students/:id" element={<Guard roles={["teacher"]} required="Teacher"><StudentProfilePage /></Guard>} />
             <Route path="/teacher/attendance" element={<Guard roles={["teacher"]} required="Teacher"><AttendancePage /></Guard>} />
             <Route path="/teacher/marks" element={<Guard roles={["teacher"]} required="Teacher"><MarkEntryPage /></Guard>} />
+            <Route path="/teacher/marks-import" element={<Guard roles={["teacher"]} required="Teacher"><BulkMarksPage /></Guard>} />
             <Route path="/teacher/assignments" element={<Guard roles={["teacher"]} required="Teacher"><AssignmentsPage /></Guard>} />
             <Route path="/teacher/homework" element={<Guard roles={["teacher"]} required="Teacher"><HomeworkPage /></Guard>} />
 

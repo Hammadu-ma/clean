@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Banknote, Bell, CalendarCheck2, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
@@ -9,8 +10,9 @@ import {
 import { homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
-import { Chip, RoleBadge, SchoolLogo, UserAvatar } from "./ui";
-import type { AppNotification, Role } from "./types";
+import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
+import { peekSession } from "./lib/session";
+import type { AppNotification, Role, User as AppUser } from "./types";
 
 interface NavItem {
   to: string;
@@ -143,7 +145,7 @@ function Clock() {
 }
 
 export function AppShell() {
-  const { db, currentUser, yearId, setYear, ui, dismissToast, update } = useApp();
+  const { db, currentUser: realUser, sessionChecked, yearId, setYear, ui, dismissToast, update } = useApp();
   // Notifications are global header state, so keep exactly one live notification
   // loader mounted from the shell rather than creating another SSE stream on the
   // notifications page itself.
@@ -158,10 +160,10 @@ export function AppShell() {
   // while the app is open. The first hydrated notification batch is marked as
   // seen so existing notifications never flash as if they were new.
   useEffect(() => {
-    if (!notificationsLoaded || !currentUser) return;
-    const currentIds = new Set(db.notifications.filter((n) => notificationBelongsToUser(n, currentUser)).map((n) => n.id));
-    if (notificationUserIdRef.current !== currentUser.id) {
-      notificationUserIdRef.current = currentUser.id;
+    if (!notificationsLoaded || !realUser) return;
+    const currentIds = new Set(db.notifications.filter((n) => notificationBelongsToUser(n, realUser)).map((n) => n.id));
+    if (notificationUserIdRef.current !== realUser.id) {
+      notificationUserIdRef.current = realUser.id;
       seenNotificationIdsRef.current = currentIds;
       notificationWatcherReadyRef.current = true;
       setIncomingNotification(null);
@@ -174,7 +176,7 @@ export function AppShell() {
     }
 
     const fresh = db.notifications
-      .filter((n) => notificationBelongsToUser(n, currentUser) && !seenNotificationIdsRef.current.has(n.id))
+      .filter((n) => notificationBelongsToUser(n, realUser) && !seenNotificationIdsRef.current.has(n.id))
       .sort((a, b) => a.at.localeCompare(b.at));
 
     seenNotificationIdsRef.current = currentIds;
@@ -188,7 +190,7 @@ export function AppShell() {
     return () => {
       if (incomingTimerRef.current) clearTimeout(incomingTimerRef.current);
     };
-  }, [db.notifications, currentUser?.id, notificationsLoaded]);
+  }, [db.notifications, realUser?.id, notificationsLoaded]);
   const nav = useNavigate();
   const loc = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -211,7 +213,16 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toastId]);
 
-  if (!currentUser) return <Navigate to="/login" replace />;
+  // While the session check is still in flight, paint the real shell (sidebar +
+  // header) from the non-secret hint cookie instead of bouncing to /login or
+  // blanking the screen. Only the page content shows loading skeletons. The
+  // hint is rendering-only: real access is still decided by the server.
+  const hint = !realUser && !sessionChecked ? peekSession() : null;
+  if (!realUser && !hint) return <Navigate to="/login" replace />;
+  const currentUser: AppUser = realUser ?? {
+    id: "", name: hint!.name, username: "", password: "", role: hint!.role, roleId: hint!.role,
+    status: "active", createdAt: "",
+  } as AppUser;
 
   // Each role's own list first — unchanged from before, so the ordinary
   // case (someone with exactly their role's usual permissions) looks
@@ -392,7 +403,9 @@ export function AppShell() {
       </header>
 
       <main className="px-4 py-6 sm:px-6 lg:px-8">
-        <Outlet />
+        <Suspense fallback={<ShellContentLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {incomingNotification && (
@@ -437,6 +450,18 @@ export function AppShell() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+
+/** In-content loader: lives inside <main>, so the sidebar and header stay put
+ *  while a page chunk or the first data batch is loading. */
+export function ShellContentLoading() {
+  return (
+    <div className="anim-rise">
+      <div className="mb-4"><SkeletonCards n={4} /></div>
+      <SkeletonPanel rows={6} />
     </div>
   );
 }

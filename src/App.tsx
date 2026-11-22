@@ -4,7 +4,7 @@ import { Compass } from "lucide-react";
 import { AppProvider, homePathFor, useApp } from "./store";
 import { AcademicYearProvider } from "./lib/yearContext";
 import type { Role } from "./types";
-import { AppShell } from "./Layout";
+import { AppShell, ShellContentLoading } from "./Layout";
 import { AccessDenied, LoginPage } from "./pages/Auth";
 import { ConfirmProvider, SkeletonCards, SkeletonPanel } from "./ui";
 
@@ -96,7 +96,8 @@ function CheckingSession() {
 /** Route-level authorization: checks the signed-in role, blocks everything else. */
 function Guard({ roles, required, children }: { roles: Role[]; required?: string; children: ReactNode }) {
   const { currentUser, sessionChecked } = useApp();
-  if (!sessionChecked) return <CheckingSession />;
+  // Inside the shell: keep the sidebar, show skeletons only in the content area.
+  if (!sessionChecked) return <ShellContentLoading />;
   if (!currentUser) return <Navigate to="/login" replace />;
   if (!roles.includes(currentUser.role)) {
     return <AccessDenied required={required ?? roles.map((r) => r[0].toUpperCase() + r.slice(1)).join(" / ")} />;

@@ -206,11 +206,11 @@ export function StaffAttendancePage() {
           ) : (dayQ.data ?? []).length === 0 ? (
             <EmptyState icon={<Users className="h-6 w-6" />} title="No staff yet" body="Active admin and teacher accounts appear here." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+              <table className="w-full min-w-[760px] whitespace-nowrap">
                 <thead>
                   <tr className="border-b border-mist">
-                    <th className={thCls()}>{t("Name")}</th>
+                    <th className={`${thCls()} sticky left-0 z-10 bg-card`}>{t("Name")}</th>
                     <th className={thCls()}>{t("Status")}</th>
                     <th className={thCls()}>{t("How")}</th>
                     <th className={thCls()}>{t("Mark manually")}</th>
@@ -219,7 +219,7 @@ export function StaffAttendancePage() {
                 <tbody>
                   {(dayQ.data ?? []).map((r) => (
                     <tr key={r.profile_id} className="border-b border-mist/60 last:border-0">
-                      <td className={tdCls()}>
+                      <td className={`${tdCls()} sticky left-0 z-10 bg-card`}>
                         <p className="font-semibold text-ink">{r.full_name}</p>
                         <p className="text-[11px] capitalize text-soft">{r.role}</p>
                       </td>
@@ -230,7 +230,7 @@ export function StaffAttendancePage() {
                         {r.recorded ? (r.method === "qr" ? `QR ${timeOf(r.checked_in_at)}` : `${t("Manual")}${r.checked_in_at ? " " + timeOf(r.checked_in_at) : ""}`) : "—"}
                       </td>
                       <td className={tdCls()}>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex gap-1.5">
                           {(["present", "late", "excused", "absent"] as Status[]).map((s) => {
                             const active = r.recorded && r.status === s;
                             return (
@@ -238,7 +238,7 @@ export function StaffAttendancePage() {
                                 key={s}
                                 disabled={setStatus.isPending}
                                 onClick={() => setStatus.mutate({ profileId: r.profile_id, status: s })}
-                                className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-bold transition-all disabled:cursor-not-allowed ${
+                                className={`cursor-pointer rounded-md border px-3 py-1.5 text-[11.5px] font-bold transition-all disabled:cursor-not-allowed ${
                                   active
                                     ? s === "present" ? "border-pine-700 bg-pine-700 text-white" : s === "late" ? "border-gold-500 bg-gold-500 text-white" : s === "excused" ? "border-steel-700 bg-steel-700 text-white" : "border-rust-600 bg-rust-600 text-white"
                                     : "border-mist bg-card text-soft hover:border-pine-300"
@@ -279,11 +279,11 @@ export function StaffAttendancePage() {
           ) : (summaryQ.data ?? []).length === 0 ? (
             <EmptyState icon={<CalendarCheck2 className="h-6 w-6" />} title="Nothing to show" body="No staff or no school days in this range." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+              <table className="w-full min-w-[680px] whitespace-nowrap">
                 <thead>
                   <tr className="border-b border-mist">
-                    <th className={thCls()}>{t("Name")}</th>
+                    <th className={`${thCls()} sticky left-0 z-10 bg-card`}>{t("Name")}</th>
                     <th className={thCls()}>{t("Present")}</th>
                     <th className={thCls()}>{t("Late")}</th>
                     <th className={thCls()}>{t("Excused")}</th>
@@ -295,7 +295,7 @@ export function StaffAttendancePage() {
                 <tbody>
                   {(summaryQ.data ?? []).map((r) => (
                     <tr key={r.profile_id} className="border-b border-mist/60 last:border-0">
-                      <td className={tdCls()}><p className="font-semibold text-ink">{r.full_name}</p><p className="text-[11px] capitalize text-soft">{r.role}</p></td>
+                      <td className={`${tdCls()} sticky left-0 z-10 bg-card`}><p className="font-semibold text-ink">{r.full_name}</p><p className="text-[11px] capitalize text-soft">{r.role}</p></td>
                       <td className={tdCls()}>{r.present}</td>
                       <td className={tdCls()}>{r.late}</td>
                       <td className={tdCls()}>{r.excused}</td>

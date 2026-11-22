@@ -2888,45 +2888,96 @@ function usePeopleGroup(): boolean {
   return loaded;
 }
 
-/* ================= families (admin) ================= */
+/* ================= families (derived from student records) =================
+ * A "family" is every student who shares the same guardian (matched on phone
+ * number, falling back to guardian name). It exists whether or not the
+ * guardian has a login. A login (guardian account) is optional and is linked
+ * to the family through its children. */
+type Family = {
+  key: string;
+  name: string;
+  relation: string;
+  phone: string;
+  address: string;
+  mother: string;
+  children: Student[];
+  account?: User;
+};
+
+const onlyDigits = (s?: string | null) => (s ?? "").replace(/\D/g, "");
+const phoneKey = (s?: string | null) => {
+  const d = onlyDigits(s);
+  return d.length >= 7 ? d.slice(-9) : "";
+};
+const familyKeyOf = (g: { father?: string | null; phone?: string | null }) => {
+  const p = phoneKey(g.phone);
+  return p ? `p${p}` : `n${(g.father ?? "").trim().toLowerCase().replace(/\s+/g, "-")}`;
+};
+
+function buildFamilies(db: DB): Family[] {
+  const map = new Map<string, Family>();
+  for (const st of db.students) {
+    const g = st.guardian;
+    const hasName = !!g.father?.trim();
+    const key = !hasName && !phoneKey(g.phone) ? `s${st.id}` : familyKeyOf(g);
+    let f = map.get(key);
+    if (!f) {
+      f = {
+        key,
+        name: g.father?.trim() || "Guardian not recorded",
+        relation: g.relation || "",
+        phone: g.phone ?? "",
+        address: g.address ?? "",
+        mother: g.mother ?? "",
+        children: [],
+      };
+      map.set(key, f);
+    }
+    f.children.push(st);
+    if (!f.address && g.address) f.address = g.address;
+    if (!f.mother && g.mother) f.mother = g.mother;
+  }
+
+  const accounts = db.users.filter((u) => u.role === "guardian");
+  const byChild = new Map<string, User>();
+  const byPhone = new Map<string, User>();
+  for (const u of accounts) {
+    for (const c of u.childrenIds ?? []) byChild.set(c, u);
+    const p = phoneKey(u.phone);
+    if (p) byPhone.set(p, u);
+  }
+  const used = new Set<string>();
+  for (const f of map.values()) {
+    const u = f.children.map((c) => byChild.get(c.id)).find(Boolean) ?? byPhone.get(phoneKey(f.phone));
+    if (u) {
+      f.account = u;
+      used.add(u.id);
+    }
+  }
+  // Guardian logins that aren't linked to any student record still appear.
+  for (const u of accounts) {
+    if (used.has(u.id)) continue;
+    map.set(`u${u.id}`, {
+      key: `u${u.id}`, name: u.name, relation: "", phone: u.phone ?? "", address: "", mother: "", children: [], account: u,
+    });
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const familyPath = (key: string) => `/admin/families/${encodeURIComponent(key)}`;
+const FAMILY_PAGE_SIZE = 50;
+
 export function FamiliesPage() {
-  const {
-    db,
-    currentUser,
-    update,
-    toast,
-    reconnect,
-  } = useApp();
-  const peopleLoaded = usePeopleGroup();
+  const { db, currentUser } = useApp();
+  const navigate = useNavigate();
+  const loaded = usePeopleGroup();
+  const [q, setQ] = useState("");
+  const [classId, setClassId] = useState("");
+  const [login, setLogin] = useState<"all" | "with" | "without">("all");
+  const [page, setPage] = useState(0);
+  const families = useMemo(() => buildFamilies(db), [db.students, db.users]);
 
-  const [edit, setEdit] = useState<{
-    id?: string;
-    name: string;
-    username: string;
-    password: string;
-    phone: string;
-    email: string;
-    childrenIds: string[];
-  } | null>(null);
-
-  const guardians = db.users.filter(
-    (u) => u.role === "guardian"
-  );
-
-  /*
-   * IMPORTANT:
-   * This hook must be before the permission return.
-   */
-  const [conflict, setConflict] =
-    useState<User | null>(null);
-
-  if (
-    !hasPermission(
-      db,
-      currentUser,
-      "families.view"
-    )
-  ) {
+  if (!hasPermission(db, currentUser, "families.view")) {
     return (
       <AccessDenied
         required="families.view"
@@ -2935,490 +2986,381 @@ export function FamiliesPage() {
     );
   }
 
-  const canManageGuardians = hasPermission(
-    db,
-    currentUser,
-    "users.manage"
-  );
-
-  const toggleChild = (id: string) =>
-    setEdit(
-      (p) =>
-        p && {
-          ...p,
-          childrenIds: p.childrenIds.includes(
-            id
-          )
-            ? p.childrenIds.filter(
-                (x) => x !== id
-              )
-            : [
-                ...p.childrenIds,
-                id,
-              ],
-        }
+  const term = q.trim().toLowerCase();
+  const termDigits = onlyDigits(q);
+  const rows = families.filter((f) => {
+    if (login === "with" && !f.account) return false;
+    if (login === "without" && f.account) return false;
+    if (classId && !f.children.some((c) => c.enrollment?.classId === classId)) return false;
+    if (!term) return true;
+    return (
+      f.name.toLowerCase().includes(term) ||
+      (termDigits.length >= 3 && onlyDigits(f.phone).includes(termDigits)) ||
+      f.children.some((c) => fullName(c).toLowerCase().includes(term) || (c.regId ?? "").toLowerCase().includes(term))
     );
-
-  const finalizeSave = async (
-    loginUsername: string,
-    loginPassword: string,
-    replaceId?: string
-  ) => {
-    if (!edit) return;
-
-    const isNew = !edit.id;
-    const passwordToSet =
-      loginPassword.trim();
-
-    const errors = await update((d) => {
-      if (replaceId) {
-        const ridx = d.users.findIndex(
-          (u) => u.id === replaceId
-        );
-
-        if (ridx >= 0) {
-          d.users.splice(ridx, 1);
-        }
-      }
-
-      if (edit.id) {
-        const u = d.users.find(
-          (x) => x.id === edit.id
-        )!;
-
-        u.name = edit.name.trim();
-        u.username = loginUsername;
-        u.password = "";
-        u.phone = edit.phone.trim();
-        u.email = edit.email.trim();
-        u.childrenIds =
-          edit.childrenIds;
-      } else {
-        d.users.push({
-          id: uid(),
-          name: edit.name.trim(),
-          username: loginUsername,
-          password: passwordToSet,
-          role: "guardian",
-          roleId: "guardian",
-          status: "active",
-          phone: edit.phone.trim(),
-          email: edit.email.trim(),
-          childrenIds:
-            edit.childrenIds,
-          createdAt: todayISO(),
-        });
-      }
-    });
-
-    if (errors.length) {
-      toast(
-        describeSyncErrors(errors),
-        "warn"
-      );
-      return;
-    }
-
-    if (!isNew && passwordToSet) {
-      try {
-        await changeUserPassword(
-          edit.id!,
-          passwordToSet
-        );
-      } catch (e) {
-        toast(
-          `Guardian saved, but password was not changed: ${
-            (e as Error).message
-          }`,
-          "warn"
-        );
-        setEdit(null);
-        return;
-      }
-    }
-
-    toast(
-      edit.id
-        ? passwordToSet
-          ? "Guardian updated and password changed."
-          : "Guardian updated."
-        : "Guardian account created."
-    );
-
-    if (isNew) {
-      await reconnect();
-    }
-
-    setEdit(null);
-  };
-
-  const save = async () => {
-    if (
-      !edit ||
-      !edit.name.trim() ||
-      !edit.username.trim()
-    ) {
-      toast(
-        "Name and username are required.",
-        "warn"
-      );
-      return;
-    }
-
-    if (
-      !edit.id &&
-      !edit.password.trim()
-    ) {
-      toast(
-        "A password is required for a new guardian.",
-        "warn"
-      );
-      return;
-    }
-
-    if (
-      edit.password.trim() &&
-      edit.password.trim().length < 6
-    ) {
-      toast(
-        "Password must be at least 6 characters.",
-        "warn"
-      );
-      return;
-    }
-
-    const loginUsername =
-      edit.username
-        .trim()
-        .toLowerCase();
-
-    const existing = db.users.find(
-      (u) =>
-        u.username.toLowerCase() ===
-          loginUsername &&
-        u.id !== edit.id
-    );
-
-    if (existing) {
-      setConflict(existing);
-      return;
-    }
-
-    await finalizeSave(
-      loginUsername,
-      edit.password.trim()
-    );
-  };
+  });
+  const pageCount = Math.max(1, Math.ceil(rows.length / FAMILY_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const shown = rows.slice(safePage * FAMILY_PAGE_SIZE, (safePage + 1) * FAMILY_PAGE_SIZE);
+  const withLogin = families.filter((f) => f.account).length;
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead
         kicker="People"
         title="Families"
-        sub="Guardian accounts and the children connected to them. A guardian sees exactly these children — nothing more."
-      >
-        {canManageGuardians && (
-          <Btn
-            variant="gold"
-            onClick={() =>
-              setEdit({
-                name: "",
-                username: "",
-                password: "",
-                phone: "",
-                email: "",
-                childrenIds: [],
-              })
-            }
-          >
-            <Plus className="h-4 w-4" />
-            Add guardian
-          </Btn>
-        )}
-      </PageHead>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {guardians.map((g) => {
-          const kids = childrenOf(db, g);
-
-          return (
-            <Panel
-              key={g.id}
-              className="anim-rise group overflow-hidden"
-            >
-              <div className="flex items-center gap-3 border-b border-mist px-5 py-4">
-                <UserAvatar
-                  name={g.name}
-                  role="guardian"
-                  size={42}
-                />
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-bold text-ink">
-                    {g.name}
-                  </p>
-
-                  <p className="font-mono text-[11px] text-soft">
-                    @{g.username} ·{" "}
-                    {g.status}
-                  </p>
-                </div>
-
-                {canManageGuardians && (
-                  <button
-                    onClick={() =>
-                      setEdit({
-                        id: g.id,
-                        name: g.name,
-                        username:
-                          g.username,
-                        password: "",
-                        phone:
-                          g.phone ?? "",
-                        email:
-                          g.email ?? "",
-                        childrenIds:
-                          g.childrenIds ??
-                          [],
-                      })
-                    }
-                    className="cursor-pointer rounded p-1.5 text-soft opacity-0 transition-all hover:bg-pine-100 hover:text-pine-700 group-hover:opacity-100"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-2 p-4">
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft">
-                  {kids.length} registered child
-                  {kids.length === 1
-                    ? ""
-                    : "ren"}
-                </p>
-
-                {kids.map((k) => (
-                  <div
-                    key={k.id}
-                    className="flex items-center gap-2.5 rounded-lg border border-mist bg-paper/60 px-3 py-2"
-                  >
-                    <Avatar student={k} size={28} />
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12.5px] font-bold text-ink">
-                        {shortName(k)}
-                      </p>
-
-                      <p className="text-[10.5px] text-soft">
-                        {sectionShort(
-                          db,
-                          k.enrollment
-                            ?.classId,
-                          k.enrollment
-                            ?.sectionId
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-
-                {kids.length === 0 && (
-                  <p className="rounded-lg bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700">
-                    No children linked yet.
-                  </p>
-                )}
-              </div>
-            </Panel>
-          );
-        })}
-
-        {!peopleLoaded && guardians.length === 0 && (
-          <Panel className="md:col-span-2 xl:col-span-3">
-            <p className="px-5 py-10 text-center text-[12.5px] text-soft">
-              Loading families…
-            </p>
-          </Panel>
-        )}
-
-        {peopleLoaded && guardians.length === 0 && (
-          <Panel className="md:col-span-2 xl:col-span-3">
-            <EmptyState
-              icon={
-                <Baby className="h-5 w-5" />
-              }
-              title="No guardian accounts"
-              body="Create a guardian account and connect one or more children."
+        sub={`${families.length} guardian${families.length === 1 ? "" : "s"} from student records · ${withLogin} with a login. Open one to edit details or add a login.`}
+      />
+      <Panel className="anim-rise overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+            <TextInput
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setPage(0); }}
+              placeholder="Search guardian, phone, child or student ID…"
+              className="!pl-9"
             />
-          </Panel>
+          </div>
+          <Select value={classId} onChange={(e) => { setClassId(e.target.value); setPage(0); }} className="!w-40">
+            <option value="">All grades</option>
+            {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+          <Select value={login} onChange={(e) => { setLogin(e.target.value as typeof login); setPage(0); }} className="!w-40">
+            <option value="all">All guardians</option>
+            <option value="with">With login</option>
+            <option value="without">No login yet</option>
+          </Select>
+        </div>
+
+        {!loaded && shown.length === 0 ? (
+          <div className="p-3"><SkeletonRows rows={6} /></div>
+        ) : shown.length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No families match"
+            body="Adjust the filters, or register students so their guardians appear here."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px]">
+              <thead className="border-b border-mist bg-paper/60">
+                <tr>
+                  <th className={thCls()}>Guardian</th>
+                  <th className={`${thCls()} hidden sm:table-cell`}>Phone</th>
+                  <th className={thCls()}>Children</th>
+                  <th className={thCls()}>Login</th>
+                  <th className={thCls()} />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-mist/70">
+                {shown.map((f) => (
+                  <tr key={f.key} onClick={() => navigate(familyPath(f.key))} className="cursor-pointer transition-colors hover:bg-pine-50/70">
+                    <td className={tdCls()}>
+                      <span className="flex items-center gap-3">
+                        <UserAvatar name={f.name} role="guardian" size={34} />
+                        <span>
+                          <span className="block font-bold text-ink">{f.name}</span>
+                          <span className="text-[11px] text-soft">{f.relation || "Guardian"}</span>
+                        </span>
+                      </span>
+                    </td>
+                    <td className={`${tdCls()} hidden font-mono text-[12px] text-soft sm:table-cell`}>{f.phone || "—"}</td>
+                    <td className={tdCls()}>
+                      <span className="flex flex-wrap gap-1">
+                        {f.children.slice(0, 3).map((c) => <Chip key={c.id} tone="pine">{shortName(c)}</Chip>)}
+                        {f.children.length > 3 && <Chip tone="gray">+{f.children.length - 3}</Chip>}
+                        {f.children.length === 0 && <Chip tone="gold">No children linked</Chip>}
+                      </span>
+                    </td>
+                    <td className={tdCls()}>
+                      {f.account ? (
+                        <Chip tone={f.account.status === "active" ? "pine" : "rust"}>@{f.account.username}</Chip>
+                      ) : (
+                        <Chip tone="gray">No login</Chip>
+                      )}
+                    </td>
+                    <td className={`${tdCls()} text-right whitespace-nowrap`}>
+                      <Chip tone="gray">View</Chip>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        {rows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mist bg-paper/40 px-4 py-3">
+            <p className="text-[11px] font-semibold text-soft">{rows.length} guardian{rows.length === 1 ? "" : "s"}</p>
+            <div className="flex items-center gap-2">
+              <Btn size="sm" variant="ghost" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>Previous</Btn>
+              <span className="min-w-[86px] text-center font-mono text-[11px] text-soft">Page {safePage + 1} / {pageCount}</span>
+              <Btn size="sm" variant="ghost" disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>Next</Btn>
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+export function FamilyProfilePage() {
+  const { key } = useParams();
+  const { db, currentUser } = useApp();
+  const navigate = useNavigate();
+  const loaded = usePeopleGroup();
+  const [editing, setEditing] = useState(false);
+  const [addingLogin, setAddingLogin] = useState(false);
+  const families = useMemo(() => buildFamilies(db), [db.students, db.users]);
+  const family = families.find((f) => f.key === key);
+
+  if (!hasPermission(db, currentUser, "families.view")) {
+    return <AccessDenied required="families.view" reason="Your role doesn't include this permission." />;
+  }
+  if (!loaded) return <div className="mx-auto max-w-6xl"><SkeletonRows rows={6} /></div>;
+  if (!family) {
+    return (
+      <div className="mx-auto max-w-6xl">
+        <Panel>
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="Family not found"
+            body="This guardian may have been edited or removed."
+          />
+          <div className="pb-6 text-center"><Btn variant="soft" onClick={() => navigate("/admin/families")}>Back to families</Btn></div>
+        </Panel>
+      </div>
+    );
+  }
+
+  const isAdmin = currentUser?.role === "admin";
+  const canManageUsers = hasPermission(db, currentUser, "users.manage");
+  const role = currentUser?.role;
+  const studentPath = (id: string) =>
+    role === "admin" ? `/admin/students/${id}` : role === "teacher" ? `/teacher/students/${id}` : `/guardian/children/${id}`;
+  const detail = (label: string, value?: string | null) => (
+    <div>
+      <dt className="text-[10.5px] font-bold uppercase tracking-wider text-soft">{label}</dt>
+      <dd className="font-semibold text-ink">{value || "—"}</dd>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <Panel className="anim-rise overflow-hidden">
+        <div className="relative bg-pine-900 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            <UserAvatar name={family.name} role="guardian" size={56} />
+            <div className="min-w-0">
+              <h1 className="font-display text-[21px] font-extrabold leading-tight tracking-tight text-white sm:text-[25px]">{family.name}</h1>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <Chip tone="gold">{family.relation || "Guardian"}</Chip>
+                <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">
+                  {family.children.length} child{family.children.length === 1 ? "" : "ren"}
+                </Chip>
+                {family.account
+                  ? <Chip className="!border-pine-700 !bg-pine-800 font-mono !text-gold-300">@{family.account.username}</Chip>
+                  : <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">No login</Chip>}
+              </div>
+            </div>
+            <div className="ml-auto flex gap-2">
+              {isAdmin && family.children.length > 0 && (
+                <Btn variant="gold" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Edit</Btn>
+              )}
+              {canManageUsers && !family.account && family.children.length > 0 && (
+                <Btn variant="soft" size="sm" onClick={() => setAddingLogin(true)}><KeyRound className="h-3.5 w-3.5" />Add login</Btn>
+              )}
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <div className="anim-rise mt-4 grid gap-4 md:grid-cols-3">
+        <Panel className="p-5">
+          <h3 className="mb-3 font-display text-[14px] font-bold">Guardian</h3>
+          <dl className="space-y-2.5 text-[13px]">
+            {detail("Name", family.name)}
+            {detail("Relationship", family.relation)}
+            {detail("Phone", family.phone)}
+            {detail("Address", family.address)}
+            {detail("Mother", family.mother)}
+          </dl>
+        </Panel>
+
+        <Panel className="p-5">
+          <h3 className="mb-3 font-display text-[14px] font-bold">Login account</h3>
+          {family.account ? (
+            <div className="space-y-2.5 text-[13px]">
+              <div className="flex items-center gap-2">
+                <Chip tone={family.account.status === "active" ? "pine" : "rust"}>{family.account.status}</Chip>
+                <span className="font-mono font-semibold text-ink">@{family.account.username}</span>
+              </div>
+              <p className="text-[12px] text-soft">This guardian can sign in and sees only their linked children.</p>
+              {canManageUsers && <Btn size="sm" variant="soft" onClick={() => navigate("/admin/users")}>Manage in Users & roles</Btn>}
+            </div>
+          ) : (
+            <div className="space-y-3 text-[13px]">
+              <p className="text-[12px] text-soft">
+                No login yet. The guardian is still on record through their children. Add a login only if they should sign in to see grades, attendance and fees.
+              </p>
+              {canManageUsers && family.children.length > 0 && (
+                <Btn size="sm" variant="gold" onClick={() => setAddingLogin(true)}><KeyRound className="h-3.5 w-3.5" />Add login account</Btn>
+              )}
+            </div>
+          )}
+        </Panel>
+
+        <Panel className="p-5">
+          <h3 className="mb-3 font-display text-[14px] font-bold">Summary</h3>
+          <dl className="space-y-2.5 text-[13px]">
+            {detail("Children", String(family.children.length))}
+            {detail("Grades", [...new Set(family.children.map((c) => c.enrollment ? getClass(db, c.enrollment.classId)?.name : undefined).filter(Boolean))].join(", "))}
+          </dl>
+        </Panel>
       </div>
 
-      {edit && canManageGuardians && (
-        <Modal
-          title={
-            edit.id
-              ? "Edit guardian"
-              : "New guardian"
-          }
-          kicker="Families"
-          onClose={() =>
-            setEdit(null)
-          }
-          wide
-          footer={
-            <>
-              <Btn
-                variant="ghost"
-                onClick={() =>
-                  setEdit(null)
-                }
-              >
-                Cancel
-              </Btn>
+      <Panel className="anim-rise mt-4 overflow-hidden">
+        <div className="border-b border-mist px-5 py-3.5"><h3 className="font-display text-[15px] font-bold">Children</h3></div>
+        {family.children.length === 0 ? (
+          <p className="px-5 py-10 text-center text-[12.5px] text-soft">No children are linked to this login yet. Link them in Users & roles.</p>
+        ) : (
+          <ul className="divide-y divide-mist/70">
+            {family.children.map((c) => (
+              <li key={c.id} onClick={() => navigate(studentPath(c.id))} className="flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/60">
+                <Avatar student={c} size={34} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-bold text-ink">{fullName(c)}</p>
+                  <p className="font-mono text-[11px] text-soft">{c.regId}</p>
+                </div>
+                <Chip tone="pine">{sectionShort(db, c.enrollment?.classId, c.enrollment?.sectionId)}</Chip>
+                <Chip tone="gray">View</Chip>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
 
-              <Btn onClick={save}>
-                <Baby className="h-4 w-4" />
-                Save guardian
-              </Btn>
-            </>
-          }
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Full name"
-              required
-            >
-              <TextInput
-                value={edit.name}
-                onChange={(e) =>
-                  setEdit({
-                    ...edit,
-                    name: e.target.value,
-                  })
-                }
-              />
-            </Field>
-
-            <Field label="Phone">
-              <TextInput
-                value={edit.phone}
-                onChange={(e) =>
-                  setEdit({
-                    ...edit,
-                    phone:
-                      e.target.value,
-                  })
-                }
-              />
-            </Field>
-
-            <Field
-              label="Username"
-              required
-            >
-              <TextInput
-                value={edit.username}
-                readOnly={Boolean(
-                  edit.id
-                )}
-                onChange={(e) =>
-                  setEdit({
-                    ...edit,
-                    username:
-                      e.target.value,
-                  })
-                }
-                className="font-mono"
-                autoComplete="username"
-              />
-            </Field>
-
-            <Field
-              label={
-                edit.id
-                  ? "New password (optional)"
-                  : "Password"
-              }
-              required={!edit.id}
-            >
-              <TextInput
-                type="password"
-                value={edit.password}
-                onChange={(e) =>
-                  setEdit({
-                    ...edit,
-                    password:
-                      e.target.value,
-                  })
-                }
-                className="font-mono"
-                autoComplete="new-password"
-              />
-            </Field>
-          </div>
-
-          <div className="mt-4">
-            <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">
-              Connected children —{" "}
-              {edit.childrenIds.length} selected
-            </p>
-
-            <StudentPicker
-              db={db}
-              selectedIds={
-                edit.childrenIds
-              }
-              onToggle={toggleChild}
-              placeholder="Search a child by name or student ID…"
-            />
-          </div>
-        </Modal>
-      )}
-
-      {conflict && edit && (
-        <UsernameConflictModal
-          existing={conflict}
-          username={edit.username
-            .trim()
-            .toLowerCase()}
-          password={edit.password.trim()}
-          onCancel={() =>
-            setConflict(null)
-          }
-          onReplace={async () => {
-            const c = conflict;
-            setConflict(null);
-            await finalizeSave(
-              edit.username
-                .trim()
-                .toLowerCase(),
-              edit.password.trim(),
-              c!.id
-            );
-          }}
-          onUseNew={async (u, p) => {
-            const other =
-              db.users.find(
-                (x) =>
-                  x.username.toLowerCase() ===
-                    u &&
-                  x.id !== edit.id
-              );
-
-            if (other) {
-              setConflict(other);
-              return;
-            }
-
-            setConflict(null);
-            await finalizeSave(
-              u,
-              p
-            );
+      {editing && (
+        <EditFamilyModal
+          family={family}
+          onClose={() => setEditing(false)}
+          onSaved={(newKey) => {
+            setEditing(false);
+            if (newKey !== family.key) navigate(familyPath(newKey), { replace: true });
           }}
         />
       )}
+      {addingLogin && <AddFamilyLoginModal family={family} onClose={() => setAddingLogin(false)} />}
     </div>
+  );
+}
+
+function EditFamilyModal({ family, onClose, onSaved }: { family: Family; onClose: () => void; onSaved: (newKey: string) => void }) {
+  const { update, toast } = useApp();
+  const [f, setF] = useState({
+    name: family.name === "Guardian not recorded" ? "" : family.name,
+    relation: family.relation || "Father",
+    phone: family.phone,
+    address: family.address,
+    mother: family.mother,
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (p: Partial<typeof f>) => setF((s) => ({ ...s, ...p }));
+
+  const save = async () => {
+    if (!f.name.trim()) { toast("Guardian name is required.", "warn"); return; }
+    const ids = new Set(family.children.map((c) => c.id));
+    setBusy(true);
+    try {
+      const errors = await update((d) => {
+        for (const st of d.students) {
+          if (!ids.has(st.id)) continue;
+          st.guardian.father = f.name.trim();
+          st.guardian.relation = f.relation;
+          st.guardian.phone = f.phone.trim();
+          st.guardian.address = f.address.trim();
+          st.guardian.mother = f.mother.trim();
+        }
+      });
+      if (errors.length) { toast(describeSyncErrors(errors), "warn"); return; }
+      toast(`Guardian details updated on ${ids.size} student record${ids.size === 1 ? "" : "s"}.`);
+      onSaved(familyKeyOf({ father: f.name.trim(), phone: f.phone.trim() }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={`Edit ${family.name}`}
+      kicker="Applies to all linked children"
+      onClose={() => { if (!busy) onClose(); }}
+      footer={<><Btn variant="ghost" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}>Save changes</Btn></>}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Guardian name" required><TextInput value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="Relationship">
+          <Select value={f.relation} onChange={(e) => set({ relation: e.target.value })}>
+            {["Father", "Mother", "Guardian", "Uncle", "Aunt", "Other"].map((r) => <option key={r}>{r}</option>)}
+          </Select>
+        </Field>
+        <Field label="Phone"><TextInput value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+        <Field label="Mother name"><TextInput value={f.mother} onChange={(e) => set({ mother: e.target.value })} /></Field>
+        <Field label="Address" className="sm:col-span-2"><TextInput value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
+      </div>
+      <p className="mt-3 text-[11px] text-soft">
+        These details are stored on each child's student record, so the change shows on every linked child ({family.children.length}).
+      </p>
+    </Modal>
+  );
+}
+
+function AddFamilyLoginModal({ family, onClose }: { family: Family; onClose: () => void }) {
+  const { db, update, toast, reconnect } = useApp();
+  const suggested = `${family.name.split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, "")}${phoneKey(family.phone).slice(-4)}`;
+  const [username, setUsername] = useState(suggested);
+  const [password, setPassword] = useState(() => Math.random().toString(36).slice(2, 10));
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const un = username.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(un)) { toast("Username must be 3-64 characters: letters, numbers, dot, underscore or hyphen.", "warn"); return; }
+    if (password.trim().length < 6) { toast("Password must be at least 6 characters.", "warn"); return; }
+    if (db.users.some((u) => u.username.toLowerCase() === un)) { toast("That username is already taken.", "warn"); return; }
+    setBusy(true);
+    try {
+      const errors = await update((d) => {
+        d.users.push({
+          id: uid(), name: family.name, username: un, password: password.trim(), role: "guardian",
+          roleId: defaultRoleIdFor("guardian"), status: "active", phone: family.phone, email: "",
+          childrenIds: family.children.map((c) => c.id), createdAt: todayISO(),
+        });
+      });
+      if (errors.length) { toast(describeSyncErrors(errors), "warn"); return; }
+      toast(`Login created for ${family.name}.`);
+      await reconnect();
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={`Add login for ${family.name}`}
+      kicker="Optional — lets the guardian sign in"
+      onClose={() => { if (!busy) onClose(); }}
+      footer={<><Btn variant="ghost" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}><KeyRound className="h-4 w-4" />Create login</Btn></>}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Username" required><TextInput value={username} onChange={(e) => setUsername(e.target.value)} className="font-mono" autoComplete="off" /></Field>
+        <Field label="Temporary password" required hint="share this with the guardian"><TextInput value={password} onChange={(e) => setPassword(e.target.value)} className="font-mono" autoComplete="off" /></Field>
+      </div>
+      <p className="mt-3 rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12px] text-pine-800">
+        Will be linked to {family.children.length} child{family.children.length === 1 ? "" : "ren"}: {family.children.map((c) => shortName(c)).join(", ")}.
+      </p>
+    </Modal>
   );
 }
 

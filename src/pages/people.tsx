@@ -3801,6 +3801,14 @@ export function UsersPage() {
   const save = async () => {
     if (!draft) return;
 
+    if (draft.id && draft.id === currentUser?.id) {
+      const stored = db.users.find((u) => u.id === draft.id);
+      if (stored && (stored.role !== draft.role || stored.roleId !== draft.roleId || stored.status !== draft.status)) {
+        toast("You can't change your own role, permission profile or status.", "warn");
+        return;
+      }
+    }
+
     if (
       !draft.name.trim() ||
       !draft.username.trim()
@@ -4314,6 +4322,7 @@ export function UsersPage() {
             >
               <Select
                 value={draft.role}
+                disabled={!!draft.id && draft.id === currentUser?.id}
                 onChange={(e) => {
                   const r =
                     e.target
@@ -4361,6 +4370,7 @@ export function UsersPage() {
                 value={
                   draft.roleId
                 }
+                disabled={!!draft.id && draft.id === currentUser?.id}
                 onChange={(e) =>
                   set({
                     roleId:
@@ -4400,6 +4410,7 @@ export function UsersPage() {
                 value={
                   draft.status
                 }
+                disabled={!!draft.id && draft.id === currentUser?.id}
                 onChange={(e) =>
                   set({
                     status:
@@ -4417,6 +4428,12 @@ export function UsersPage() {
               </Select>
             </Field>
           </div>
+
+          {!!draft.id && draft.id === currentUser?.id && (
+            <p className="mt-2 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700">
+              This is your own account — you can't change your role, permission profile or status. Ask another administrator.
+            </p>
+          )}
 
           <div className="mt-4 rounded-lg border border-pine-200 bg-pine-50 p-3.5">
             <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.1em] text-pine-800">

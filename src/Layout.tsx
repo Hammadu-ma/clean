@@ -161,28 +161,42 @@ export function AppShell() {
   // seen so existing notifications never flash as if they were new.
   useEffect(() => {
     if (!notificationsLoaded || !realUser) return;
-    const currentIds = new Set(db.notifications.filter((n) => notificationBelongsToUser(n, realUser)).map((n) => n.id));
-    if (notificationUserIdRef.current !== realUser.id) {
-      notificationUserIdRef.current = realUser.id;
-      seenNotificationIdsRef.current = currentIds;
+    const uid = realUser.id;
+    const storeKey = `sms_seen_notifs_${uid}`;
+    const mine = db.notifications.filter((n) => notificationBelongsToUser(n, realUser));
+
+    // Ids already announced to this person. Kept in sessionStorage (ids only,
+    // no content) so a refresh, session refresh, year switch or a transient
+    // empty/re-hydrated list can never re-announce what they already saw.
+    if (notificationUserIdRef.current !== uid) {
+      let stored: string[] = [];
+      try { stored = JSON.parse(sessionStorage.getItem(storeKey) || "[]"); } catch { /* ignore */ }
+      notificationUserIdRef.current = uid;
+      seenNotificationIdsRef.current = new Set([...stored, ...mine.map((n) => n.id)]);
       notificationWatcherReadyRef.current = true;
       setIncomingNotification(null);
-      return;
     }
     if (!notificationWatcherReadyRef.current) {
-      seenNotificationIdsRef.current = currentIds;
+      seenNotificationIdsRef.current = new Set([...seenNotificationIdsRef.current, ...mine.map((n) => n.id)]);
       notificationWatcherReadyRef.current = true;
       return;
     }
 
-    const fresh = db.notifications
-      .filter((n) => notificationBelongsToUser(n, realUser) && !seenNotificationIdsRef.current.has(n.id))
+    // Only genuinely new, UNREAD, recent notifications get a popup. Read ones
+    // and old ones are recorded as seen and never announced again.
+    const RECENT_MS = 3 * 60 * 1000;
+    const fresh = mine
+      .filter((n) => !seenNotificationIdsRef.current.has(n.id))
       .sort((a, b) => a.at.localeCompare(b.at));
 
-    seenNotificationIdsRef.current = currentIds;
-    if (!fresh.length) return;
+    // Union, never replace: a momentarily shorter list must not forget ids.
+    for (const n of mine) seenNotificationIdsRef.current.add(n.id);
+    try { sessionStorage.setItem(storeKey, JSON.stringify([...seenNotificationIdsRef.current].slice(-500))); } catch { /* ignore */ }
 
-    const newest = fresh[fresh.length - 1];
+    const announce = fresh.filter((n) => !n.read && Date.now() - new Date(n.at).getTime() < RECENT_MS);
+    if (!announce.length) return;
+
+    const newest = announce[announce.length - 1];
     setIncomingNotification(newest);
     if (incomingTimerRef.current) clearTimeout(incomingTimerRef.current);
     incomingTimerRef.current = setTimeout(() => setIncomingNotification(null), 6500);

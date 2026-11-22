@@ -43,11 +43,14 @@ Deno.serve(async (req) => {
   try {
     const { data: notification, error: notificationError } = await supabase
       .from("notifications")
-      .select("id,profile_id,type,title,body,target_route,target_type,target_id")
+      .select("id,profile_id,type,title,body,target_route,target_type,target_id,is_read")
       .eq("id", notificationId)
       .maybeSingle();
     if (notificationError) throw notificationError;
     if (!notification) return json({ ok: true, delivered: 0, reason: "notification_not_found" });
+    // A read notification must never be pushed again (e.g. when the webhook
+    // also fires on UPDATE after "mark read").
+    if (notification.is_read) return json({ ok: true, delivered: 0, reason: "already_read" });
 
     const { data: rows, error: subscriptionError } = await supabase
       .from("push_subscriptions")

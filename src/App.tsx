@@ -56,6 +56,9 @@ const { AdminDashboard, GuardianDashboard, StudentDashboard, TeacherDashboard } 
 const people = named(() => import("./pages/people"));
 const { FamiliesPage, GuardianFeesPage, ProfilePage, StudentProfilePage, StudentsPage, TeachersPage, UsersPage } = people;
 
+const bulkImport = named(() => import("./pages/bulkImport"));
+const { BulkStudentsPage } = bulkImport;
+
 const academics = named(() => import("./pages/academics"));
 const {
   AssignmentsPage, AttendancePage, AcademicYearsPage, GradeConfigurationPage, ClassesPage, FeesPage, HomeworkPage, MarkEntryPage, ReportsPage, TimetablePage,
@@ -177,6 +180,7 @@ export default function App() {
             <Route path="/admin/dashboard" element={<Guard roles={["admin"]} required="Administrator"><AdminDashboard /></Guard>} />
             <Route path="/admin/students" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><StudentsPage /></Guard>} />
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
+            <Route path="/admin/import-export" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><BulkStudentsPage /></Guard>} />
             <Route path="/admin/teachers" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />
             <Route path="/admin/families" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamiliesPage /></Guard>} />
             <Route path="/admin/classes" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><ClassesPage /></Guard>} />

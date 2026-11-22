@@ -329,6 +329,16 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 120,
     args: { p_payload: { type: "json", maxKeys: 40 }, p_year_id: ID },
   },
+  bulk_save_students: {
+    read: false,
+    rateLimit: 30,
+    args: { p_year_id: ID, p_payload: { type: "json", maxKeys: 2 } },
+  },
+  export_students: {
+    read: true,
+    rateLimit: 20,
+    args: { p_year_id: ID, p_status: { type: "string", optional: true, maxLength: 20 } },
+  },
   set_student_status: {
     read: false,
     args: {

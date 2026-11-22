@@ -5,7 +5,7 @@ import {
   Printer, Trash2, Upload, User, Users, X,
 } from "lucide-react";
 import type { Student, StudentDoc, User as UserAccount } from "../types";
-import { describeSyncErrors, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp } from "../store";
+import { describeSyncErrors, fmtYear, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp } from "../store";
 import { pushAudit } from "../rbac";
 import { Btn, Chip, Field, Modal, Panel, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
 import { getDownloadDataUrl, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
@@ -346,7 +346,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 
       {step === 3 && (
         <div className="anim-rise grid gap-4 sm:grid-cols-2">
-          <Field label="Academic year"><TextInput value={activeYear?.name ?? ""} disabled className="bg-paper/60" /></Field>
+          <Field label="Academic year"><TextInput value={fmtYear(activeYear)} disabled className="bg-paper/60" /></Field>
           <Field label="Grade" required>
             <Select value={f.classId} onChange={(e) => set({ classId: e.target.value, sectionId: "" })}>
               {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -360,7 +360,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
           </Field>
           {f.classId && f.sectionId && (
             <p className="rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12.5px] font-semibold text-pine-800 sm:col-span-2">
-              <GraduationCap className="mr-1.5 inline h-4 w-4" /> Will be enrolled in {sectionLabel(db, f.classId, f.sectionId)} · AY {activeYear?.name}
+              <GraduationCap className="mr-1.5 inline h-4 w-4" /> Will be enrolled in {sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}
             </p>
           )}
         </div>
@@ -427,7 +427,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             <div className="min-w-0">
               <p className="font-display text-[16px] font-extrabold text-ink">{f.firstName} {f.middleName} {f.lastName}</p>
               <p className="font-mono text-[11.5px] text-soft">{f.regId || "ID assigned on save"} · {f.gender} · b. {f.dob}</p>
-              <p className="mt-1 text-[12px] font-semibold text-pine-700">{sectionLabel(db, f.classId, f.sectionId)} · AY {activeYear?.name}</p>
+              <p className="mt-1 text-[12px] font-semibold text-pine-700">{sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}</p>
             </div>
           </div>
           <div className="grid gap-x-6 gap-y-1.5 text-[12.5px] sm:grid-cols-2">
@@ -587,7 +587,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
                 <p className="font-mono text-[11px] font-bold text-pine-700">{student.regId}</p>
                 <div className="mt-1.5 space-y-0.5 text-[10.5px] font-semibold text-soft">
                   <p className="text-ink">{placement}</p>
-                  <p>AY {activeYear?.name}</p>
+                  <p>AY {fmtYear(activeYear)}</p>
                   <p>{student.gender}</p>
                   <p className="text-[9px] text-soft/70">Valid thru {activeYear?.end}</p>
                 </div>

@@ -104,3 +104,22 @@ export function formatCalendarDate(input: Date, parts: DateParts, lang: Lang, ca
   if (parts.year) bits.push(String(e.year) + (lang === "am" ? " ዓ.ም" : " EC"));
   return bits.join(" ");
 }
+
+
+/**
+ * Academic-year label in the active calendar. Gregorian shows the stored name
+ * (e.g. "2026/27"). Ethiopian shows the EC school year, e.g. "2019 EC" /
+ * "2019 ዓ.ም". The EC year is taken from the middle of the academic year, because
+ * a September start can fall just before the Ethiopian new year (11 Sept).
+ * Stored data is never changed.
+ */
+export function formatAcademicYear(year: { name: string; start?: string; end?: string } | null | undefined, lang: Lang, cal: Calendar = current): string {
+  if (!year) return "";
+  if (cal !== "ethiopian" || !year.start) return year.name;
+  const a = new Date(`${year.start.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(a.getTime())) return year.name;
+  let b = year.end ? new Date(`${year.end.slice(0, 10)}T00:00:00`) : new Date(a.getTime() + 240 * 86400000);
+  if (Number.isNaN(b.getTime()) || b < a) b = new Date(a.getTime() + 240 * 86400000);
+  const mid = new Date((a.getTime() + b.getTime()) / 2);
+  return `${toEthiopian(mid).year}${lang === "am" ? " ዓ.ም" : " EC"}`;
+}

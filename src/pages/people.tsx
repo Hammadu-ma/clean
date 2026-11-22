@@ -10,6 +10,7 @@ import {
   getSubject, gradeFor, guardianOfStudent, homePathFor, ordinal, pendingRequestFor, sectionLabel, sectionShort, shortName,
   studentAverage, studentOf, studentResults, structureRanks, teacherPairs, teachersOfStudent,
   todayISO, uid, useApp, useLazyGroups,
+  fmtYear,
 } from "../store";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows,
@@ -1326,7 +1327,7 @@ export function StudentProfilePage() {
                           />
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-[12px] font-bold text-pine-700">
-                              {yr?.name}
+                              {fmtYear(yr)}
                             </span>
                             <span className="font-display text-[15px] font-bold text-ink">
                               {sectionLabel(

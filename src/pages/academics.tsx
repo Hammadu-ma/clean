@@ -16,6 +16,7 @@ import {
   structureRanks, structureWeightSum, studentAverage, studentOf, studentResults, studentsOf,
   submissionFor, submissionStatus, teacherFor, teacherPairs, teacherStudentIds,
   todayISO, uid, useApp, useLazyGroups,
+  fmtYear,
 } from "../store";
 import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rbac";
 import { WEEKDAYS } from "../data/seed";
@@ -901,7 +902,7 @@ export function GradeConfigurationPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Field label="Academic year" className="min-w-[220px]">
           <Select value={yearId} onChange={(e) => setYear(e.target.value)}>
-            {db.years.slice().sort((a,b) => b.start.localeCompare(a.start)).map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+            {db.years.slice().sort((a,b) => b.start.localeCompare(a.start)).map((y) => <option key={y.id} value={y.id}>{fmtYear(y)}</option>)}
           </Select>
         </Field>
         <div className="flex items-center gap-3 rounded-xl border border-mist bg-paper px-3 py-2">
@@ -1007,7 +1008,7 @@ export function AcademicYearsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="flex items-center gap-2 font-display text-[16px] font-bold text-ink">
-                      {y.name}
+                      {fmtYear(y)}
                       {y.active && <Chip tone="pine"><CheckCircle2 className="h-3 w-3" /> Active</Chip>}
                     </p>
                     <p className="text-[11.5px] text-soft">{fmtDate(y.start)} — {fmtDate(y.end)}</p>
@@ -2070,7 +2071,7 @@ function AdminAssignments() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead kicker="Academics" title="Teacher assignments" sub="Who teaches what, and where. This is the source of truth for teacher access across the whole system.">
-        {year && <Chip tone="gold"><CalendarRange className="h-3 w-3" /> {year.name}</Chip>}
+        {year && <Chip tone="gold"><CalendarRange className="h-3 w-3" /> {fmtYear(year)}</Chip>}
         <Btn variant="gold" onClick={() => setModal({})}><Plus className="h-4 w-4" /> New assignment</Btn>
       </PageHead>
 

@@ -7,7 +7,7 @@ import { supabase, isSupabaseConfigured, usernameToEmail } from "./lib/supabase"
 import { apiPublicSchoolBranding } from "./lib/http";
 import { queryClient } from "./lib/queryClient";
 import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
-import { formatCalendarDate } from "./lib/calendar";
+import { formatAcademicYear, formatCalendarDate } from "./lib/calendar";
 import { getLang } from "./lib/i18n";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
@@ -37,6 +37,7 @@ export function describeSyncErrors(errors: string[]): string {
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const fmtDate = (isoStr: string) =>
   formatCalendarDate(new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")), { day: true, month: "short", year: true }, getLang());
+export const fmtYear = (y: { name: string; start?: string; end?: string } | null | undefined) => formatAcademicYear(y, getLang());
 export const fmtShort = (isoStr: string) =>
   formatCalendarDate(new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")), { day: true, month: "short" }, getLang());
 export const timeAgo = (isoStr: string) => {

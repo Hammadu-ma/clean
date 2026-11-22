@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle } from "lucide-react";
-import { getYear, todayISO, useApp } from "../store";
+import { fmtYear, getYear, todayISO, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { Btn, Chip, EmptyState, PageHead, Panel, Select, Tabs, tdCls, thCls } from "../ui";
 import { AccessDenied } from "./Auth";
@@ -190,7 +190,7 @@ function ImportPanel() {
         <div className="flex items-start gap-3">
           <CheckCircle2 className="mt-0.5 h-6 w-6 text-pine-600" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[17px] font-extrabold text-ink">{ok} student{ok === 1 ? "" : "s"} imported into {year?.name}</h2>
+            <h2 className="font-display text-[17px] font-extrabold text-ink">{ok} student{ok === 1 ? "" : "s"} imported into {fmtYear(year)}</h2>
             <p className="mt-0.5 text-[13px] text-soft">Student IDs and admission numbers were assigned automatically. Login accounts are not created by import.</p>
             {failed.length > 0 && (
               <div className="mt-4">
@@ -345,7 +345,7 @@ function ExportPanel() {
 
   return (
     <Panel className="p-5">
-      <h2 className="text-[14px] font-extrabold text-ink">Export students — {year?.name ?? "current year"}</h2>
+      <h2 className="text-[14px] font-extrabold text-ink">Export students — {year ? fmtYear(year) : "current year"}</h2>
       <p className="mt-0.5 text-[12.5px] text-soft">Includes guardian, admission and placement details. Grade and section reflect the selected academic year.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <label className="text-[12px] font-bold text-ink">Grade<Select value={cls} onChange={(e) => { setCls(e.target.value); setSec(""); }}><option value="">All grades</option>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></label>

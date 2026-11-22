@@ -374,7 +374,7 @@ export function SchoolLogo({ settings, size = 40, className = "" }: { settings: 
   if (url) {
     return <img src={url} alt="School logo" className={`shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-pine-700/40 ${className}`} style={{ width: size, height: size }} />;
   }
-  return <span className={`flex shrink-0 items-center justify-center rounded-xl bg-pine-800 ring-1 ring-pine-700 ${className}`} style={{ width: size, height: size }}><span className="font-display text-[15px] font-extrabold text-gold-300">{settings.schoolName?.trim()?.slice(0,1)?.toUpperCase() || "S"}</span></span>;
+  return <img src={size > 64 ? "/logo-512.webp" : "/logo.webp"} srcSet="/logo.webp 1x, /logo-512.webp 2x" alt={settings.schoolName || "Matif Mati Academy"} className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size }} />;
 }
 
 const avatarColors = ["#2c654c", "#3a6b8c", "#96543f", "#55618f", "#337a77", "#b07e24", "#557d3b", "#8a3325"];

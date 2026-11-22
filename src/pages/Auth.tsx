@@ -4,6 +4,7 @@ import { GraduationCap, Lock, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, Arro
 import { homePathFor, useApp } from "../store";
 import { useBootstrap } from "../lib/api";
 import { Btn, RoleBadge, SchoolLogo } from "../ui";
+import { LanguageSwitch, useT } from "../lib/i18n";
 
 // Lazy: pulls in ~160KB of raw migration SQL text (see lib/migrations.ts),
 // needed only for the rare "schema not applied yet" case — never on a
@@ -13,6 +14,7 @@ const SetupConsole = lazy(() => import("./SetupConsole"));
 
 export function LoginPage() {
   const { db, login, toast, mode } = useApp();
+  const { t } = useT();
   const nav = useNavigate();
   const bootstrap = useBootstrap();
   const [connected, setConnected] = useState(false);
@@ -73,7 +75,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative max-w-md">
-          <span className="inline-flex items-center rounded-full border border-pine-700 bg-pine-900/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gold-300">Secure school portal</span>
+          <span className="inline-flex items-center rounded-full border border-pine-700 bg-pine-900/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gold-300">{t("Secure school portal")}</span>
           <h1 className="font-display mt-4 text-[42px] font-extrabold leading-[1.05] tracking-tight text-white">
             Welcome to<br />{db.settings.schoolName || "your school"}.
           </h1>
@@ -95,9 +97,10 @@ export function LoginPage() {
             </div>
           </div>
 
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-gold-600">Sign in</p>
-          <h2 className="font-display mt-1 text-[28px] font-extrabold tracking-tight text-ink">Who's signing in today?</h2>
-          <p className="mt-1 text-[13px] text-soft">Your school workspace loads automatically after authentication.</p>
+          <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-gold-600">{t("Sign in")}</p>
+          <h2 className="font-display mt-1 text-[28px] font-extrabold tracking-tight text-ink">{t("Who's signing in today?")}</h2>
+          <p className="mt-1 text-[13px] text-soft">{t("Your school workspace loads automatically after authentication.")}</p>
 
           {mode !== "live" && !connected && (
             <div className="mt-5">
@@ -110,7 +113,7 @@ export function LoginPage() {
           <fieldset disabled={mode !== "live" && !connected} className="disabled:opacity-40">
             <form key={shake} onSubmit={submit} className={`mt-6 space-y-4 ${shake ? "anim-shake" : ""}`}>
               <div>
-                <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Username</label>
+                <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Username")}</label>
                 <input
                   autoFocus
                   value={username}
@@ -121,7 +124,7 @@ export function LoginPage() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Password</label>
+                <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Password")}</label>
                 <div className="relative">
                   <input
                     type={showPw ? "text" : "password"}
@@ -145,7 +148,7 @@ export function LoginPage() {
 
               <Btn type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                {busy ? "Authenticating…" : "Sign in"}
+                {busy ? t("Authenticating…") : t("Sign in")}
               </Btn>
             </form>
           </fieldset>
@@ -161,6 +164,7 @@ export function LoginPage() {
 
 export function AccessDenied({ required, reason }: { required?: string; reason?: string }) {
   const { currentUser, logout } = useApp();
+  const { t } = useT();
   const nav = useNavigate();
   return (
     <div className="anim-rise mx-auto mt-10 max-w-lg">
@@ -171,8 +175,8 @@ export function AccessDenied({ required, reason }: { required?: string; reason?:
               <ShieldAlert className="h-5 w-5" />
             </span>
             <div>
-              <h1 className="font-display text-[20px] font-extrabold tracking-tight text-rust-700">Access denied</h1>
-              <p className="text-[12px] font-semibold text-rust-600/80">This route is protected by role-based authorization.</p>
+              <h1 className="font-display text-[20px] font-extrabold tracking-tight text-rust-700">{t("Access denied")}</h1>
+              <p className="text-[12px] font-semibold text-rust-600/80">{t("This route is protected by role-based authorization.")}</p>
             </div>
           </div>
         </div>
@@ -194,7 +198,7 @@ export function AccessDenied({ required, reason }: { required?: string; reason?:
             {currentUser ? (
               <>
                 <Btn onClick={() => nav(homePathFor(currentUser.role))}><ArrowLeft className="h-4 w-4" /> Back to my dashboard</Btn>
-                <Btn variant="outline" onClick={() => { logout(); nav("/login", { replace: true }); }}>Sign in as another user</Btn>
+                <Btn variant="outline" onClick={() => { logout(); nav("/login", { replace: true }); }}>{t("Sign in as another user")}</Btn>
               </>
             ) : (
               <Btn onClick={() => nav("/login")}><LogIn className="h-4 w-4" /> Go to sign in</Btn>

@@ -12,6 +12,7 @@ import { useAdminPendingFeePayments } from "./lib/api";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
 import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
 import { peekSession } from "./lib/session";
+import { LanguageSwitch, useT } from "./lib/i18n";
 import type { AppNotification, Role, User as AppUser } from "./types";
 
 interface NavItem {
@@ -146,6 +147,7 @@ function Clock() {
 
 export function AppShell() {
   const { db, currentUser: realUser, sessionChecked, yearId, setYear, ui, dismissToast, update } = useApp();
+  const { t } = useT();
   // Notifications are global header state, so keep exactly one live notification
   // loader mounted from the shell rather than creating another SSE stream on the
   // notifications page itself.
@@ -307,7 +309,7 @@ export function AppShell() {
       <div className="mx-4 mb-3 flex items-center justify-between rounded-lg border border-pine-800 bg-pine-900/70 px-3 py-2">
         <span className="font-mono text-[11px] font-semibold text-gold-300">AY {year?.name}</span>
         <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-pine-300">
-          <span className="live-dot h-1.5 w-1.5 rounded-full bg-gold-400" /> {year?.active ? "Active" : "Archived"}
+          <span className="live-dot h-1.5 w-1.5 rounded-full bg-gold-400" /> {year?.active ? t("Active") : t("Archived")}
         </span>
       </div>
 
@@ -317,7 +319,7 @@ export function AppShell() {
           if (!items.length) return null;
           return (
             <div key={g.group} className="mt-3">
-              <p className="px-2 pb-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-pine-400/80">{g.group}</p>
+              <p className="px-2 pb-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-pine-400/80">{t(g.group)}</p>
               {items.map((it) => {
                 const badge =
                   it.to === "/messages" && unreadMsgs + unreadNotifs > 0 ? unreadMsgs + unreadNotifs
@@ -340,7 +342,7 @@ export function AppShell() {
                       <>
                         {isActive && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-gold-400" />}
                         <span className={isActive ? "text-gold-400" : "text-pine-400 group-hover:text-pine-200"}>{it.icon}</span>
-                        <span className="flex-1">{it.label}</span>
+                        <span className="flex-1">{t(it.label)}</span>
                         {badge > 0 && <span className="live-dot rounded-full bg-gold-400 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-pine-950">{badge}</span>}
                       </>
                       );
@@ -377,7 +379,7 @@ export function AppShell() {
           </button>
 
           <div className="flex min-w-0 items-center gap-2">
-            <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.14em] text-soft md:block">Academic year</span>
+            <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.14em] text-soft md:block">{t("Academic year")}</span>
             <div className="relative">
               <select
                 value={yearId}
@@ -385,7 +387,7 @@ export function AppShell() {
                 className="cursor-pointer appearance-none rounded-lg border border-pine-300 bg-pine-50 py-1.5 pl-2.5 pr-7 font-mono text-[11.5px] font-semibold text-pine-800 outline-none transition-colors hover:border-pine-500 sm:pl-3 sm:pr-8 sm:text-[12.5px]"
               >
                 {db.years.map((y) => (
-                  <option key={y.id} value={y.id}>{y.name}{y.active ? " · active" : ""}</option>
+                  <option key={y.id} value={y.id}>{y.name}{y.active ? ` · ${t("active")}` : ""}</option>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-pine-600 sm:right-2" />
@@ -393,6 +395,7 @@ export function AppShell() {
           </div>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <LanguageSwitch />
             <Clock />
             <span className="hidden h-6 w-px bg-mist md:block" />
             <NavLink

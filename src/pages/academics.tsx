@@ -4,7 +4,7 @@ import {
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
   ClipboardList, Clock as ClockIcon, Eye, FileBarChart2, FileDown, Globe2, Layers,
   PenLine, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Send, ShieldCheck, Table2, Tag, Trash2,
-  Undo2, UserCheck, UserX, Wallet, AlertTriangle,
+  Undo2, UserCheck, UserX, Wallet, AlertTriangle, LayoutGrid, List, Search, Users,
 } from "lucide-react";
 import type {
   AcademicYear, AssessmentItem, AssessmentStructure, Assignment, AttendanceStatus, DB, FeeItem, Homework,
@@ -23,7 +23,7 @@ import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/b
 import { downloadCsv, drawThemedHeader, drawThemedSectionLabel, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
-  Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
+  Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
   Stat, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm,
 } from "../ui";
 import { AccessDenied } from "./Auth";
@@ -1984,97 +1984,522 @@ export function AssignmentsPage() {
     return <AccessDenied required="academics.manage" reason="You don't have permission to manage teacher assignments." />;
   }
 
-  const [edit, setEdit] = useState<Assignment | "new" | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<Assignment | null>(null);
-  const [filterClass, setFilterClass] = useState("");
+  return <AdminAssignments />;
+}
 
-  const rows = db.assignments.filter((a) => a.yearId === yearId && (!filterClass || a.classId === filterClass));
+/* =========================================================================
+   TEACHER ASSIGNMENTS (admin)
+   Three ways to look at the same data, all backed by db.assignments:
+     • Coverage board — subject × section grid per class; empty cells are gaps
+     • By teacher     — workload cards, who is busy and who is free
+     • All            — searchable list
+   ========================================================================= */
+type AsgPrefill = { classId?: string; sectionId?: string; subjectId?: string; teacherId?: string };
+type AsgView = "board" | "teachers" | "list";
+type AsgModalState = { existing?: Assignment; prefill?: AsgPrefill };
+type ClassCoverage = { expected: string[]; gaps: number; filled: number; slots: number };
 
-  const remove = (a: Assignment) => {
-    update((d) => { d.assignments = d.assignments.filter((x) => x.id !== a.id); pushAudit(d, currentUser, "assignment.delete", `${getSubject(db, a.subjectId)?.name} · ${sectionShort(db, a.classId, a.sectionId)}`); });
+const asgKey = (a: { classId: string; sectionId: string; subjectId: string }) => `${a.classId}|${a.sectionId}|${a.subjectId}`;
+
+function AdminAssignments() {
+  const { db, yearId, currentUser, update, toast } = useApp();
+  const confirm = useConfirm();
+  const [view, setView] = useState<AsgView>("board");
+  const [classId, setClassId] = useState(db.classes[0]?.id ?? "");
+  const [showAll, setShowAll] = useState(false);
+  const [q, setQ] = useState("");
+  const [listClass, setListClass] = useState("");
+  const [modal, setModal] = useState<AsgModalState | null>(null);
+
+  // Classes can arrive after first paint — keep the selection valid.
+  useEffect(() => {
+    if (!db.classes.some((c) => c.id === classId)) setClassId(db.classes[0]?.id ?? "");
+  }, [db.classes, classId]);
+
+  const year = getYear(db, yearId);
+  const asg = useMemo(() => db.assignments.filter((a) => a.yearId === yearId), [db.assignments, yearId]);
+  const bySlot = useMemo(() => {
+    const m = new Map<string, Assignment>();
+    for (const a of asg) m.set(asgKey(a), a);
+    return m;
+  }, [asg]);
+
+  // A class "expects" every subject that at least one of its sections already has a
+  // teacher for — so a section missing one of those is a visible gap.
+  const coverage = useMemo(() => {
+    const out = new Map<string, ClassCoverage>();
+    for (const c of db.classes) {
+      const expected = Array.from(new Set(asg.filter((a) => a.classId === c.id).map((a) => a.subjectId)));
+      let filled = 0;
+      for (const s of c.sections) for (const sub of expected) if (bySlot.has(asgKey({ classId: c.id, sectionId: s.id, subjectId: sub }))) filled++;
+      const slots = expected.length * c.sections.length;
+      out.set(c.id, { expected, gaps: slots - filled, filled, slots });
+    }
+    return out;
+  }, [db.classes, asg, bySlot]);
+
+  const totalGaps = Array.from(coverage.values()).reduce((n, s) => n + s.gaps, 0);
+  const totalSections = db.classes.reduce((n, c) => n + c.sections.length, 0);
+  const coveredSections = db.classes.reduce((n, c) => n + c.sections.filter((s) => asg.some((a) => a.classId === c.id && a.sectionId === s.id)).length, 0);
+  const teachingIds = new Set(asg.map((a) => a.teacherId));
+  const teachingCount = db.teachers.filter((t) => teachingIds.has(t.id)).length;
+  const idleCount = db.teachers.length - teachingCount;
+  const firstGapClass = db.classes.find((c) => (coverage.get(c.id)?.gaps ?? 0) > 0);
+
+  const describe = (a: { classId: string; sectionId: string; subjectId: string }) =>
+    `${getSubject(db, a.subjectId)?.name ?? "Subject"} · ${sectionShort(db, a.classId, a.sectionId)}`;
+
+  const remove = async (a: Assignment) => {
+    const teacher = getTeacher(db, a.teacherId)?.name ?? "The teacher";
+    const ok = await confirm({
+      title: "Remove this assignment?",
+      body: `${teacher} will immediately lose access to the students of ${sectionShort(db, a.classId, a.sectionId)} for ${getSubject(db, a.subjectId)?.name ?? "this subject"}.`,
+      confirmLabel: "Remove",
+      variant: "danger",
+    });
+    if (!ok) return;
+    update((d) => {
+      d.assignments = d.assignments.filter((x) => x.id !== a.id);
+      pushAudit(d, currentUser, "assignment.delete", describe(a));
+    });
     toast("Assignment removed.");
-    setConfirmDelete(null);
+    setModal(null);
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHead kicker="Academics" title="Teacher assignments" sub="The source of truth for who teaches what, where — drives access for teachers everywhere in the system.">
-        <Field label="Class" className="w-40"><Select value={filterClass} onChange={(e) => setFilterClass(e.target.value)}><option value="">All classes</option>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
-        <Btn variant="gold" onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> New assignment</Btn>
+    <div className="mx-auto max-w-6xl">
+      <PageHead kicker="Academics" title="Teacher assignments" sub="Who teaches what, and where. This is the source of truth for teacher access across the whole system.">
+        {year && <Chip tone="gold"><CalendarRange className="h-3 w-3" /> {year.name}</Chip>}
+        <Btn variant="gold" onClick={() => setModal({})}><Plus className="h-4 w-4" /> New assignment</Btn>
       </PageHead>
 
-      <Panel className="anim-rise overflow-hidden">
-        <table className="w-full">
-          <thead className="border-b border-mist bg-paper/60"><tr><th className={thCls()}>Class · Section</th><th className={thCls()}>Subject</th><th className={thCls()}>Teacher</th><th className={thCls()}></th></tr></thead>
-          <tbody className="divide-y divide-mist/70">
-            {rows.map((a) => (
-              <tr key={a.id} className="transition-colors hover:bg-pine-50/50">
-                <td className={tdCls()}>{sectionShort(db, a.classId, a.sectionId)}</td>
-                <td className={tdCls()}><span className="flex items-center gap-1.5"><Tag className="h-3 w-3 text-soft" /> {getSubject(db, a.subjectId)?.name}</span></td>
-                <td className={tdCls()}>{getTeacher(db, a.teacherId)?.name}</td>
-                <td className={`${tdCls()} text-right`}>
-                  <span className="inline-flex gap-1">
-                    <button onClick={() => setEdit(a)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700"><Pencil className="h-3.5 w-3.5" /></button>
-                    <button onClick={() => setConfirmDelete(a)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={4}><EmptyState icon={<ClipboardList className="h-5 w-5" />} title="No assignments yet" body="Assign a teacher to a subject for a class & section." action={<Btn onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> New assignment</Btn>} /></td></tr>}
-          </tbody>
-        </table>
-      </Panel>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Assignments" sub="this year" value={asg.length} icon={<ClipboardList className="h-5 w-5" />} delay={0} />
+        <Stat label="Teachers teaching" sub={idleCount > 0 ? `${idleCount} free` : "everyone busy"} value={`${teachingCount}/${db.teachers.length}`} tone="steel" icon={<UserCheck className="h-5 w-5" />} delay={50} />
+        <Stat label="Sections covered" value={`${coveredSections}/${totalSections}`} icon={<Layers className="h-5 w-5" />} delay={100} />
+        <Stat
+          label="Open gaps"
+          sub={totalGaps > 0 ? "tap to fix" : "all filled"}
+          value={totalGaps}
+          tone={totalGaps > 0 ? "gold" : "pine"}
+          icon={totalGaps > 0 ? <AlertTriangle className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
+          onClick={totalGaps > 0 && firstGapClass ? () => { setClassId(firstGapClass.id); setView("board"); } : undefined}
+          delay={150}
+        />
+      </div>
 
-      {edit && <AssignmentModal existing={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} />}
-      {confirmDelete && (
-        <Modal title="Remove this assignment?" onClose={() => setConfirmDelete(null)}
-          footer={<><Btn variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Btn><Btn variant="danger" onClick={() => remove(confirmDelete)}><Trash2 className="h-4 w-4" /> Remove</Btn></>}>
-          <p className="text-[13px] text-ink">The teacher will immediately lose access to students in this class/section for this subject.</p>
-        </Modal>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          active={view}
+          onChange={(id) => setView(id as AsgView)}
+          tabs={[
+            { id: "board", label: "Coverage board", icon: <LayoutGrid className="h-3.5 w-3.5" /> },
+            { id: "teachers", label: "By teacher", icon: <Users className="h-3.5 w-3.5" /> },
+            { id: "list", label: "All assignments", icon: <List className="h-3.5 w-3.5" /> },
+          ]}
+        />
+        {view !== "board" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" />
+              <TextInput className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === "teachers" ? "Search teacher or subject…" : "Search teacher, subject, class…"} />
+            </div>
+            {view === "list" && (
+              <Select className="w-40" value={listClass} onChange={(e) => setListClass(e.target.value)}>
+                <option value="">All classes</option>
+                {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            )}
+          </div>
+        )}
+      </div>
+
+      {view === "board" && (
+        <CoverageBoard db={db} classId={classId} setClassId={setClassId} coverage={coverage} bySlot={bySlot} showAll={showAll} setShowAll={setShowAll} onOpen={setModal} />
       )}
+      {view === "teachers" && <TeacherCards db={db} asg={asg} q={q} onOpen={setModal} />}
+      {view === "list" && <AssignmentList db={db} asg={asg} q={q} classId={listClass} onOpen={setModal} onRemove={remove} />}
+
+      {modal && <AssignmentModal existing={modal.existing} prefill={modal.prefill} onClose={() => setModal(null)} onRemove={remove} />}
     </div>
   );
 }
 
-function AssignmentModal({ existing, onClose }: { existing?: Assignment; onClose: () => void }) {
-  const { db, yearId, update, toast, currentUser } = useApp();
-  const [classId, setClassId] = useState(existing?.classId ?? db.classes[0]?.id ?? "");
+function CoverageBoard({ db, classId, setClassId, coverage, bySlot, showAll, setShowAll, onOpen }: {
+  db: DB; classId: string; setClassId: (id: string) => void; coverage: Map<string, ClassCoverage>;
+  bySlot: Map<string, Assignment>; showAll: boolean; setShowAll: (v: boolean) => void; onOpen: (s: AsgModalState) => void;
+}) {
+  if (db.classes.length === 0) {
+    return <Panel className="anim-rise"><EmptyState icon={<Layers className="h-5 w-5" />} title="No classes yet" body="Create classes and sections first, then come back to assign teachers to them." /></Panel>;
+  }
   const cls = getClass(db, classId);
-  const [sectionId, setSectionId] = useState(existing?.sectionId ?? cls?.sections[0]?.id ?? "");
+  const st = coverage.get(classId);
+  const expected = new Set(st?.expected ?? []);
+  const subjects = db.subjects.filter((s) => showAll || expected.has(s.id));
+  const hidden = db.subjects.filter((s) => !expected.has(s.id)).length;
+  const pct = st && st.slots > 0 ? Math.round((st.filled / st.slots) * 100) : 0;
+  const sections = cls?.sections ?? [];
+  const cols = `minmax(170px,1.2fr) repeat(${Math.max(sections.length, 1)}, minmax(165px,1fr))`;
+
+  return (
+    <div className="anim-rise">
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+        {db.classes.map((c) => {
+          const s = coverage.get(c.id);
+          const active = c.id === classId;
+          return (
+            <button
+              key={c.id}
+              onClick={() => setClassId(c.id)}
+              className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-bold transition-all duration-150 ${
+                active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-md" : "border-mist bg-card text-ink hover:-translate-y-0.5 hover:border-pine-400 hover:shadow-sm"
+              }`}
+            >
+              {c.name}
+              {s && s.gaps > 0
+                ? <span className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-extrabold ${active ? "bg-gold-400 text-pine-950" : "bg-gold-100 text-gold-700"}`}>{s.gaps}</span>
+                : s && s.slots > 0
+                  ? <Check className={`h-3.5 w-3.5 ${active ? "text-pine-200" : "text-pine-500"}`} />
+                  : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <Panel className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-mist bg-paper/50 px-4 py-3">
+          <div>
+            <p className="font-display text-[16px] font-extrabold tracking-tight text-ink">{cls?.name}</p>
+            <p className="text-[12px] text-soft">
+              {sections.length} section{sections.length === 1 ? "" : "s"} · {expected.size} subject{expected.size === 1 ? "" : "s"} taught
+              {st && st.gaps > 0 ? <span className="font-bold text-gold-700"> · {st.gaps} still need a teacher</span> : st && st.slots > 0 ? <span className="font-bold text-pine-600"> · fully covered</span> : null}
+            </p>
+          </div>
+          {st && st.slots > 0 && <Ring pct={pct} size={48} stroke={5} color={pct === 100 ? "var(--color-pine-600)" : "var(--color-gold-500)"} />}
+        </div>
+
+        {sections.length === 0 ? (
+          <EmptyState icon={<Layers className="h-5 w-5" />} title="This class has no sections" body="Add at least one section (A, B, …) in Classes & subjects, then assign teachers here." />
+        ) : subjects.length === 0 ? (
+          <EmptyState
+            icon={<ClipboardList className="h-5 w-5" />}
+            title={`No teachers assigned in ${cls?.name ?? "this class"} yet`}
+            body="Pick a subject and teacher to get started — the board fills in as you go."
+            action={<div className="flex flex-wrap justify-center gap-2">
+              <Btn onClick={() => onOpen({ prefill: { classId, sectionId: sections[0]?.id } })}><Plus className="h-4 w-4" /> Assign first teacher</Btn>
+              {db.subjects.length > 0 && <Btn variant="soft" onClick={() => setShowAll(true)}>Show all subjects</Btn>}
+            </div>}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[560px]">
+              <div className="grid border-b border-mist" style={{ gridTemplateColumns: cols }}>
+                <div className={thCls()}>Subject</div>
+                {sections.map((sec) => {
+                  const n = Array.from(expected).filter((sub) => bySlot.has(asgKey({ classId, sectionId: sec.id, subjectId: sub }))).length;
+                  return (
+                    <div key={sec.id} className={`${thCls()} flex items-center justify-between gap-2`}>
+                      <span>Section {sec.name}</span>
+                      {expected.size > 0 && <span className={`tnum rounded-full px-1.5 py-0.5 text-[10px] font-bold ${n === expected.size ? "bg-pine-100 text-pine-700" : "bg-gold-100 text-gold-700"}`}>{n}/{expected.size}</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              {subjects.map((subj) => {
+                const isExpected = expected.has(subj.id);
+                const filledHere = sections.filter((sec) => bySlot.has(asgKey({ classId, sectionId: sec.id, subjectId: subj.id }))).length;
+                return (
+                  <div key={subj.id} className="grid items-center border-b border-mist/70 last:border-b-0" style={{ gridTemplateColumns: cols }}>
+                    <div className="flex items-center gap-2 px-3 py-2.5">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: subj.color }} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-bold text-ink">{subj.name}</span>
+                        <span className="block text-[10.5px] font-semibold text-soft">{subj.code}{isExpected ? ` · ${filledHere}/${sections.length} sections` : " · not assigned yet"}</span>
+                      </span>
+                    </div>
+                    {sections.map((sec) => {
+                      const a = bySlot.get(asgKey({ classId, sectionId: sec.id, subjectId: subj.id }));
+                      const t = a ? getTeacher(db, a.teacherId) : undefined;
+                      return (
+                        <div key={sec.id} className="p-1.5">
+                          {a ? (
+                            <button
+                              onClick={() => onOpen({ existing: a })}
+                              className={`group flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${
+                                t ? "border-pine-200 bg-pine-50/60 hover:border-pine-400 hover:bg-pine-100" : "border-rust-200 bg-rust-100/60 hover:bg-rust-100"
+                              }`}
+                            >
+                              <UserAvatar name={t?.name ?? "?"} role="teacher" size={26} />
+                              <span className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-ink">{t?.name ?? "Teacher removed"}</span>
+                              <Pencil className="h-3 w-3 shrink-0 text-soft opacity-0 transition-opacity group-hover:opacity-100" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => onOpen({ prefill: { classId, sectionId: sec.id, subjectId: subj.id } })}
+                              className={`flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed px-2.5 py-2 text-[12px] font-bold transition-all duration-150 ${
+                                isExpected ? "border-gold-300 bg-gold-100/50 text-gold-700 hover:bg-gold-100" : "border-mist text-soft/80 hover:border-pine-400 hover:bg-pine-50 hover:text-pine-700"
+                              }`}
+                            >
+                              <Plus className="h-3.5 w-3.5" /> {isExpected ? "Needs teacher" : "Assign"}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {sections.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mist bg-paper/40 px-4 py-2.5">
+            <p className="text-[11.5px] text-soft">Click a filled cell to change or remove a teacher. Gold cells are sections still missing one.</p>
+            {(hidden > 0 || showAll) && subjects.length > 0 && (
+              <button onClick={() => setShowAll(!showAll)} className="cursor-pointer text-[12px] font-bold text-pine-700 hover:text-pine-900">
+                {showAll ? "Hide subjects not taught in this class" : `Show all subjects (${hidden} more)`}
+              </button>
+            )}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function TeacherCards({ db, asg, q, onOpen }: { db: DB; asg: Assignment[]; q: string; onOpen: (s: AsgModalState) => void }) {
+  const byTeacher = new Map<string, Assignment[]>();
+  for (const a of asg) byTeacher.set(a.teacherId, [...(byTeacher.get(a.teacherId) ?? []), a]);
+  const max = Math.max(1, ...db.teachers.map((t) => byTeacher.get(t.id)?.length ?? 0));
+  const needle = q.trim().toLowerCase();
+
+  const teachers = db.teachers
+    .filter((t) => {
+      if (!needle) return true;
+      const subj = (byTeacher.get(t.id) ?? []).map((a) => getSubject(db, a.subjectId)?.name ?? "").join(" ");
+      return `${t.name} ${t.specialty ?? ""} ${subj}`.toLowerCase().includes(needle);
+    })
+    .sort((x, y) => (byTeacher.get(y.id)?.length ?? 0) - (byTeacher.get(x.id)?.length ?? 0) || x.name.localeCompare(y.name));
+
+  if (db.teachers.length === 0) {
+    return <Panel className="anim-rise"><EmptyState icon={<Users className="h-5 w-5" />} title="No teachers yet" body="Add teachers on the Teachers page, then assign them to subjects here." /></Panel>;
+  }
+  if (teachers.length === 0) {
+    return <Panel className="anim-rise"><EmptyState icon={<Search className="h-5 w-5" />} title="No teachers match" body="Try a different name or subject." /></Panel>;
+  }
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {teachers.map((t, i) => {
+        const mine = (byTeacher.get(t.id) ?? []).slice().sort((a, b) => sectionShort(db, a.classId, a.sectionId).localeCompare(sectionShort(db, b.classId, b.sectionId)) || (getSubject(db, a.subjectId)?.name ?? "").localeCompare(getSubject(db, b.subjectId)?.name ?? ""));
+        const classes = Array.from(new Set(mine.map((a) => a.classId)));
+        return (
+          <div key={t.id} className="anim-rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+            <Panel className="flex h-full flex-col p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-start gap-3">
+                <UserAvatar name={t.name} role="teacher" size={42} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-[15px] font-extrabold tracking-tight text-ink">{t.name}</p>
+                  <p className="truncate text-[12px] text-soft">{t.specialty || "No specialty set"}</p>
+                </div>
+                <div className="text-right">
+                  <p className="tnum font-display text-[22px] font-extrabold leading-none text-ink">{mine.length}</p>
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-soft">{mine.length === 1 ? "class" : "classes"}</p>
+                </div>
+              </div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-mist">
+                <div className="h-full rounded-full bg-gradient-to-r from-pine-500 to-pine-700 transition-all duration-700" style={{ width: `${(mine.length / max) * 100}%` }} />
+              </div>
+
+              <div className="mt-3 flex-1 space-y-2.5">
+                {mine.length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-dashed border-gold-300 bg-gold-100/40 px-3 py-2.5">
+                    <Chip tone="gold">Available</Chip>
+                    <span className="text-[12px] text-soft">Not teaching anything this year.</span>
+                  </div>
+                ) : classes.map((cid) => (
+                  <div key={cid}>
+                    <p className="mb-1 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">{getClass(db, cid)?.name ?? "Class"}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {mine.filter((a) => a.classId === cid).map((a) => {
+                        const subj = getSubject(db, a.subjectId);
+                        const sec = getClass(db, a.classId)?.sections.find((s) => s.id === a.sectionId);
+                        return (
+                          <button
+                            key={a.id}
+                            onClick={() => onOpen({ existing: a })}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-mist bg-paper px-2 py-1 text-[11.5px] font-semibold text-ink transition-colors hover:border-pine-400 hover:bg-pine-50"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ background: subj?.color }} />
+                            {subj?.name ?? "Subject"}
+                            <span className="text-soft">· {sec?.name ?? "?"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 border-t border-mist pt-3">
+                <Btn size="sm" variant="soft" onClick={() => onOpen({ prefill: { teacherId: t.id } })}><Plus className="h-3.5 w-3.5" /> Assign {t.name.split(" ").slice(-1)[0]}</Btn>
+              </div>
+            </Panel>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AssignmentList({ db, asg, q, classId, onOpen, onRemove }: {
+  db: DB; asg: Assignment[]; q: string; classId: string; onOpen: (s: AsgModalState) => void; onRemove: (a: Assignment) => void;
+}) {
+  const needle = q.trim().toLowerCase();
+  const levelOf = (id: string) => getClass(db, id)?.level ?? 0;
+  const rows = asg
+    .filter((a) => !classId || a.classId === classId)
+    .filter((a) => !needle || `${getTeacher(db, a.teacherId)?.name ?? ""} ${getSubject(db, a.subjectId)?.name ?? ""} ${sectionShort(db, a.classId, a.sectionId)}`.toLowerCase().includes(needle))
+    .sort((a, b) =>
+      levelOf(a.classId) - levelOf(b.classId) ||
+      sectionShort(db, a.classId, a.sectionId).localeCompare(sectionShort(db, b.classId, b.sectionId)) ||
+      (getSubject(db, a.subjectId)?.name ?? "").localeCompare(getSubject(db, b.subjectId)?.name ?? ""));
+
+  return (
+    <Panel className="anim-rise overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px]">
+          <thead className="border-b border-mist bg-paper/60">
+            <tr><th className={thCls()}>Class · Section</th><th className={thCls()}>Subject</th><th className={thCls()}>Teacher</th><th className={thCls()}></th></tr>
+          </thead>
+          <tbody className="divide-y divide-mist/70">
+            {rows.map((a) => {
+              const subj = getSubject(db, a.subjectId);
+              const t = getTeacher(db, a.teacherId);
+              return (
+                <tr key={a.id} className="transition-colors hover:bg-pine-50/50">
+                  <td className={`${tdCls()} font-semibold text-ink`}>{sectionShort(db, a.classId, a.sectionId)}</td>
+                  <td className={tdCls()}><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: subj?.color }} />{subj?.name ?? "—"}</span></td>
+                  <td className={tdCls()}>
+                    {t ? <span className="flex items-center gap-2"><UserAvatar name={t.name} role="teacher" size={24} />{t.name}</span> : <Chip tone="rust">Teacher removed</Chip>}
+                  </td>
+                  <td className={`${tdCls()} text-right`}>
+                    <span className="inline-flex gap-1">
+                      <button onClick={() => onOpen({ existing: a })} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700" aria-label="Edit assignment"><Pencil className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => onRemove(a)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600" aria-label="Remove assignment"><Trash2 className="h-3.5 w-3.5" /></button>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+            {rows.length === 0 && (
+              <tr><td colSpan={4}>
+                <EmptyState
+                  icon={<ClipboardList className="h-5 w-5" />}
+                  title={asg.length === 0 ? "No assignments yet" : "Nothing matches"}
+                  body={asg.length === 0 ? "Assign a teacher to a subject for a class and section." : "Try a different search or class."}
+                  action={asg.length === 0 ? <Btn onClick={() => onOpen({})}><Plus className="h-4 w-4" /> New assignment</Btn> : undefined}
+                />
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 0 && <p className="border-t border-mist bg-paper/40 px-4 py-2.5 text-[11.5px] font-semibold text-soft">{rows.length} assignment{rows.length === 1 ? "" : "s"}</p>}
+    </Panel>
+  );
+}
+
+function AssignmentModal({ existing, prefill, onClose, onRemove }: {
+  existing?: Assignment; prefill?: AsgPrefill; onClose: () => void; onRemove?: (a: Assignment) => void;
+}) {
+  const { db, yearId, update, toast, currentUser } = useApp();
+  const seed = existing ?? prefill ?? {};
+  const [classId, setClassId] = useState(seed.classId ?? db.classes[0]?.id ?? "");
+  const cls = getClass(db, classId);
+  const [sectionId, setSectionId] = useState(seed.sectionId ?? cls?.sections[0]?.id ?? "");
   useEffect(() => {
     const c = getClass(db, classId);
     if (c && !c.sections.some((s) => s.id === sectionId)) setSectionId(c.sections[0]?.id ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId]);
-  const [subjectId, setSubjectId] = useState(existing?.subjectId ?? db.subjects[0]?.id ?? "");
-  const [teacherId, setTeacherId] = useState(existing?.teacherId ?? db.teachers[0]?.id ?? "");
+  const [subjectId, setSubjectId] = useState(seed.subjectId ?? db.subjects[0]?.id ?? "");
+  const [teacherId, setTeacherId] = useState(seed.teacherId ?? db.teachers[0]?.id ?? "");
+
+  const teacher = getTeacher(db, teacherId);
+  const subject = getSubject(db, subjectId);
+  const clash = db.assignments.find((a) => a.id !== existing?.id && a.yearId === yearId && a.classId === classId && a.sectionId === sectionId && a.subjectId === subjectId);
+  const clashTeacher = clash ? getTeacher(db, clash.teacherId) : undefined;
+  const complete = !!(classId && sectionId && subjectId && teacherId);
+  const blocked = !!(clash && existing);
+  const label = `${subject?.name ?? "Subject"} · ${sectionShort(db, classId, sectionId)}`;
 
   const save = () => {
-    const dup = db.assignments.find((a) => a.id !== existing?.id && a.yearId === yearId && a.classId === classId && a.sectionId === sectionId && a.subjectId === subjectId);
-    if (dup) { toast("This class/section already has a teacher for that subject — edit the existing assignment instead.", "warn"); return; }
+    if (!complete) return;
+    if (blocked) { toast("Another assignment already covers that class, section and subject.", "warn"); return; }
     update((d) => {
-      if (existing) {
+      if (clash && !existing) {
+        const target = d.assignments.find((x) => x.id === clash.id);
+        if (target) target.teacherId = teacherId;
+        pushAudit(d, currentUser, "assignment.update", label);
+      } else if (existing) {
         const i = d.assignments.findIndex((a) => a.id === existing.id);
         if (i >= 0) d.assignments[i] = { ...existing, classId, sectionId, subjectId, teacherId };
-        pushAudit(d, currentUser, "assignment.update", `${getSubject(db, subjectId)?.name} · ${sectionShort(db, classId, sectionId)}`);
+        pushAudit(d, currentUser, "assignment.update", label);
       } else {
         d.assignments.push({ id: uid(), yearId, classId, sectionId, subjectId, teacherId });
-        pushAudit(d, currentUser, "assignment.create", `${getSubject(db, subjectId)?.name} · ${sectionShort(db, classId, sectionId)}`);
+        pushAudit(d, currentUser, "assignment.create", label);
       }
     });
-    toast(existing ? "Assignment updated." : "Assignment created.");
+    toast(existing || clash ? "Assignment updated." : "Assignment created.");
     onClose();
   };
 
   return (
-    <Modal title={existing ? "Edit assignment" : "New assignment"} onClose={onClose}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}><Save className="h-4 w-4" /> Save</Btn></>}>
+    <Modal
+      kicker="Academics"
+      title={existing ? "Edit assignment" : "New assignment"}
+      onClose={onClose}
+      footer={<>
+        {existing && onRemove && <span className="mr-auto"><Btn variant="dangerSoft" onClick={() => onRemove(existing)}><Trash2 className="h-4 w-4" /> Remove</Btn></span>}
+        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn onClick={save} disabled={!complete || blocked}><Save className="h-4 w-4" /> {clash && !existing ? "Replace teacher" : "Save"}</Btn>
+      </>}
+    >
+      {complete && teacher && (
+        <div className="mb-4 flex items-center gap-3 rounded-xl border border-pine-200 bg-gradient-to-br from-pine-50 to-pine-100/60 px-3.5 py-3">
+          <UserAvatar name={teacher.name} role="teacher" size={38} />
+          <p className="text-[13px] leading-snug text-ink">
+            <span className="font-extrabold">{teacher.name}</span> will teach{" "}
+            <span className="inline-flex items-center gap-1 font-extrabold"><span className="h-2 w-2 rounded-full" style={{ background: subject?.color }} />{subject?.name}</span>{" "}
+            to <span className="font-extrabold">{sectionShort(db, classId, sectionId)}</span>.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Class" required><Select value={classId} onChange={(e) => setClassId(e.target.value)}>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section" required><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Subject" required><Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>{db.subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Field label="Teacher" required><Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>{db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+        <Field label="Teacher" required><Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>{db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}{t.specialty ? ` — ${t.specialty}` : ""}</option>)}</Select></Field>
       </div>
+
+      {clash && !existing && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold-300 bg-gold-100/60 px-3 py-2 text-[12.5px] text-gold-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span><b>{clashTeacher?.name ?? "A teacher"}</b> already teaches this. Saving will replace them with <b>{teacher?.name}</b>.</span>
+        </p>
+      )}
+      {blocked && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-rust-200 bg-rust-100/60 px-3 py-2 text-[12.5px] text-rust-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>That class, section and subject is already assigned to <b>{clashTeacher?.name ?? "another teacher"}</b>. Change one of them, or edit that assignment instead.</span>
+        </p>
+      )}
+      {(db.teachers.length === 0 || db.subjects.length === 0 || db.classes.length === 0) && (
+        <p className="mt-3 text-[12.5px] text-soft">You need at least one class, subject and teacher before you can create an assignment.</p>
+      )}
     </Modal>
   );
 }

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { GraduationCap, Lock, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, ArrowLeft, Loader2, Database } from "lucide-react";
+import { GraduationCap, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, ArrowLeft, Loader2, Database } from "lucide-react";
 import { homePathFor, useApp } from "../store";
 import { useBootstrap } from "../lib/api";
 import { Btn, RoleBadge, SchoolLogo, TextInput } from "../ui";
@@ -78,13 +78,12 @@ export function LoginPage() {
         <div className="relative max-w-md">
           <span className="inline-flex items-center rounded-full border border-pine-700 bg-pine-900/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gold-300">{t("Secure school portal")}</span>
           <h1 className="font-display mt-4 text-[42px] font-extrabold leading-[1.05] tracking-tight text-white">
-            Welcome to<br />{db.settings.schoolName || "your school"}.
+            Welcome to<br />Matif Mati Academy.
           </h1>
           <p className="mt-4 max-w-md text-[14px] leading-relaxed text-pine-200">
             Sign in to continue to your school workspace. Your available pages and actions are loaded securely from your account.
           </p>
         </div>
-        <p className="relative text-[11px] text-pine-400">AY {db.years.find((y) => y.active)?.name} · {Number(bootstrap.data?.summary?.students ?? 0)} students · {db.teachers.length} teachers</p>
       </div>
 
       {/* form panel */}
@@ -154,10 +153,6 @@ export function LoginPage() {
               </Btn>
             </form>
           </fieldset>
-
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-[11px] text-soft">
-            <Lock className="h-3 w-3" /> Sessions persist across refreshes · disabled accounts are rejected at sign-in
-          </p>
         </div>
       </div>
     </div>

@@ -907,7 +907,7 @@ export function GradeConfigurationPage() {
         </Field>
         <div className="flex items-center gap-3 rounded-xl border border-mist bg-paper px-3 py-2">
           <div><p className="text-[12px] font-bold text-ink">Show Grade in results</p><p className="text-[11px] text-soft">Hide it when this school year uses percentage-only results.</p></div>
-          <button type="button" onClick={() => toggleVisibility(!(selectedYear?.showGrade !== false))} className={`relative h-6 w-11 rounded-full transition ${selectedYear?.showGrade !== false ? "bg-pine-600" : "bg-mist"}`} aria-label="Toggle Grade column">
+          <button type="button" disabled={!canManage} onClick={() => toggleVisibility(!(selectedYear?.showGrade !== false))} className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${selectedYear?.showGrade !== false ? "bg-pine-600" : "bg-mist"}`} aria-label="Toggle Grade column" aria-pressed={selectedYear?.showGrade !== false}>
             <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${selectedYear?.showGrade !== false ? "left-6" : "left-1"}`} />
           </button>
         </div>

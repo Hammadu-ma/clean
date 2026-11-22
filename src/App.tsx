@@ -56,6 +56,11 @@ const { AdminDashboard, GuardianDashboard, StudentDashboard, TeacherDashboard } 
 const people = named(() => import("./pages/people"));
 const { FamiliesPage, GuardianFeesPage, ProfilePage, StudentProfilePage, StudentsPage, TeachersPage, UsersPage } = people;
 
+const bulkImport = named(() => import("./pages/bulkImport"));
+const { BulkStudentsPage } = bulkImport;
+const bulkMarks = named(() => import("./pages/bulkMarks"));
+const { BulkMarksPage } = bulkMarks;
+
 const academics = named(() => import("./pages/academics"));
 const {
   AssignmentsPage, AttendancePage, AcademicYearsPage, GradeConfigurationPage, ClassesPage, FeesPage, HomeworkPage, MarkEntryPage, ReportsPage, TimetablePage,
@@ -177,6 +182,7 @@ export default function App() {
             <Route path="/admin/dashboard" element={<Guard roles={["admin"]} required="Administrator"><AdminDashboard /></Guard>} />
             <Route path="/admin/students" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><StudentsPage /></Guard>} />
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
+            <Route path="/admin/import-export" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><BulkStudentsPage /></Guard>} />
             <Route path="/admin/teachers" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />
             <Route path="/admin/families" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamiliesPage /></Guard>} />
             <Route path="/admin/classes" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><ClassesPage /></Guard>} />
@@ -184,6 +190,7 @@ export default function App() {
             <Route path="/admin/grade-configuration" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><GradeConfigurationPage /></Guard>} />
             <Route path="/admin/timetable" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><TimetablePage /></Guard>} />
             <Route path="/admin/marks" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><MarkEntryPage /></Guard>} />
+            <Route path="/admin/marks-import" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><BulkMarksPage /></Guard>} />
             <Route path="/admin/assignments" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="assignments.view permission"><AssignmentsPage /></Guard>} />
             <Route path="/admin/homework" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="homework.view permission"><HomeworkPage /></Guard>} />
             <Route path="/admin/reports" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="results.view permission"><ReportsPage /></Guard>} />
@@ -198,6 +205,7 @@ export default function App() {
             <Route path="/teacher/students/:id" element={<Guard roles={["teacher"]} required="Teacher"><StudentProfilePage /></Guard>} />
             <Route path="/teacher/attendance" element={<Guard roles={["teacher"]} required="Teacher"><AttendancePage /></Guard>} />
             <Route path="/teacher/marks" element={<Guard roles={["teacher"]} required="Teacher"><MarkEntryPage /></Guard>} />
+            <Route path="/teacher/marks-import" element={<Guard roles={["teacher"]} required="Teacher"><BulkMarksPage /></Guard>} />
             <Route path="/teacher/assignments" element={<Guard roles={["teacher"]} required="Teacher"><AssignmentsPage /></Guard>} />
             <Route path="/teacher/homework" element={<Guard roles={["teacher"]} required="Teacher"><HomeworkPage /></Guard>} />
 

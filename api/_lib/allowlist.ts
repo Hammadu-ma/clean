@@ -218,6 +218,16 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_values: { type: "json", maxKeys: 100 },
     },
   },
+  export_marksheet: {
+    read: true,
+    rateLimit: 30,
+    args: { p_structure_id: { type: "string", maxLength: 128 } },
+  },
+  bulk_save_marks: {
+    read: false,
+    rateLimit: 30,
+    args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 2 } },
+  },
   save_register: {
     read: false,
     rateLimit: 60,
@@ -328,6 +338,16 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     read: false,
     rateLimit: 120,
     args: { p_payload: { type: "json", maxKeys: 40 }, p_year_id: ID },
+  },
+  bulk_save_students: {
+    read: false,
+    rateLimit: 30,
+    args: { p_year_id: ID, p_payload: { type: "json", maxKeys: 2 } },
+  },
+  export_students: {
+    read: true,
+    rateLimit: 20,
+    args: { p_year_id: ID, p_status: { type: "string", optional: true, maxLength: 20 } },
   },
   set_student_status: {
     read: false,

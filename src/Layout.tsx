@@ -4,7 +4,7 @@ import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-route
 import {
   Banknote, Bell, CalendarCheck2, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
-  ShieldAlert, ShieldCheck, Table2, Users, X, Contact,
+  ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
   AlertTriangle, Check, ChevronDown, User, BookOpen, Baby, PenLine,
 } from "lucide-react";
 import { homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
@@ -46,6 +46,7 @@ const NAV: Record<Role, NavGroup[]> = {
       group: "People",
       items: [
         { to: "/admin/students", label: "Students", icon: <Users className="h-4 w-4" />, perm: "students.view" },
+        { to: "/admin/import-export", label: "Import & export", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "students.view" },
         { to: "/admin/teachers", label: "Teachers", icon: <Contact className="h-4 w-4" />, perm: "teachers.view" },
         { to: "/admin/families", label: "Families", icon: <HeartHandshake className="h-4 w-4" />, perm: "families.view" },
       ],
@@ -58,6 +59,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/classes", label: "Classes & sections", icon: <Layers className="h-4 w-4" />, perm: "academics.view" },
         { to: "/admin/timetable", label: "Timetable", icon: <ClockIcon className="h-4 w-4" />, perm: "academics.view" },
         { to: "/admin/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
+        { to: "/admin/marks-import", label: "Marks import", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "exams.view" },
         { to: "/admin/assignments", label: "Assignments", icon: <ClipboardList className="h-4 w-4" />, perm: "assignments.view" },
         { to: "/admin/homework", label: "Homework", icon: <PenLine className="h-4 w-4" />, perm: "homework.view" },
         { to: "/admin/reports", label: "Reports", icon: <FileBarChart2 className="h-4 w-4" />, perm: "results.view" },
@@ -87,6 +89,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/teacher/students", label: "My students", icon: <Users className="h-4 w-4" />, perm: "students.view_assigned" },
         { to: "/teacher/attendance", label: "Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
         { to: "/teacher/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
+        { to: "/teacher/marks-import", label: "Marks import", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "exams.view" },
         { to: "/teacher/assignments", label: "Assignments", icon: <ClipboardList className="h-4 w-4" />, perm: "assignments.view" },
         { to: "/teacher/homework", label: "Homework", icon: <PenLine className="h-4 w-4" />, perm: "homework.view" },
       ],

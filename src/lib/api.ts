@@ -80,6 +80,30 @@ export async function saveStudent(payload: Record<string, unknown>, yearId: stri
   return write<{ studentId: string; created: boolean }>("save_student", { p_payload: payload, p_year_id: yearId });
 }
 
+export interface MarksheetExport {
+  status: string;
+  items: { id: string; name: string; max: number }[];
+  rows: { student_id: string; reg_no: string; full_name: string; section: string | null; roll_number: number | null; marks: Record<string, number> }[];
+}
+export async function exportMarksheet(structureId: string) {
+  return rpc<MarksheetExport>("export_marksheet", { p_structure_id: structureId });
+}
+/** Saves up to 100 students' marks per call, merged into their existing marks. */
+export async function bulkSaveMarks(structureId: string, rows: { student_id: string; row_no: number; values: Record<string, number> }[]) {
+  return write<{ row: number; ok: boolean; error?: string }[]>("bulk_save_marks", { p_structure_id: structureId, p_payload: { rows } });
+}
+
+export interface BulkSaveResult { row: number; ok: boolean; error?: string; result?: { studentId?: string; regNo?: string } }
+/** Creates up to 100 students per call; each row reports its own outcome. */
+export async function bulkSaveStudents(rows: Record<string, unknown>[], yearId: string) {
+  return write<BulkSaveResult[]>("bulk_save_students", { p_year_id: yearId, p_payload: { rows } });
+}
+
+export type ExportStudentRow = Record<string, string | number | null>;
+export async function exportStudents(yearId: string, status: string | null) {
+  return rpc<ExportStudentRow[]>("export_students", { p_year_id: yearId, p_status: status });
+}
+
 export async function updateMyProfile(args: {
   username: string;
   currentPassword?: string;

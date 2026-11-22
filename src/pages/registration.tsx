@@ -46,9 +46,17 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
   const activeYear = getYear(db, yearId) ?? db.years.find((y) => y.active);
   const yrPrefix = activeYear ? activeYear.name.slice(0, 4) : "2026";
 
-  const nextNum = 1; // server generates/accepts the final ID; this is only a collision-resistant UI placeholder
+  // In live mode the database assigns the student ID and admission number when a
+  // new student is saved (atomic counter that restarts every academic year), so the
+  // form only shows them. Editing keeps the existing values untouched.
+  const serverNumbers = mode === "live" && !isEdit;
+  // Offline/demo mode has no server, so work out the next number from existing students.
+  const nextNum = db.students.reduce((max, st) => {
+    const m = new RegExp(`^ST-${yrPrefix}-(\\d+)$`).exec(st.regId ?? "");
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0) + 1;
   const [f, setF] = useState({
-    regId: student?.regId ?? `ST-${yrPrefix}-${String(nextNum).padStart(3, "0")}`,
+    regId: student?.regId ?? (serverNumbers ? "" : `ST-${yrPrefix}-${String(nextNum).padStart(4, "0")}`),
     firstName: student?.firstName ?? "",
     middleName: student?.middleName ?? "",
     lastName: student?.lastName ?? "",
@@ -62,7 +70,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
     gRelation: student?.guardian.relation ?? "Father",
     gPhone: student?.guardian.phone ?? "",
     gAddress: student?.guardian.address ?? "",
-    admNo: student?.admission.number ?? `ADM-${yrPrefix}-${String(nextNum).padStart(3, "0")}`,
+    admNo: student?.admission.number ?? (serverNumbers ? "" : `ADM-${yrPrefix}-${String(nextNum).padStart(4, "0")}`),
     admDate: student?.admission.date ?? todayISO(),
     prevSchool: student?.admission.previousSchool ?? "",
     admType: student?.admission.type ?? "New Admission",
@@ -98,7 +106,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
     switch (step) {
       case 0: return !!(f.firstName.trim() && f.lastName.trim() && f.dob);
       case 1: return !!f.gFather.trim();
-      case 2: return !!f.admNo.trim() && !!f.admDate;
+      case 2: return (serverNumbers || !!f.admNo.trim()) && !!f.admDate;
       case 3: return !!f.classId && !!f.sectionId;
       default: return true;
     }
@@ -159,8 +167,8 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
     const id = studentId;
     const payload = {
       id,
-      reg_no: f.regId.trim(),
-      admission_no: f.admNo.trim(),
+      reg_no: serverNumbers ? null : f.regId.trim(),
+      admission_no: serverNumbers ? null : f.admNo.trim(),
       first_name: f.firstName.trim(), middle_name: f.middleName.trim(), last_name: f.lastName.trim(),
       gender: f.gender, dob: f.dob || null,
       phone: f.phone.trim() || null, email: f.email.trim() || null, address: f.address.trim() || null,
@@ -174,7 +182,8 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 
     if (mode === "live") {
       try {
-        await saveStudent(payload, yearId);
+        const saved = await saveStudent(payload, yearId);
+        const issuedRegNo = (saved as { regNo?: string } | null | undefined)?.regNo;
         if (!isEdit && loginUsername && loginPassword) {
           if (replaceId) {
             const replaceResult = await deleteUserAccount(replaceId);
@@ -188,7 +197,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             email: f.email.trim() || null, phone: f.phone.trim() || null,
           });
         }
-        toast(isEdit ? "Student record updated." : `${f.firstName.trim()} ${f.lastName.trim()} registered${loginUsername ? " — login created" : ""}.`);
+        toast(isEdit ? "Student record updated." : `${f.firstName.trim()} ${f.lastName.trim()} registered${issuedRegNo ? ` as ${issuedRegNo}` : ""}${loginUsername ? " — login created" : ""}.`);
         await reconnect();
         onSaved?.(id);
         onClose();
@@ -303,7 +312,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 
       {step === 0 && (
         <div className="anim-rise grid gap-4 sm:grid-cols-2">
-          <Field label="Student ID" hint="auto-generated, editable"><TextInput value={f.regId} onChange={(e) => set({ regId: e.target.value })} className="font-mono" /></Field>
+          <Field label="Student ID" hint={serverNumbers ? "assigned automatically when saved" : "auto-generated, editable"}><TextInput value={f.regId} onChange={(e) => set({ regId: e.target.value })} className="font-mono" disabled={serverNumbers} placeholder={serverNumbers ? `ST-${yrPrefix}-…` : undefined} /></Field>
           <Field label="Gender"><Select value={f.gender} onChange={(e) => set({ gender: e.target.value as "Male" | "Female" })}><option>Male</option><option>Female</option></Select></Field>
           <Field label="First name" required><TextInput value={f.firstName} onChange={(e) => set({ firstName: e.target.value })} /></Field>
           <Field label="Middle name"><TextInput value={f.middleName} onChange={(e) => set({ middleName: e.target.value })} /></Field>
@@ -327,7 +336,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 
       {step === 2 && (
         <div className="anim-rise grid gap-4 sm:grid-cols-2">
-          <Field label="Admission number" required><TextInput value={f.admNo} onChange={(e) => set({ admNo: e.target.value })} className="font-mono" /></Field>
+          <Field label="Admission number" required={!serverNumbers} hint={serverNumbers ? "assigned automatically when saved" : undefined}><TextInput value={f.admNo} onChange={(e) => set({ admNo: e.target.value })} className="font-mono" disabled={serverNumbers} placeholder={serverNumbers ? `ADM-${yrPrefix}-…` : undefined} /></Field>
           <Field label="Admission date" required><TextInput type="date" value={f.admDate} onChange={(e) => set({ admDate: e.target.value })} /></Field>
           <Field label="Previous school"><TextInput value={f.prevSchool} onChange={(e) => set({ prevSchool: e.target.value })} /></Field>
           <Field label="Admission type"><Select value={f.admType} onChange={(e) => set({ admType: e.target.value })}><option>New Admission</option><option>Transfer</option><option>Re-admission</option></Select></Field>
@@ -416,14 +425,14 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             </div>
             <div className="min-w-0">
               <p className="font-display text-[16px] font-extrabold text-ink">{f.firstName} {f.middleName} {f.lastName}</p>
-              <p className="font-mono text-[11.5px] text-soft">{f.regId} · {f.gender} · b. {f.dob}</p>
+              <p className="font-mono text-[11.5px] text-soft">{f.regId || "ID assigned on save"} · {f.gender} · b. {f.dob}</p>
               <p className="mt-1 text-[12px] font-semibold text-pine-700">{sectionLabel(db, f.classId, f.sectionId)} · AY {activeYear?.name}</p>
             </div>
           </div>
           <div className="grid gap-x-6 gap-y-1.5 text-[12.5px] sm:grid-cols-2">
             <p className="text-soft">Guardian <span className="float-right font-semibold text-ink">{f.gFather || "—"}</span></p>
             <p className="text-soft">Guardian phone <span className="float-right font-mono font-semibold text-ink">{f.gPhone || "—"}</span></p>
-            <p className="text-soft">Admission no <span className="float-right font-mono font-semibold text-ink">{f.admNo}</span></p>
+            <p className="text-soft">Admission no <span className="float-right font-mono font-semibold text-ink">{f.admNo || "assigned on save"}</span></p>
             <p className="text-soft">Admitted <span className="float-right font-semibold text-ink">{f.admDate}</span></p>
             <p className="text-soft">Documents <span className="float-right font-semibold text-ink">{docs.length} attached</span></p>
           </div>

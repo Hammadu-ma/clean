@@ -3338,16 +3338,23 @@ function HomeworkModal({ existing, teacherPairs: pairs, isAdmin, onClose }: {
     ? db.classes.flatMap((c) => c.sections.flatMap((s) => db.subjects.map((sub) => ({ classId: c.id, sectionId: s.id, subjectId: sub.id }))))
     : pairs.flatMap((p) => p.subjectIds.map((sid) => ({ classId: p.classId, sectionId: p.sectionId, subjectId: sid })));
 
-  const key = (o: { classId: string; sectionId: string; subjectId: string }) => `${o.classId}|${o.sectionId}|${o.subjectId}`;
-  const [combo, setCombo] = useState(existing ? key({ classId: existing.classId, sectionId: existing.sectionId, subjectId: existing.subjectId }) : key(options[0] ?? { classId: "", sectionId: "", subjectId: "" }));
+  // Grade → Section → Subject are chosen one after another; each list only
+  // offers what is valid for the choice before it.
+  const [classId, setClassId] = useState(existing?.classId ?? "");
+  const [sectionId, setSectionId] = useState(existing?.sectionId ?? "");
+  const [subjectId, setSubjectId] = useState(existing?.subjectId ?? "");
+  const classChoices = db.classes.filter((c) => options.some((o) => o.classId === c.id));
+  const sectionChoices = (db.classes.find((c) => c.id === classId)?.sections ?? []).filter((sec) => options.some((o) => o.classId === classId && o.sectionId === sec.id));
+  const subjectChoices = db.subjects.filter((sub) => options.some((o) => o.classId === classId && o.sectionId === sectionId && o.subjectId === sub.id));
   const [title, setTitle] = useState(existing?.title ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [due, setDue] = useState(existing?.due ?? todayISO());
 
   const save = () => {
     if (!title.trim()) { toast("Give the homework a title.", "warn"); return; }
-    const [classId, sectionId, subjectId] = combo.split("|");
-    if (!classId) { toast("Choose a class, section and subject.", "warn"); return; }
+    if (!classId) { toast("Choose a grade first.", "warn"); return; }
+    if (!sectionId) { toast("Choose a section.", "warn"); return; }
+    if (!subjectId) { toast("Choose a subject.", "warn"); return; }
     update((d) => {
       if (existing) {
         const i = d.homework.findIndex((h) => h.id === existing.id);
@@ -3366,10 +3373,22 @@ function HomeworkModal({ existing, teacherPairs: pairs, isAdmin, onClose }: {
   return (
     <Modal title={existing ? "Edit homework" : "Set homework"} onClose={onClose}
       footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}><Save className="h-4 w-4" /> Save</Btn></>}>
-      <Field label="Class · section · subject" required>
-        <Select value={combo} onChange={(e) => setCombo(e.target.value)}>
-          {options.length === 0 && <option value="">No teaching assignments found</option>}
-          {options.map((o) => <option key={key(o)} value={key(o)}>{sectionShort(db, o.classId, o.sectionId)} · {getSubject(db, o.subjectId)?.name}</option>)}
+      <Field label="1. Grade" required>
+        <Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setSubjectId(""); }}>
+          <option value="">{classChoices.length ? "Select grade…" : "No teaching assignments found"}</option>
+          {classChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      </Field>
+      <Field label="2. Section" required className="mt-3">
+        <Select value={sectionId} disabled={!classId} onChange={(e) => { setSectionId(e.target.value); setSubjectId(""); }}>
+          <option value="">{classId ? "Select section…" : "Choose a grade first"}</option>
+          {sectionChoices.map((sec) => <option key={sec.id} value={sec.id}>{sec.name}</option>)}
+        </Select>
+      </Field>
+      <Field label="3. Subject" required className="mt-3">
+        <Select value={subjectId} disabled={!sectionId} onChange={(e) => setSubjectId(e.target.value)}>
+          <option value="">{sectionId ? "Select subject…" : "Choose a section first"}</option>
+          {subjectChoices.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}
         </Select>
       </Field>
       <Field label="Title" required className="mt-3"><TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Chapter 4 exercises" /></Field>

@@ -5,6 +5,7 @@ import type {
 import { buildSeed } from "./data/seed";
 import { supabase, isSupabaseConfigured, usernameToEmail } from "./lib/supabase";
 import { apiPublicSchoolBranding } from "./lib/http";
+import { queryClient } from "./lib/queryClient";
 import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
@@ -377,6 +378,18 @@ const GROUP_FIELDS: Record<LazyGroup, (keyof DB)[]> = {
  * hydrateGroup() itself said so, never as a side-effect of the core
  * refresh racing past it.
  */
+/**
+ * Paged lists (students, users, rosters…) and single student records live in
+ * React Query's own cache, separate from this store. Writes that go through
+ * update() / reconnect() don't know about it, so without this a saved student
+ * keeps showing its old data (or is missing from the list) until the cache
+ * happens to go stale. Marking these keys stale refetches the ones on screen.
+ */
+const PEOPLE_QUERY_KEYS = ["students", "student", "users", "fee-students", "register", "marksheet", "attendance-summary"];
+function invalidatePeopleQueries() {
+  for (const k of PEOPLE_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: [k] });
+}
+
 function mergeFreshCore(core: DB, current: DB, loaded: Set<LazyGroup>): DB {
   const merged: DB = { ...core };
   for (const group of loaded) {
@@ -553,15 +566,61 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Re-probe and re-hydrate — used by the setup console after migrations land. */
   const reconnect = async (): Promise<DbMode | "missing" | "error"> => {
+    const wasLive = modeRef.current === "live";
+    const loadedBefore = new Set(loadedGroupsRef.current);
+    const { db: loaded, mode: m, schemaMissing: missing, transientError } = await hydrateCore();
+    if (transientError) return "error"; // nothing was cleared up front, so there is nothing to restore
+    const nextYear = loaded.years.find((y) => y.active)?.id ?? loaded.years[0]?.id ?? "";
+
+    if (wasLive && m === "live") {
+      // Same live session (e.g. right after saving a student or creating a login).
+      // hydrateCore() hands back every lazy-group field EMPTY, so replacing the db
+      // outright wiped students/users/etc. and marked them "not loaded" — but the
+      // page that was already open only requests its groups when it first mounts,
+      // so it sat on its skeleton until a hard refresh. Instead keep what is on
+      // screen, swap in the fresh core, and re-read each loaded group in place.
+      const merged = mergeFreshCore(loaded, dbRef.current, loadedBefore);
+      dbRef.current = merged;
+      yearIdRef.current = nextYear;
+      setDb(merged);
+      setMode(m);
+      setSchemaMissing(missing);
+      setYearId(nextYear);
+      invalidatePeopleQueries();
+
+      // The student / user lists are exactly what callers just changed (saved,
+      // created, deleted), so wait for them: when reconnect() resolves they are
+      // fresh and a deleted record is really gone, not just hidden by a cache.
+      if (loadedBefore.has("people")) {
+        try {
+          const partial = await hydrateGroup("people", dbRef.current, nextYear);
+          const fresh: DB = { ...dbRef.current, ...partial };
+          dbRef.current = fresh;
+          setDb(fresh);
+        } catch (e) {
+          console.warn("[store] could not refresh people after reconnect:", e);
+        }
+      }
+      // Other groups a student change can touch (attendance, fees, marks…) are
+      // refreshed in the background. Groups that already poll themselves are
+      // skipped — every group is one request against a per-minute limit, so
+      // re-reading everything visited this session after each save could trip it.
+      for (const g of loadedBefore) {
+        if (g === "people" || g === "messaging" || g === "notifications" || g === "announcements") continue;
+        refreshGroup(g);
+      }
+      return missing ? "missing" : m;
+    }
+
+    // Mode changed (first connect, setup finished, or the connection dropped):
+    // start clean, as before.
     loadedGroupsRef.current = new Set();
     loadingGroupsRef.current = new Set();
-    const { db: loaded, mode: m, schemaMissing: missing, transientError } = await hydrateCore();
-    if (transientError) return "error"; // leave current state untouched — nothing was actually confirmed
     dbRef.current = loaded;
     setDb(loaded);
     setMode(m);
     setSchemaMissing(missing);
-    setYearId(loaded.years.find((y) => y.active)?.id ?? loaded.years[0]?.id ?? "");
+    setYearId(nextYear);
     if (m !== "live") { applySessionUserId(null); setProfileId(null); }
     return missing ? "missing" : m;
   };
@@ -917,6 +976,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // the next polling tick. If an older request is still in flight, the
         // pending-refresh mechanism above will run the fresh request after it.
         for (const group of writeGroups) refreshGroup(group);
+        if (Array.from(writeGroups).includes("people")) invalidatePeopleQueries();
       }
       return errors;
     }); // PostgreSQL; RLS decides what lands

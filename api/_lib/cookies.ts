@@ -68,8 +68,11 @@ function parseCookies(req: Request): Record<string, string> {
 
 export function readTokens(req: Request): SessionTokens | null {
   const c = parseCookies(req);
-  if (!c[ACCESS]) return null;
-  return { accessToken: c[ACCESS], refreshToken: c[REFRESH] ?? "" };
+  // The access cookie may be gone (or expired) while the refresh cookie is
+  // still good — that is the normal state after an hour. Returning null here
+  // made every such session look signed-out and made refresh impossible.
+  if (!c[ACCESS] && !c[REFRESH]) return null;
+  return { accessToken: c[ACCESS] ?? "", refreshToken: c[REFRESH] ?? "" };
 }
 
 export function readCsrfCookie(req: Request): string | null {
@@ -109,9 +112,12 @@ export function sessionCookies(
   accessTtlSeconds: number
 ): string[] {
   // Refresh tokens are long-lived by design; the access token is short.
-  const refreshTtl = 60 * 60 * 24 * 14; // 14 days
+  const refreshTtl = 60 * 60 * 24 * 30; // 30 days
   return [
-    serialize(ACCESS, tokens.accessToken, { maxAge: accessTtlSeconds, httpOnly: true }),
+    // Cookie outlives the JWT on purpose: Supabase rejects an expired JWT
+    // (-> 401 -> client refresh). If the cookie vanished with it, the browser
+    // would silently drop the session an hour in.
+    serialize(ACCESS, tokens.accessToken, { maxAge: Math.max(accessTtlSeconds, refreshTtl), httpOnly: true }),
     serialize(REFRESH, tokens.refreshToken, { maxAge: refreshTtl, httpOnly: true }),
     // Path=/ (not /api): the app is served from "/", and document.cookie only
     // exposes cookies whose Path covers the *page*, not the request URL. With

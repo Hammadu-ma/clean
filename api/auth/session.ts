@@ -53,7 +53,7 @@ export default async function handler(req: Request): Promise<Response> {
               sessionCookies(
                 refreshed.tokens,
                 csrf,
-                { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + refreshed.expiresIn },
+                { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
                 refreshed.expiresIn
               )
             );
@@ -102,7 +102,7 @@ export default async function handler(req: Request): Promise<Response> {
     sessionCookies(
       refreshed.tokens,
       csrf,
-      { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + refreshed.expiresIn },
+      { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
       refreshed.expiresIn
     )
   );

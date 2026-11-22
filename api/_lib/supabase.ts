@@ -74,7 +74,7 @@ export interface AuthedContext {
  */
 export async function authenticate(req: Request): Promise<AuthedContext | null> {
   const tokens = readTokens(req);
-  if (!tokens?.accessToken) return null;
+  if (!tokens?.accessToken) return null; // no JWT -> 401 -> client refreshes via sms_rt
 
   const db = userClient(tokens.accessToken);
   const { data, error } = await db.auth.getUser(tokens.accessToken);

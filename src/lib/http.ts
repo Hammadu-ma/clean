@@ -63,16 +63,33 @@ async function refreshSession(): Promise<boolean> {
   // invalidate the token the winner just issued.
   if (refreshInFlight) return refreshInFlight;
 
+  const doRefresh = async (): Promise<boolean> => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+        });
+        if (res.ok) return true;
+        // Definitive "session is gone" — don't hammer it.
+        if (res.status === 401 || res.status === 403) return false;
+      } catch { /* network blip: retry */ }
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+    return false;
+  };
+
   refreshInFlight = (async () => {
     try {
-      const res = await fetch("/api/auth/session", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-      });
-      return res.ok;
-    } catch {
-      return false;
+      // Refresh tokens rotate; two tabs refreshing at once can invalidate each
+      // other. A Web Lock serialises refreshes across every tab of this origin,
+      // and a tab that waited just reuses the cookies the winner already set.
+      const locks = (navigator as any).locks;
+      if (locks?.request) {
+        return await locks.request("sms-session-refresh", doRefresh);
+      }
+      return await doRefresh();
     } finally {
       // Cleared on the next tick so simultaneous callers all see the same
       // promise, but a later 401 can start a fresh attempt.
@@ -280,12 +297,17 @@ export async function apiPublicSchoolBranding(): Promise<PublicSchoolBranding | 
 }
 
 export async function apiSession(): Promise<ServerProfile | null> {
-  try {
-    const res = await fetch("/api/auth/session", { credentials: "same-origin" });
-    if (!res.ok) return null;
-    const payload = await res.json().catch(() => null);
-    return payload?.ok ? ((payload.profile as ServerProfile | null) ?? null) : null;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch("/api/auth/session", { credentials: "same-origin" });
+      if (res.status === 401 || res.status === 403) return null;
+      if (res.ok) {
+        const payload = await res.json().catch(() => null);
+        return payload?.ok ? ((payload.profile as ServerProfile | null) ?? null) : null;
+      }
+      // 5xx / cold start: retry rather than treating it as "signed out".
+    } catch { /* network blip: retry */ }
+    await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
   }
+  return null;
 }

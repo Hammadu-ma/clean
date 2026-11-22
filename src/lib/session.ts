@@ -78,3 +78,26 @@ export function prewarmSession(): void {
     /* best effort — the real call surfaces any error */
   });
 }
+
+/**
+ * Keeps the session warm while the app is open: pings the server on tab focus
+ * and every 10 minutes, which refreshes the access token before it matters.
+ * Safe to call once at startup; returns a stop function.
+ */
+export function startSessionKeepAlive(): () => void {
+  let last = 0;
+  const ping = () => {
+    if (Date.now() - last < 60_000) return;
+    last = Date.now();
+    void apiSession().catch(() => { /* best effort */ });
+  };
+  const onVisible = () => { if (document.visibilityState === "visible") ping(); };
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", ping);
+  const t = window.setInterval(ping, 10 * 60 * 1000);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("focus", ping);
+    window.clearInterval(t);
+  };
+}

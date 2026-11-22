@@ -141,7 +141,7 @@ export default async function handler(req: Request): Promise<Response> {
       sessionCookies(
         { accessToken: data.session.access_token, refreshToken: data.session.refresh_token },
         csrf,
-        { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + expiresIn },
+        { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
         expiresIn
       )
     );

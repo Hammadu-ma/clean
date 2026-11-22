@@ -888,8 +888,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const syncPermissions = async () => {
       if (modeRef.current !== "live") return;
-      const fresh = await fetchMyPermissions();
+      let fresh = await fetchMyPermissions();
       if (!fresh) return;
+      if (fresh.length === 0) {
+        // Empty = disabled role OR a transient failure. Re-check once before
+        // stripping someone's access mid-task; a second empty answer is real.
+        await new Promise((r) => setTimeout(r, 1500));
+        fresh = await fetchMyPermissions();
+        if (!fresh) return;
+      }
       const cur = dbRef.current;
       const me = getUser(cur, sessionUserId);
       if (!me) return;

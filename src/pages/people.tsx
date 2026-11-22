@@ -2148,6 +2148,7 @@ function EditStudentModal({
 export function TeachersPage() {
   const { db, currentUser, yearId, update, toast } =
     useApp();
+  const confirm = useConfirm();
 
   const [editT, setEditT] = useState<{
     id?: string;
@@ -2242,7 +2243,7 @@ export function TeachersPage() {
     setEditT(null);
   };
 
-  const removeTeacher = (id: string) => {
+  const removeTeacher = async (id: string) => {
     if (
       db.assignments.some(
         (a) => a.teacherId === id
@@ -2254,6 +2255,15 @@ export function TeachersPage() {
       );
       return;
     }
+
+    const who = db.teachers.find((t) => t.id === id)?.name ?? "this teacher";
+    const ok = await confirm({
+      title: `Remove ${who}?`,
+      body: "The staff record is deleted and any linked login is disabled. This cannot be undone.",
+      confirmLabel: "Remove teacher",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     update((d) => {
       d.teachers = d.teachers.filter(

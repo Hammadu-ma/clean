@@ -20,6 +20,7 @@ const BASE_ROLES: { value: Role; label: string }[] = [
 /* ================= Role & permission management ================= */
 export function RolesPage() {
   const { db, currentUser, update, toast } = useApp();
+  const confirm = useConfirm();
   const [edit, setEdit] = useState<RoleDef | "new" | null>(null);
 
   if (!hasPermission(db, currentUser, "roles.manage")) {
@@ -53,9 +54,16 @@ export function RolesPage() {
     setEdit(null);
   };
 
-  const removeRole = (r: RoleDef) => {
+  const removeRole = async (r: RoleDef) => {
     if (r.system) { toast("System roles can't be deleted.", "warn"); return; }
     if (userCount(r.id) > 0) { toast(`Reassign the ${userCount(r.id)} user(s) using this role first.`, "warn"); return; }
+    const ok = await confirm({
+      title: `Delete the "${r.name}" role?`,
+      body: "This permanently removes the role and its permission set. This cannot be undone.",
+      confirmLabel: "Delete role",
+      variant: "danger",
+    });
+    if (!ok) return;
     update((d) => { d.roles = d.roles.filter((x) => x.id !== r.id); pushAudit(d, currentUser, "role.delete", r.name); });
     toast("Role deleted.");
   };

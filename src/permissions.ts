@@ -45,6 +45,8 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "attendance.view", name: "View attendance", description: "See attendance registers.", category: "Attendance" },
   { id: "attendance.view_children", name: "View children's attendance", description: "See attendance of registered children.", category: "Attendance" },
   { id: "attendance.manage", name: "Take attendance", description: "Record attendance registers.", category: "Attendance" },
+  { id: "staff_attendance.manage", name: "Manage staff attendance", description: "Show the daily check-in QR, view the staff register and mark staff manually.", category: "Attendance" },
+  { id: "staff_attendance.checkin", name: "Staff check-in", description: "Scan the daily QR code to mark yourself present.", category: "Attendance" },
 
   { id: "fees.view", name: "View fees", description: "See fee ledgers.", category: "Fees" },
   { id: "fees.view_children", name: "View children's fees", description: "See and pay fees for registered children.", category: "Fees" },
@@ -96,7 +98,7 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     "academics.view", "homework.manage", "homework.view", "assignments.view",
     "exams.view", "exams.enter_marks",
     "results.view",
-    "attendance.view", "attendance.manage",
+    "attendance.view", "attendance.manage", "staff_attendance.checkin",
     "communication.view", "communication.send",
     "communication.message_student", "communication.message_parent", "communication.message_admin",
     "events.view",

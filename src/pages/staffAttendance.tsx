@@ -1,0 +1,425 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import { CalendarCheck2, CheckCircle2, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
+import { fmtDate, useApp } from "../store";
+import { hasPermission } from "../rbac";
+import { callRpc } from "../lib/http";
+import { useT } from "../lib/i18n";
+import { Btn, Chip, EmptyState, Modal, PageHead, Panel, Stat, Tabs, TextInput, tdCls, thCls, useConfirm } from "../ui";
+import { AccessDenied } from "./Auth";
+
+/* ------------------------------------------------------------------ types */
+type Status = "present" | "late" | "excused" | "absent";
+interface DayRow {
+  profile_id: string; full_name: string; role: string; status: Status; recorded: boolean;
+  method: "qr" | "manual" | null; checked_in_at: string | null; note: string | null;
+}
+interface SummaryRow {
+  profile_id: string; full_name: string; role: string; present: number; late: number;
+  excused: number; absent: number; total_days: number; pct: number;
+}
+interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_in_at: string | null }
+interface TokenInfo { day: string; token: string }
+interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
+
+const PENDING_KEY = "pending_checkin";
+
+/** Today's date at the school (Ethiopia is UTC+3 all year, no daylight saving). */
+const schoolToday = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
+const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
+
+const STATUS_TONE: Record<Status, "pine" | "gold" | "steel" | "rust"> = { present: "pine", late: "gold", excused: "steel", absent: "rust" };
+const STATUS_LABEL: Record<Status, string> = { present: "Present", late: "Late", excused: "Excused", absent: "Absent" };
+
+/* ------------------------------------------------------------ QR drawing */
+function QrCanvas({ value, size }: { value: string; size: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!ref.current || !value) return;
+    void QRCode.toCanvas(ref.current, value, { width: size, margin: 2, errorCorrectionLevel: "M", color: { dark: "#0d211a", light: "#ffffff" } }).catch(() => {});
+  }, [value, size]);
+  return <canvas ref={ref} width={size} height={size} className="rounded-lg border border-mist bg-white" style={{ width: size, height: size, maxWidth: "100%" }} />;
+}
+
+/* ------------------------------------------------------------ admin page */
+export function StaffAttendancePage() {
+  const { db, currentUser, toast } = useApp();
+  const { t } = useT();
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
+  const [tab, setTab] = useState<"qr" | "register" | "summary">("qr");
+  const [day, setDay] = useState(schoolToday());
+  const [from, setFrom] = useState(() => schoolToday().slice(0, 8) + "01");
+  const [to, setTo] = useState(schoolToday());
+  const [full, setFull] = useState(false);
+
+  const tokenQ = useQuery({
+    queryKey: ["staff-att-token"],
+    enabled: allowed,
+    staleTime: 60_000,
+    queryFn: () => callRpc<TokenInfo>("get_staff_checkin_token"),
+  });
+  const dayQ = useQuery({
+    queryKey: ["staff-att-day", day],
+    enabled: allowed,
+    refetchInterval: tab === "qr" || day === schoolToday() ? 15_000 : false,
+    queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: day }),
+  });
+  const todayQ = useQuery({
+    queryKey: ["staff-att-day", schoolToday()],
+    enabled: allowed && tab === "qr",
+    refetchInterval: 15_000,
+    queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: schoolToday() }),
+  });
+  const summaryQ = useQuery({
+    queryKey: ["staff-att-summary", from, to],
+    enabled: allowed && tab === "summary" && Boolean(from && to),
+    queryFn: () => callRpc<SummaryRow[]>("get_staff_attendance_summary", { p_from: from, p_to: to }),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: (v: { profileId: string; status: Status }) =>
+      callRpc("set_staff_attendance", { p_profile_id: v.profileId, p_day: day, p_status: v.status }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["staff-att-day"] });
+      void qc.invalidateQueries({ queryKey: ["staff-att-summary"] });
+    },
+    onError: (e) => toast(errText(e), "warn"),
+  });
+
+  const regenerate = useMutation({
+    mutationFn: () => callRpc<TokenInfo>("regenerate_staff_checkin_token"),
+    onSuccess: (data) => { qc.setQueryData(["staff-att-token"], data); toast("A new QR code is now active. The old one no longer works.", "ok"); },
+    onError: (e) => toast(errText(e), "warn"),
+  });
+
+  const link = useMemo(
+    () => (tokenQ.data ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : ""),
+    [tokenQ.data],
+  );
+
+  if (!allowed) {
+    return <AccessDenied required="staff_attendance.manage" reason="Your role doesn't include this permission. Ask an administrator to grant it in Roles & permissions." />;
+  }
+
+  const today = todayQ.data ?? [];
+  const checkedIn = today.filter((r) => r.recorded && r.status !== "absent").length;
+  const counts = (rows: DayRow[]) => ({
+    present: rows.filter((r) => r.status === "present").length,
+    late: rows.filter((r) => r.status === "late").length,
+    excused: rows.filter((r) => r.status === "excused").length,
+    absent: rows.filter((r) => r.status === "absent").length,
+  });
+  const dc = counts(dayQ.data ?? []);
+
+  const askRegenerate = async () => {
+    const ok = await confirm({
+      title: "Generate a new QR code?",
+      body: "The current code stops working immediately. Anyone who already scanned stays marked present. Use this if the code was shared outside the school.",
+      confirmLabel: "Generate new code",
+      variant: "gold",
+    });
+    if (ok) regenerate.mutate();
+  };
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(link); toast("Check-in link copied.", "ok"); }
+    catch { toast("Could not copy the link.", "warn"); }
+  };
+
+  return (
+    <div>
+      <PageHead kicker="Attendance" title="Staff attendance" sub="Staff scan today's QR code to mark themselves present. Anyone who doesn't scan counts as absent." />
+
+      <div className="mb-4">
+        <Tabs
+          active={tab}
+          onChange={(id) => setTab(id as typeof tab)}
+          tabs={[
+            { id: "qr", label: "Daily QR", icon: <QrCode className="h-3.5 w-3.5" /> },
+            { id: "register", label: "Register", icon: <CalendarCheck2 className="h-3.5 w-3.5" /> },
+            { id: "summary", label: "Summary", icon: <Users className="h-3.5 w-3.5" /> },
+          ]}
+        />
+      </div>
+
+      {tab === "qr" && (
+        <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
+          <Panel className="flex flex-col items-center gap-3 p-5">
+            {tokenQ.isLoading ? (
+              <div className="grid h-[280px] w-[280px] place-items-center text-[13px] text-soft">{t("Loading…")}</div>
+            ) : tokenQ.isError ? (
+              <div className="grid h-[280px] w-[280px] place-items-center px-4 text-center text-[13px] text-rust-700">{errText(tokenQ.error)}</div>
+            ) : (
+              <>
+                <QrCanvas value={link} size={280} />
+                <p className="text-[12px] font-semibold text-soft">{tokenQ.data ? fmtDate(tokenQ.data.day) : ""}</p>
+              </>
+            )}
+            <div className="flex flex-wrap justify-center gap-2">
+              <Btn size="sm" variant="gold" onClick={() => setFull(true)} disabled={!link}><Maximize2 className="h-3.5 w-3.5" /> Show full screen</Btn>
+              <Btn size="sm" variant="ghost" onClick={() => void copyLink()} disabled={!link}><Copy className="h-3.5 w-3.5" /> Copy link</Btn>
+              <Btn size="sm" variant="ghost" busy={regenerate.isPending} onClick={() => void askRegenerate()} disabled={!link}><RefreshCw className="h-3.5 w-3.5" /> New code</Btn>
+            </div>
+          </Panel>
+
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Checked in" value={`${checkedIn}/${today.length}`} icon={<UserCheck className="h-4 w-4" />} />
+              <Stat label="Present" value={counts(today).present} icon={<CheckCircle2 className="h-4 w-4" />} />
+              <Stat label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
+              <Stat label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
+            </div>
+            <Panel className="p-4 text-[13px] leading-relaxed text-soft">
+              <p className="font-semibold text-ink">{t("How it works")}</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-5">
+                <li>{t("Show this code on the admin screen (or project it) each morning. It changes every day.")}</li>
+                <li>{t("Staff scan it with their phone camera and sign in if asked. They are marked present with the time.")}</li>
+                <li>{t("Staff who don't scan are counted absent. You can fix any record by hand in the Register tab.")}</li>
+              </ol>
+            </Panel>
+          </div>
+        </div>
+      )}
+
+      {tab === "register" && (
+        <Panel>
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-mist p-4">
+            <div className="w-44">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Date")}</label>
+              <TextInput type="date" value={day} max={schoolToday()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["present", "late", "excused", "absent"] as Status[]).map((s) => (
+                <Chip key={s} tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}: {dc[s]}</Chip>
+              ))}
+            </div>
+          </div>
+          {dayQ.isLoading ? (
+            <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>
+          ) : dayQ.isError ? (
+            <p className="p-6 text-center text-[13px] text-rust-700">{errText(dayQ.error)}</p>
+          ) : (dayQ.data ?? []).length === 0 ? (
+            <EmptyState icon={<Users className="h-6 w-6" />} title="No staff yet" body="Active admin and teacher accounts appear here." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-mist">
+                    <th className={thCls()}>{t("Name")}</th>
+                    <th className={thCls()}>{t("Status")}</th>
+                    <th className={thCls()}>{t("How")}</th>
+                    <th className={thCls()}>{t("Mark manually")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(dayQ.data ?? []).map((r) => (
+                    <tr key={r.profile_id} className="border-b border-mist/60 last:border-0">
+                      <td className={tdCls()}>
+                        <p className="font-semibold text-ink">{r.full_name}</p>
+                        <p className="text-[11px] capitalize text-soft">{r.role}</p>
+                      </td>
+                      <td className={tdCls()}>
+                        <Chip tone={STATUS_TONE[r.status]}>{!r.recorded ? (day === schoolToday() ? "Not scanned" : "Absent") : STATUS_LABEL[r.status]}</Chip>
+                      </td>
+                      <td className={`${tdCls()} text-soft`}>
+                        {r.recorded ? (r.method === "qr" ? `QR ${timeOf(r.checked_in_at)}` : `${t("Manual")}${r.checked_in_at ? " " + timeOf(r.checked_in_at) : ""}`) : "—"}
+                      </td>
+                      <td className={tdCls()}>
+                        <div className="flex flex-wrap gap-1">
+                          {(["present", "late", "excused", "absent"] as Status[]).map((s) => {
+                            const active = r.recorded && r.status === s;
+                            return (
+                              <button
+                                key={s}
+                                disabled={setStatus.isPending}
+                                onClick={() => setStatus.mutate({ profileId: r.profile_id, status: s })}
+                                className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-bold transition-all disabled:cursor-not-allowed ${
+                                  active
+                                    ? s === "present" ? "border-pine-700 bg-pine-700 text-white" : s === "late" ? "border-gold-500 bg-gold-500 text-white" : s === "excused" ? "border-steel-700 bg-steel-700 text-white" : "border-rust-600 bg-rust-600 text-white"
+                                    : "border-mist bg-card text-soft hover:border-pine-300"
+                                }`}
+                              >
+                                {t(STATUS_LABEL[s])}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === "summary" && (
+        <Panel>
+          <div className="flex flex-wrap items-end gap-3 border-b border-mist p-4">
+            <div className="w-40">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("From")}</label>
+              <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+            </div>
+            <div className="w-40">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("To")}</label>
+              <TextInput type="date" value={to} min={from} max={schoolToday()} onChange={(e) => e.target.value && setTo(e.target.value)} />
+            </div>
+            <p className="pb-2 text-[11.5px] text-soft">{t("Only days when the QR was opened or attendance was recorded count as school days.")}</p>
+          </div>
+          {summaryQ.isLoading ? (
+            <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>
+          ) : summaryQ.isError ? (
+            <p className="p-6 text-center text-[13px] text-rust-700">{errText(summaryQ.error)}</p>
+          ) : (summaryQ.data ?? []).length === 0 ? (
+            <EmptyState icon={<CalendarCheck2 className="h-6 w-6" />} title="Nothing to show" body="No staff or no school days in this range." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-mist">
+                    <th className={thCls()}>{t("Name")}</th>
+                    <th className={thCls()}>{t("Present")}</th>
+                    <th className={thCls()}>{t("Late")}</th>
+                    <th className={thCls()}>{t("Excused")}</th>
+                    <th className={thCls()}>{t("Absent")}</th>
+                    <th className={thCls()}>{t("Days")}</th>
+                    <th className={thCls()}>%</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(summaryQ.data ?? []).map((r) => (
+                    <tr key={r.profile_id} className="border-b border-mist/60 last:border-0">
+                      <td className={tdCls()}><p className="font-semibold text-ink">{r.full_name}</p><p className="text-[11px] capitalize text-soft">{r.role}</p></td>
+                      <td className={tdCls()}>{r.present}</td>
+                      <td className={tdCls()}>{r.late}</td>
+                      <td className={tdCls()}>{r.excused}</td>
+                      <td className={`${tdCls()} ${r.absent ? "font-bold text-rust-700" : ""}`}>{r.absent}</td>
+                      <td className={tdCls()}>{r.total_days}</td>
+                      <td className={tdCls()}><Chip tone={r.pct >= 90 ? "pine" : r.pct >= 75 ? "gold" : "rust"}>{Number(r.pct)}%</Chip></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {full && (
+        <Modal title="Scan to check in" onClose={() => setFull(false)}>
+          <div className="flex flex-col items-center gap-3 py-2">
+            <QrCanvas value={link} size={Math.min(420, Math.floor(window.innerWidth - 80))} />
+            <p className="text-center text-[13px] font-semibold text-soft">{tokenQ.data ? fmtDate(tokenQ.data.day) : ""}</p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------- staff check-in page */
+export function StaffCheckInPage() {
+  const { db, currentUser } = useApp();
+  const { t } = useT();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const allowed = hasPermission(db, currentUser, "staff_attendance.checkin");
+  const fired = useRef(false);
+
+  const urlToken = params.get("t");
+  const [token] = useState<string | null>(() => urlToken || (typeof sessionStorage !== "undefined" ? sessionStorage.getItem(PENDING_KEY) : null));
+
+  const mine = useQuery({
+    queryKey: ["staff-att-mine"],
+    enabled: allowed,
+    queryFn: () => callRpc<MyRow[]>("get_my_staff_attendance"),
+  });
+
+  const checkIn = useMutation({
+    mutationFn: (tok: string) => callRpc<CheckInResult>("staff_check_in", { p_token: tok }),
+    onSettled: () => {
+      try { sessionStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+      if (params.has("t")) setParams({}, { replace: true });
+      void qc.invalidateQueries({ queryKey: ["staff-att-mine"] });
+    },
+  });
+
+  useEffect(() => {
+    if (!allowed || !token || fired.current) return;
+    fired.current = true;
+    checkIn.mutate(token);
+  }, [allowed, token, checkIn]);
+
+  if (!allowed) {
+    return <AccessDenied required="staff_attendance.checkin" reason="Your account isn't set up for staff check-in. Ask an administrator." />;
+  }
+
+  const todayRow = (mine.data ?? []).find((r) => r.day === schoolToday());
+  const result = checkIn.data;
+  const shownStatus: Status | null = result?.status ?? todayRow?.status ?? null;
+  const shownTime = result?.checked_in_at ?? todayRow?.checked_in_at ?? null;
+
+  return (
+    <div className="mx-auto max-w-xl">
+      <PageHead kicker="Attendance" title="Staff check-in" sub="Scan the QR code shown by the admin office to mark yourself present for today." />
+
+      <Panel className="mb-4 p-6 text-center">
+        {checkIn.isPending ? (
+          <p className="text-[14px] font-semibold text-soft">{t("Checking you in…")}</p>
+        ) : checkIn.isError ? (
+          <>
+            <AlertTriangle className="mx-auto mb-2 h-10 w-10 text-rust-600" />
+            <p className="text-[15px] font-bold text-rust-700">{t("Could not check you in")}</p>
+            <p className="mx-auto mt-1 max-w-sm text-[13px] text-soft">{errText(checkIn.error)}</p>
+          </>
+        ) : shownStatus && shownStatus !== "absent" ? (
+          <>
+            <CheckCircle2 className="mx-auto mb-2 h-12 w-12 text-pine-600" />
+            <p className="text-[16px] font-bold text-ink">
+              {result && !result.already ? t("You're checked in") : t("You're already checked in today")}
+            </p>
+            <p className="mt-1 text-[13px] text-soft">
+              {t(STATUS_LABEL[shownStatus])}{shownTime ? ` · ${timeOf(shownTime)}` : ""} · {fmtDate(schoolToday())}
+            </p>
+          </>
+        ) : (
+          <>
+            <ScanLine className="mx-auto mb-2 h-12 w-12 text-soft" />
+            <p className="text-[15px] font-bold text-ink">{t("Not checked in yet today")}</p>
+            <p className="mx-auto mt-1 max-w-sm text-[13px] text-soft">{t("Open your phone camera and point it at the QR code shown by the admin office.")}</p>
+          </>
+        )}
+      </Panel>
+
+      <Panel>
+        <p className="border-b border-mist px-4 py-3 text-[12px] font-bold uppercase tracking-wider text-soft">{t("My last 30 days")}</p>
+        {mine.isLoading ? (
+          <p className="p-5 text-center text-[13px] text-soft">{t("Loading…")}</p>
+        ) : (mine.data ?? []).length === 0 ? (
+          <p className="p-5 text-center text-[13px] text-soft">{t("No check-ins recorded yet.")}</p>
+        ) : (
+          <ul>
+            {(mine.data ?? []).map((r) => (
+              <li key={r.day} className="flex items-center justify-between border-b border-mist/60 px-4 py-2.5 text-[13px] last:border-0">
+                <span className="font-semibold text-ink">{fmtDate(r.day)}</span>
+                <span className="flex items-center gap-2 text-soft">
+                  {r.checked_in_at ? timeOf(r.checked_in_at) : ""}
+                  <Chip tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Chip>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <div className="mt-4 flex justify-center">
+        <Btn variant="ghost" onClick={() => nav(-1)}>{t("Back")}</Btn>
+      </div>
+    </div>
+  );
+}

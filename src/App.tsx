@@ -66,6 +66,9 @@ const {
   AssignmentsPage, AttendancePage, AcademicYearsPage, GradeConfigurationPage, ClassesPage, FeesPage, HomeworkPage, MarkEntryPage, ReportsPage, TimetablePage,
 } = academics;
 
+const staffAttendance = named(() => import("./pages/staffAttendance"));
+const { StaffAttendancePage, StaffCheckInPage } = staffAttendance;
+
 const communication = named(() => import("./pages/communication"));
 const { AnnouncementsPage, CommShell, EventsPage, MessagesPage, ModerationPage, NotificationsPage } = communication;
 
@@ -194,6 +197,8 @@ export default function App() {
             <Route path="/admin/assignments" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="assignments.view permission"><AssignmentsPage /></Guard>} />
             <Route path="/admin/homework" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="homework.view permission"><HomeworkPage /></Guard>} />
             <Route path="/admin/reports" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="results.view permission"><ReportsPage /></Guard>} />
+            <Route path="/admin/staff-attendance" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.manage permission"><StaffAttendancePage /></Guard>} />
+            <Route path="/check-in" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.checkin permission"><StaffCheckInPage /></Guard>} />
             <Route path="/admin/attendance" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="attendance.view permission"><AttendancePage /></Guard>} />
             <Route path="/admin/fees" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view permission"><FeesPage /></Guard>} />
             <Route path="/admin/users" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="users.manage permission"><UsersPage /></Guard>} />

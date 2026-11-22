@@ -248,6 +248,26 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_id: { type: "string", optional: true, maxLength: 128 },
     },
   },
+  /* ---------- staff attendance (QR check-in) ---------- */
+  get_staff_checkin_token: { read: false, rateLimit: 60, args: {} },
+  regenerate_staff_checkin_token: { read: false, rateLimit: 10, args: {} },
+  staff_check_in: { read: false, rateLimit: 20, args: { p_token: { type: "string", maxLength: 128 } } },
+  get_staff_attendance_day: { read: true, args: { p_day: { type: "date" } } },
+  set_staff_attendance: {
+    read: false,
+    rateLimit: 240,
+    args: {
+      p_profile_id: { type: "string", maxLength: 64 },
+      p_day: { type: "date" },
+      p_status: { type: "string", maxLength: 20 },
+      p_note: { type: "string", optional: true, maxLength: 300 },
+    },
+  },
+  get_staff_attendance_summary: { read: true, args: { p_from: { type: "date" }, p_to: { type: "date" } } },
+  get_my_staff_attendance: {
+    read: true,
+    args: { p_from: { type: "date", optional: true }, p_to: { type: "date", optional: true } },
+  },
   mark_notifications_read: {
     read: false,
     args: { p_ids: { type: "string[]", optional: true } },

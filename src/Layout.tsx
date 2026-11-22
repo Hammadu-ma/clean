@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Banknote, Bell, CalendarCheck2, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
+  Banknote, Bell, CalendarCheck2, QrCode, ScanLine, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
   AlertTriangle, Check, ChevronDown, User, BookOpen, Baby, PenLine,
@@ -69,6 +69,8 @@ const NAV: Record<Role, NavGroup[]> = {
       group: "Administration",
       items: [
         { to: "/admin/attendance", label: "Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
+        { to: "/admin/staff-attendance", label: "Staff attendance", icon: <QrCode className="h-4 w-4" />, perm: "staff_attendance.manage" },
+        { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/users", label: "Users & roles", icon: <ShieldCheck className="h-4 w-4" />, perm: "users.manage" },
         { to: "/admin/roles", label: "Roles & permissions", icon: <KeyRound className="h-4 w-4" />, perm: "roles.manage" },
@@ -88,6 +90,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/timetable", label: "Timetable", icon: <ClockIcon className="h-4 w-4" />, perm: "academics.view" },
         { to: "/teacher/students", label: "My students", icon: <Users className="h-4 w-4" />, perm: "students.view_assigned" },
         { to: "/teacher/attendance", label: "Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
+        { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
         { to: "/teacher/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
         { to: "/teacher/marks-import", label: "Marks import", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "exams.view" },
         { to: "/teacher/assignments", label: "Assignments", icon: <ClipboardList className="h-4 w-4" />, perm: "assignments.view" },

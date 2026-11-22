@@ -42,7 +42,8 @@ export function LoginPage() {
       }
       if (res.user) {
         toast(`Welcome back, ${res.user.name.split(" ")[0]} — signed in as ${res.user.role}.`);
-        nav(homePathFor(res.user.role), { replace: true });
+        const pending = (() => { try { return sessionStorage.getItem("pending_checkin"); } catch { return null; } })();
+        nav(pending && (res.user.role === "admin" || res.user.role === "teacher") ? "/check-in" : homePathFor(res.user.role), { replace: true });
       }
     } finally {
       setBusy(false);

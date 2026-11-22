@@ -6,6 +6,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { startSessionKeepAlive } from "./lib/session";
 
+// A staff QR scan opens "#/check-in?t=TOKEN". If the person isn't signed in yet
+// they get bounced to the login page, so keep the token for after sign-in.
+try {
+  const m = window.location.hash.match(/^#\/check-in\?(?:.*&)?t=([A-Za-z0-9]{16,128})/);
+  if (m) sessionStorage.setItem("pending_checkin", m[1]);
+} catch { /* storage unavailable */ }
+
+
 startSessionKeepAlive();
 
 // Flips the deferred Google Fonts stylesheet (media="print" in index.html)

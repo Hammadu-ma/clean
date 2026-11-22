@@ -60,12 +60,17 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     (async () => {
+      // The app is open and visible: the in-app popup/badge already covers
+      // this, so don't also show an OS notification for it.
+      const openClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (openClients.some((c) => c.visibilityState === "visible")) return;
+
       const logoUrl = await getCurrentSchoolLogoUrl();
 
       await self.registration.showNotification(title, {
         body,
         tag,
-        renotify: true,
+        renotify: false,
 
         // Store the route so notificationclick can open it.
         data: {

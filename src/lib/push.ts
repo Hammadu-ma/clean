@@ -215,3 +215,14 @@ export function useDevicePush(userId: string | null) {
     disable,
   };
 }
+
+/** Close any delivered OS notifications for these ids (after they're read in-app). */
+export async function closeDeliveredNotifications(ids: string[]): Promise<void> {
+  if (!isDevicePushSupported() || !ids.length) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const shown = await reg.getNotifications();
+    const wanted = new Set(ids.map((id) => `notification-${id}`));
+    for (const n of shown) if (n.tag && wanted.has(n.tag)) n.close();
+  } catch { /* best effort */ }
+}

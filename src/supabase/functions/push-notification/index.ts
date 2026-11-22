@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
   const notificationId = typeof body?.notification_id === "string" ? body.notification_id : "";
   if (!notificationId) return json({ error: "notification_id is required" }, 400);
 
+  let claimedId: string | null = null;
   try {
     const { data: notification, error: notificationError } = await supabase
       .from("notifications")
@@ -51,6 +52,19 @@ Deno.serve(async (req) => {
     // A read notification must never be pushed again (e.g. when the webhook
     // also fires on UPDATE after "mark read").
     if (notification.is_read) return json({ ok: true, delivered: 0, reason: "already_read" });
+
+    // Claim the notification atomically so it is pushed at most once, even if
+    // the webhook fires again (UPDATE events, retries, duplicate deliveries).
+    const { data: claimed, error: claimError } = await supabase
+      .from("notifications")
+      .update({ pushed_at: new Date().toISOString() })
+      .eq("id", notificationId)
+      .eq("is_read", false)
+      .is("pushed_at", null)
+      .select("id");
+    if (claimError) throw claimError;
+    if (!claimed?.length) return json({ ok: true, delivered: 0, reason: "already_pushed" });
+    claimedId = notificationId;
 
     const { data: rows, error: subscriptionError } = await supabase
       .from("push_subscriptions")
@@ -84,7 +98,7 @@ Deno.serve(async (req) => {
       subscriptions,
       payload,
       { publicKey, privateKey, subject: subject || "mailto:notifications@school.local" },
-      { concurrency: 20, ttl: 86_400, urgency: "high" },
+      { concurrency: 20, ttl: 3_600, urgency: "high" },
     );
 
     const gone = new Set(result.gone);
@@ -92,6 +106,8 @@ Deno.serve(async (req) => {
 
     return json({ ok: true, delivered: result.delivered, gone: gone.size, failed: result.failed.length });
   } catch (e) {
+    // Release the claim so a retry can still deliver if we failed before sending.
+    if (claimedId) await supabase.from("notifications").update({ pushed_at: null }).eq("id", claimedId);
     console.error("[push-notification] failed:", e instanceof Error ? e.message : String(e));
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }

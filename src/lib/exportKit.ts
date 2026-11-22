@@ -93,6 +93,30 @@ export function drawThemedTable(doc: jsPDF, startY: number, columns: PdfColumn[]
   return y;
 }
 
+/** A full-width pine band naming a top-level group (a semester / term) with an optional right-aligned note such as its average. Returns the y-offset below it. */
+export function drawThemedTermBanner(doc: jsPDF, y: number, title: string, note?: string): number {
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  if (y > pageH - 40) { doc.addPage(); y = 14; }
+  const h = 9;
+  doc.setFillColor(...rgb(HEX.pine800));
+  doc.rect(10, y, pageW - 20, h, "F");
+  doc.setFillColor(...rgb(HEX.gold400));
+  doc.rect(10, y, 1.8, h, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.text(title, 15, y + 6.2);
+  if (note) {
+    doc.setFontSize(8.5);
+    doc.setFont("helvetica", "normal");
+    doc.text(note, pageW - 13, y + 6, { align: "right" });
+  }
+  doc.setTextColor(...rgb(HEX.ink));
+  doc.setFont("helvetica", "normal");
+  return y + h + 3;
+}
+
 /** A small section label between tables (e.g. a subject name before its detailed breakdown). */
 export function drawThemedSectionLabel(doc: jsPDF, y: number, label: string): number {
   const pageH = doc.internal.pageSize.getHeight();

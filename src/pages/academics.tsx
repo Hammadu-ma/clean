@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
@@ -21,8 +21,8 @@ import {
 import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rbac";
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
-import { buildXlsx, downloadBlob } from "../lib/tabular";
-import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, newThemedDoc } from "../lib/exportKit";
+import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
+import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTermBanner, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
@@ -2665,46 +2665,227 @@ function normalizeReportResults(rows: import("../lib/api").StudentResultRow[]): 
   });
 }
 
-async function exportReportCardXlsx(db: DB, student: Student, results: ReportResult[]) {
-  const rows: (string | number)[][] = [];
-  results.forEach((r) => {
-    r.st.items.forEach((it) => rows.push([r.subject?.name ?? "", r.st.period, it.name, it.max, it.weight, r.calc.raw[it.id] ?? ""]));
-    rows.push([r.subject?.name ?? "", r.st.period, "TOTAL", "", "", r.calc.complete ? num1(r.calc.total) : ""]);
-  });
-  const blob = await buildXlsx([{ name: "Report", header: ["Subject", "Period", "Assessment", "Max", "Weight %", "Score"], rows }]);
-  downloadBlob(`Report-${student.regId}.xlsx`, blob);
+/* ---- Report card downloads -------------------------------------------------
+   Every download is organised BY PERIOD (semester / term) first — that is the
+   big category. Subjects and assessments always sit inside their term, so
+   several terms can never read as one flat exam.
+
+   Detail levels:
+     summary  — one row per subject (total, %, grade)
+     detailed — every assessment of every subject (max, weight, score)
+     all      — both: the summary table and the full breakdown, per term       */
+type ReportDetail = "summary" | "detailed" | "all";
+type ReportFormat = "pdf" | "xlsx";
+
+/** Group results by period, keeping the order periods first appear in. */
+function groupByPeriod(results: ReportResult[]): [string, ReportResult[]][] {
+  const map = new Map<string, ReportResult[]>();
+  for (const r of results) map.set(r.st.period, [...(map.get(r.st.period) ?? []), r]);
+  return Array.from(map.entries());
 }
 
-function exportReportCardPdf(db: DB, student: Student, results: ReportResult[]) {
+/** Average % of the completed subjects of one term (null when none are complete). */
+function periodAverage(rows: ReportResult[]): number | null {
+  const done = rows.filter((r) => r.calc.complete);
+  return done.length ? done.reduce((s, r) => s + r.calc.pct, 0) / done.length : null;
+}
+
+const fileSlug = (s: string) => s.trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "report";
+
+async function exportReportCardXlsx(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+  const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
+  const gradeOf = (r: ReportResult) => (r.calc.complete ? gradeFor(r.calc.pct, db.grading)?.grade ?? "" : "");
+
+  // One sheet per term. Excel sheet names: max 31 chars, no \ / ? * [ ] :, and unique.
+  const used = new Set<string>();
+  const sheetName = (period: string) => {
+    const base = period.replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 26) || "Term";
+    let name = base;
+    let n = 2;
+    while (used.has(name.toLowerCase())) name = `${base} ${n++}`;
+    used.add(name.toLowerCase());
+    return name;
+  };
+
+  const sheets: SheetSpec[] = groupByPeriod(results).map(([period, rows]) => {
+    const avg = periodAverage(rows);
+    if (detail === "summary") {
+      return {
+        name: sheetName(period),
+        header: ["Subject", "Total", "%", ...(showGrade ? ["Grade"] : [])],
+        rows: [
+          ...rows.map((r) => [r.subject?.name ?? "", r.calc.complete ? num1(r.calc.total) : "", r.calc.complete ? num1(r.calc.pct) : "", ...(showGrade ? [gradeOf(r)] : [])]),
+          ["Term average", "", avg != null ? num1(avg) : "", ...(showGrade ? [""] : [])],
+        ],
+      };
+    }
+    const withSummary = detail === "all";
+    const body: (string | number)[][] = [];
+    rows.forEach((r) => {
+      r.st.items.forEach((it) => body.push([r.subject?.name ?? "", it.name, it.max, it.weight, r.calc.raw[it.id] ?? "", ...(withSummary ? ["", ...(showGrade ? [""] : [])] : [])]));
+      body.push([r.subject?.name ?? "", "TOTAL", "", "", r.calc.complete ? num1(r.calc.total) : "", ...(withSummary ? [r.calc.complete ? num1(r.calc.pct) : "", ...(showGrade ? [gradeOf(r)] : [])] : [])]);
+    });
+    if (withSummary) body.push(["Term average", "", "", "", "", avg != null ? num1(avg) : "", ...(showGrade ? [""] : [])]);
+    return {
+      name: sheetName(period),
+      header: ["Subject", "Assessment", "Max", "Weight %", "Score", ...(withSummary ? ["%", ...(showGrade ? ["Grade"] : [])] : [])],
+      rows: body,
+    };
+  });
+
+  const blob = await buildXlsx(sheets);
+  downloadBlob(`Report-${student.regId}-${fileSlug(termLabel)}-${detail}.xlsx`, blob);
+}
+
+function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
   const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
   const doc = newThemedDoc("portrait");
-  let y = drawThemedHeader(doc, db.settings.schoolName, "Report Card", `${fullName(student)} · Reg. ${student.regId}`);
+  let y = drawThemedHeader(doc, db.settings.schoolName, `Report Card — ${termLabel}`, `${fullName(student)} · Reg. ${student.regId}`);
   y += 2;
-  y = drawThemedTable(doc, y, [
-    { header: "Subject", width: 55 }, { header: "Period", width: 35, align: "center" }, { header: "Total", width: 25, align: "center" }, { header: "%", width: 20, align: "center" },
-    ...(showGrade ? [{ header: "Grade", width: 20, align: "center" as const }] : []),
-  ], results.map((r) => {
-    const grade = r.calc.complete ? gradeFor(r.calc.pct, db.grading) : null;
-    return [r.subject?.name ?? "", r.st.period, r.calc.complete ? fmt1(r.calc.total) : "—", r.calc.complete ? `${fmt1(r.calc.pct)}%` : "—", ...(showGrade ? [grade?.grade ?? "—"] : [])];
-  }));
-  y += 6;
-  results.forEach((r) => {
-    y = drawThemedSectionLabel(doc, y, `${r.subject?.name ?? ""} — ${r.st.period}`);
-    y = drawThemedTable(doc, y, [
-      { header: "Assessment", width: 65 }, { header: "Max", width: 25, align: "center" }, { header: "Weight %", width: 25, align: "center" }, { header: "Score", width: 25, align: "center" },
-    ], r.st.items.map((it) => [it.name, it.max, `${it.weight}%`, r.calc.raw[it.id] ?? "—"]));
-    y += 6;
-  });
-  doc.save(`Report-${student.regId}.pdf`);
+
+  for (const [period, rows] of groupByPeriod(results)) {
+    const avg = periodAverage(rows);
+    y = drawThemedTermBanner(doc, y, period, avg != null ? `Average ${fmt1(avg)}%` : "Average —");
+
+    if (detail !== "detailed") {
+      y = drawThemedTable(doc, y, [
+        { header: "Subject", width: 70 }, { header: "Total", width: 25, align: "center" }, { header: "%", width: 25, align: "center" },
+        ...(showGrade ? [{ header: "Grade", width: 20, align: "center" as const }] : []),
+      ], rows.map((r) => {
+        const grade = r.calc.complete ? gradeFor(r.calc.pct, db.grading) : null;
+        return [r.subject?.name ?? "", r.calc.complete ? fmt1(r.calc.total) : "—", r.calc.complete ? `${fmt1(r.calc.pct)}%` : "—", ...(showGrade ? [grade?.grade ?? "—"] : [])];
+      }));
+      y += 5;
+    }
+
+    if (detail !== "summary") {
+      rows.forEach((r) => {
+        y = drawThemedSectionLabel(doc, y, `${r.subject?.name ?? ""}${r.calc.complete ? ` — ${fmt1(r.calc.total)} (${fmt1(r.calc.pct)}%)` : " — incomplete"}`);
+        y = drawThemedTable(doc, y, [
+          { header: "Assessment", width: 65 }, { header: "Max", width: 25, align: "center" }, { header: "Weight %", width: 25, align: "center" }, { header: "Score", width: 25, align: "center" },
+        ], r.st.items.map((it) => [it.name, it.max, `${it.weight}%`, r.calc.raw[it.id] ?? "—"]));
+        y += 4;
+      });
+    }
+    y += 4;
+  }
+  doc.save(`Report-${student.regId}-${fileSlug(termLabel)}-${detail}.pdf`);
+}
+
+function ChoiceTile({ active, onClick, icon, title, hint }: { active: boolean; onClick: () => void; icon: ReactNode; title: string; hint?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 ${
+        active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-md" : "border-mist bg-card text-ink hover:-translate-y-0.5 hover:border-pine-400 hover:shadow-sm"
+      }`}
+    >
+      <span className={`mt-0.5 shrink-0 ${active ? "text-gold-400" : "text-pine-600"}`}>{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-bold">{title}</span>
+        {hint && <span className={`block text-[11.5px] leading-snug ${active ? "text-pine-100" : "text-soft"}`}>{hint}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Pick term, detail level and format, then download. Term is the top-level choice. */
+function ReportDownloadDialog({ db, student, results, periods, initialPeriod, initialDetail, onClose }: {
+  db: DB; student: Student; results: ReportResult[]; periods: string[]; initialPeriod: string; initialDetail: ReportDetail; onClose: () => void;
+}) {
+  const { toast } = useApp();
+  const [period, setPeriod] = useState(initialPeriod); // "" = all terms
+  const [detail, setDetail] = useState<ReportDetail>(initialDetail);
+  const [format, setFormat] = useState<ReportFormat>("pdf");
+  const [busy, setBusy] = useState(false);
+
+  const chosen = period ? results.filter((r) => r.st.period === period) : results;
+  const termCount = new Set(chosen.map((r) => r.st.period)).size;
+  const termLabel = period || "All terms";
+
+  const download = async () => {
+    if (chosen.length === 0) return;
+    setBusy(true);
+    try {
+      if (format === "xlsx") await exportReportCardXlsx(db, student, chosen, detail, termLabel);
+      else exportReportCardPdf(db, student, chosen, detail, termLabel);
+      toast("Report downloaded.");
+      onClose();
+    } catch {
+      toast("Could not create the file.", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Download report card"
+      kicker={fullName(student)}
+      onClose={onClose}
+      footer={<>
+        <span className="mr-auto self-center text-[12px] text-soft">
+          {chosen.length === 0 ? "No results for this selection." : `${chosen.length} subject result${chosen.length === 1 ? "" : "s"} · ${termCount} term${termCount === 1 ? "" : "s"}`}
+        </span>
+        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn onClick={() => void download()} disabled={busy || chosen.length === 0}><FileDown className="h-4 w-4" /> {busy ? "Preparing…" : "Download"}</Btn>
+      </>}
+    >
+      <div className="space-y-5">
+        <div>
+          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">1 · Semester / term</p>
+          <div className="flex flex-wrap gap-2">
+            {[["", "All terms"], ...periods.map((p) => [p, p])].map(([value, label]) => {
+              const active = period === value;
+              return (
+                <button
+                  key={value || "all"}
+                  type="button"
+                  onClick={() => setPeriod(value)}
+                  aria-pressed={active}
+                  className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-all duration-150 ${
+                    active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-sm" : "border-mist bg-card text-ink hover:border-pine-400"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11.5px] text-soft">Results are always grouped by semester / term, then by subject.</p>
+        </div>
+
+        <div>
+          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">2 · Detail</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <ChoiceTile active={detail === "summary"} onClick={() => setDetail("summary")} icon={<FileBarChart2 className="h-4 w-4" />} title="Summary" hint="One line per subject: total, %, grade." />
+            <ChoiceTile active={detail === "detailed"} onClick={() => setDetail("detailed")} icon={<Table2 className="h-4 w-4" />} title="Detailed" hint="Every assessment with max, weight and score." />
+            <ChoiceTile active={detail === "all"} onClick={() => setDetail("all")} icon={<Layers className="h-4 w-4" />} title="All" hint="Summary and full breakdown together." />
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">3 · Format</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ChoiceTile active={format === "pdf"} onClick={() => setFormat("pdf")} icon={<Printer className="h-4 w-4" />} title="PDF" hint="Ready to print or share." />
+            <ChoiceTile active={format === "xlsx"} onClick={() => setFormat("xlsx")} icon={<FileSpreadsheet className="h-4 w-4" />} title="Excel" hint="One sheet per semester / term." />
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 function ReportCardBody({ student, publishedOnly }: { student: Student; publishedOnly?: boolean }) {
-  const { db, currentUser, toast } = useApp();
+  const { db, currentUser } = useApp();
   const canExport = currentUser?.role === "admin";
   const resultsQuery = useStudentResults(student.id, publishedOnly);
   const results = normalizeReportResults(resultsQuery.data?.results ?? []);
   const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
   const [tab, setTab] = useState<"summary" | "detailed">("summary");
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   // Results are always grouped by period (semester/term) — a mark sheet's
   // period is part of its identity, so mixing terms in one flat list reads
@@ -2739,7 +2920,7 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
         <Avatar student={student} size={40} />
         <div><p className="font-display font-bold text-ink">{fullName(student)}</p><p className="text-[11.5px] text-soft">{student.enrollment ? sectionShort(db, student.enrollment.classId, student.enrollment.sectionId) : "—"} · Reg. {student.regId}</p></div>
         {avg != null && <span className="text-right"><span className="block font-mono text-[20px] font-extrabold text-pine-800">{avg}%</span><span className="block text-[10.5px] font-semibold text-soft">{periodFilter ? `${periodFilter} average` : "overall average"}</span></span>}
-        {canExport && <div className="ml-auto flex gap-2"><Btn size="sm" variant="soft" onClick={() => void exportReportCardXlsx(db, student, filteredResults).catch(() => toast("Could not create the Excel file.", "warn"))}><FileSpreadsheet className="h-3.5 w-3.5" /> Excel</Btn><Btn size="sm" variant="soft" onClick={() => exportReportCardPdf(db, student, filteredResults)}><Printer className="h-3.5 w-3.5" /> PDF</Btn></div>}
+        {canExport && <div className="ml-auto"><Btn size="sm" variant="soft" onClick={() => setDownloadOpen(true)} disabled={results.length === 0}><FileDown className="h-3.5 w-3.5" /> Download</Btn></div>}
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={[{ id: "summary", label: "Summary", icon: <FileBarChart2 className="h-3.5 w-3.5" /> }, { id: "detailed", label: "Detailed", icon: <Table2 className="h-3.5 w-3.5" /> }]} active={tab} onChange={(id) => setTab(id as any)} />
@@ -2758,7 +2939,7 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
             <thead className="border-b border-mist bg-paper/60"><tr><th className={thCls()}>Subject</th><th className={`${thCls()} text-center`}>Total</th><th className={`${thCls()} text-center`}>%</th>{showGrade && <th className={`${thCls()} text-center`}>Grade</th>}</tr></thead>
             {groups.map(([period, rows]) => (
               <tbody key={period} className="divide-y divide-mist/70">
-                <tr className="bg-paper/70"><td colSpan={showGrade ? 4 : 3} className="px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">{period}</td></tr>
+                <tr className="bg-pine-800"><td colSpan={showGrade ? 4 : 3} className="px-3 py-2"><span className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-[0.1em] text-white"><span>{period}</span>{periodAverage(rows) != null && <span className="font-mono text-[11.5px] normal-case tracking-normal text-gold-400">Average {fmt1(periodAverage(rows)!)}%</span>}</span></td></tr>
                 {rows.map((r) => { const grade = r.calc.complete ? gradeFor(r.calc.pct, db.grading) : null; return <tr key={r.st.id}>
                   <td className={tdCls()}><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: r.subject?.color ?? undefined }} /> {r.subject?.name}</span></td>
                   <td className={`${tdCls()} text-center font-mono font-bold`}>{r.calc.complete ? fmt1(r.calc.total) : "—"}</td><td className={`${tdCls()} text-center font-mono`}>{r.calc.complete ? `${fmt1(r.calc.pct)}%` : "—"}</td>
@@ -2773,7 +2954,7 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
         <div className="space-y-5">
           {groups.map(([period, rows]) => (
             <div key={period}>
-              <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">{period}</p>
+              <div className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-pine-800 px-3.5 py-2 text-white"><span className="text-[11px] font-bold uppercase tracking-[0.1em]">{period}</span>{periodAverage(rows) != null && <span className="font-mono text-[11.5px] text-gold-400">Average {fmt1(periodAverage(rows)!)}%</span>}</div>
               <div className="space-y-4">
                 {rows.map((r) => <Panel key={r.st.id} className="overflow-hidden">
                   <div className="flex items-center justify-between border-b border-mist bg-paper/60 px-4 py-2.5"><span className="flex items-center gap-2 text-[12.5px] font-bold text-ink"><span className="h-2.5 w-2.5 rounded-full" style={{ background: r.subject?.color ?? undefined }} /> {r.subject?.name}</span><span className="font-mono text-[12.5px] font-bold text-pine-800">{r.calc.complete ? `${fmt1(r.calc.total)} (${fmt1(r.calc.pct)}%)` : "Incomplete"}</span></div>
@@ -2784,6 +2965,17 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
           ))}
           {groups.length === 0 && <Panel><EmptyState icon={<Table2 className="h-5 w-5" />} title={publishedOnly ? "No published results yet" : "No results yet"} body={publishedOnly ? "Results appear here once the office publishes them." : "No assessment results have been entered for this student."} /></Panel>}
         </div>
+      )}
+      {downloadOpen && (
+        <ReportDownloadDialog
+          db={db}
+          student={student}
+          results={results}
+          periods={periods}
+          initialPeriod={periodFilter}
+          initialDetail={tab === "detailed" ? "detailed" : "summary"}
+          onClose={() => setDownloadOpen(false)}
+        />
       )}
     </div>
   );

@@ -12,6 +12,23 @@ const MAX_ROWS = 2000;
 const BATCH = 50;
 const stamp = () => todayISO().replace(/-/g, "");
 
+type IdOrder = "first" | "last" | "file";
+const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+/** Alphabetical by the chosen name order. Server IDs are issued in the order rows are saved. */
+function sortRows(list: ValidatedRow[], order: IdOrder): ValidatedRow[] {
+  if (order === "file") return list;
+  const key = (r: ValidatedRow) => {
+    const v = r.values;
+    const parts = order === "first" ? [v.first_name, v.middle_name, v.last_name] : [v.last_name, v.first_name, v.middle_name];
+    return parts.map((x) => (x ?? "").trim());
+  };
+  return [...list].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    for (let i = 0; i < 3; i++) { const c = collator.compare(ka[i], kb[i]); if (c) return c; }
+    return a.rowNo - b.rowNo;
+  });
+}
+
 interface RowResult { row: number; ok: boolean; error?: string; regNo?: string }
 
 /* ------------------------------------------------------------------ */
@@ -54,6 +71,7 @@ function ImportPanel() {
   const [dupNote, setDupNote] = useState<Map<number, string>>(new Map());
   const [skipDup, setSkipDup] = useState(true);
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [order, setOrder] = useState<IdOrder>("first");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [results, setResults] = useState<RowResult[] | null>(null);
 
@@ -104,6 +122,7 @@ function ImportPanel() {
     }
   };
 
+  const ordered = useMemo(() => sortRows(rows, order), [rows, order]);
   const counts = useMemo(() => {
     const bad = rows.filter((r) => r.errors.length).length;
     const dup = rows.filter((r) => !r.errors.length && dupNote.has(r.rowNo)).length;
@@ -112,7 +131,7 @@ function ImportPanel() {
   }, [rows, dupNote, skipDup]);
 
   const runImport = async () => {
-    const queue = rows.filter((r) => !r.errors.length && !(skipDup && dupNote.has(r.rowNo)));
+    const queue = ordered.filter((r) => !r.errors.length && !(skipDup && dupNote.has(r.rowNo)));
     if (!queue.length || !yearOk) return;
     setBusy(true);
     const out: RowResult[] = [];
@@ -192,7 +211,9 @@ function ImportPanel() {
     );
   }
 
-  const visible = (onlyProblems ? rows.filter((r) => r.errors.length || r.warnings.length || dupNote.has(r.rowNo)) : rows).slice(0, 300);
+  const position = new Map<number, number>();
+  ordered.filter((r) => !r.errors.length && !(skipDup && dupNote.has(r.rowNo))).forEach((r, i) => position.set(r.rowNo, i + 1));
+  const visible = (onlyProblems ? ordered.filter((r) => r.errors.length || r.warnings.length || dupNote.has(r.rowNo)) : rows).slice(0, 300);
 
   return (
     <div className="space-y-4">
@@ -236,16 +257,24 @@ function ImportPanel() {
           </div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-ink">
             {counts.dup > 0 && <label className="flex items-center gap-1.5"><input type="checkbox" checked={skipDup} onChange={(e) => setSkipDup(e.target.checked)} /> Skip possible duplicates</label>}
+            <label className="flex items-center gap-1.5">Assign student IDs in order of
+              <select value={order} onChange={(e) => setOrder(e.target.value as IdOrder)} className="rounded border border-mist bg-white px-1.5 py-1 text-[12.5px]">
+                <option value="first">first name A→Z</option>
+                <option value="last">last name A→Z</option>
+                <option value="file">file order</option>
+              </select>
+            </label>
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} /> Show only rows with problems</label>
           </div>
           <div className="mt-3 max-h-[26rem] overflow-auto rounded-lg border border-mist">
             <table className="w-full min-w-[640px]">
-              <thead className="sticky top-0 bg-paper"><tr>{["Row", "Student", "Gender", "Born", "Grade / section", "Status"].map((h) => <th key={h} className={thCls()}>{h}</th>)}</tr></thead>
+              <thead className="sticky top-0 bg-paper"><tr>{["ID order", "Row", "Student", "Gender", "Born", "Grade / section", "Status"].map((h) => <th key={h} className={thCls()}>{h}</th>)}</tr></thead>
               <tbody>
                 {visible.map((r) => {
                   const dup = dupNote.get(r.rowNo);
                   return (
                     <tr key={r.rowNo} className="border-t border-mist align-top">
+                      <td className={tdCls()}>{position.get(r.rowNo) ?? "—"}</td>
                       <td className={tdCls()}>{r.rowNo}</td>
                       <td className={tdCls()}>{`${r.values.first_name ?? ""} ${r.values.middle_name ?? ""} ${r.values.last_name ?? ""}`.replace(/\s+/g, " ").trim() || "—"}</td>
                       <td className={tdCls()}>{r.payload ? String(r.payload.gender) : r.values.gender || "—"}</td>

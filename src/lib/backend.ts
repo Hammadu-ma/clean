@@ -618,6 +618,21 @@ async function hydrateCoreViaBootstrap(seed: DB, yearId?: string): Promise<{ db:
       db.students = [];
     }
 
+    // get_bootstrap_v3 projects only id/name/dates/is_active for academic years, so the
+    // per-year "Show Grade in results" flag never arrives and every year looked like
+    // "show". get_year_grade_flags() (0086) returns just that flag; merge it in.
+    if ((data.reference.years ?? []).some((y: any) => y.show_grade === undefined)) {
+      try {
+        const { data: flags, error: flagErr } = await sb()!.rpc("get_year_grade_flags") as unknown as { data: { id: string; show_grade: boolean | null }[] | null; error: unknown };
+        if (!flagErr && Array.isArray(flags)) {
+          for (const f of flags) {
+            const y = db.years.find((x) => x.id === f.id);
+            if (y) y.showGrade = f.show_grade !== false;
+          }
+        }
+      } catch { /* function not migrated yet (0085/0086) — keep the default of showing grades */ }
+    }
+
     return { db, remote: true };
   } catch (e) {
     console.warn("[backend] get_bootstrap_v3 RPC unavailable, falling back to per-table fetch:", e);

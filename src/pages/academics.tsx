@@ -3252,7 +3252,8 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
    ========================================================================= */
 export function HomeworkPage() {
   const { db, currentUser } = useApp();
-  const groupsLoaded = useLazyGroups("homework");
+  // "people" brings in the students each roster and the submitted counts are built from.
+  const groupsLoaded = useLazyGroups(["homework", "people"]);
   const role = currentUser?.role ?? "admin";
 
   if (role === "student") return <StudentHomework />;

@@ -12,7 +12,8 @@ import { visibleAnnouncements } from "../rbac";
 import { useStudents, useTeacherSectionCounts, useBootstrap } from "../lib/api";
 import { Avatar, Btn, Chip, Panel, Ring, RoleBadge, Skel, SkeletonCards, SkeletonPanel, Stat } from "../ui";
 import type { Student } from "../types";
-import { useT } from "../lib/i18n";
+import { useT, getLang } from "../lib/i18n";
+import { formatCalendarDate } from "../lib/calendar";
 
 const CAT_COLOR: Record<string, string> = { Urgent: "#c2503d", Academic: "#2c654c", Exams: "#3a6b8c", Event: "#e2a21d", General: "#5d6b62" };
 
@@ -28,7 +29,7 @@ function DayBanner({ title, kicker, chips, children }: { title: ReactNode; kicke
         <div className="flex flex-wrap items-center gap-1.5">{chips}</div>
       </div>
       <p className="mt-1 text-[12px] text-pine-300">
-        {now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+        {formatCalendarDate(now, { weekday: "long", day: true, month: "long" }, getLang())} · {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
       </p>
       {children}
     </div>

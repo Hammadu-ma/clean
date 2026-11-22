@@ -4,7 +4,8 @@ import { GraduationCap, Lock, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, Arro
 import { homePathFor, useApp } from "../store";
 import { useBootstrap } from "../lib/api";
 import { Btn, RoleBadge, SchoolLogo } from "../ui";
-import { LanguageSwitch, useT } from "../lib/i18n";
+import { useT } from "../lib/i18n";
+import { PreferencesMenu } from "../lib/PreferencesMenu";
 
 // Lazy: pulls in ~160KB of raw migration SQL text (see lib/migrations.ts),
 // needed only for the rare "schema not applied yet" case — never on a
@@ -97,7 +98,7 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
+          <div className="mb-4 flex justify-end"><PreferencesMenu /></div>
           <p className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-gold-600">{t("Sign in")}</p>
           <h2 className="font-display mt-1 text-[28px] font-extrabold tracking-tight text-ink">{t("Who's signing in today?")}</h2>
           <p className="mt-1 text-[13px] text-soft">{t("Your school workspace loads automatically after authentication.")}</p>

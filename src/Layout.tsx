@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -12,7 +12,9 @@ import { useAdminPendingFeePayments } from "./lib/api";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
 import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
 import { peekSession } from "./lib/session";
-import { LanguageSwitch, useT } from "./lib/i18n";
+import { useT } from "./lib/i18n";
+import { PreferencesMenu } from "./lib/PreferencesMenu";
+import { formatCalendarDate, useCalendar } from "./lib/calendar";
 import type { AppNotification, Role, User as AppUser } from "./types";
 
 interface NavItem {
@@ -128,6 +130,8 @@ const NAV: Record<Role, NavGroup[]> = {
 };
 
 function Clock() {
+  const { lang } = useT();
+  const cal = useCalendar();
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -139,7 +143,7 @@ function Clock() {
         {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
       </p>
       <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-soft">
-        {now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
+        {formatCalendarDate(now, { weekday: "short", day: true, month: "short" }, lang, cal)}
       </p>
     </div>
   );
@@ -147,7 +151,8 @@ function Clock() {
 
 export function AppShell() {
   const { db, currentUser: realUser, sessionChecked, yearId, setYear, ui, dismissToast, update } = useApp();
-  const { t } = useT();
+  const { t, lang } = useT();
+  const cal = useCalendar();
   // Notifications are global header state, so keep exactly one live notification
   // loader mounted from the shell rather than creating another SSE stream on the
   // notifications page itself.
@@ -395,7 +400,7 @@ export function AppShell() {
           </div>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
-            <LanguageSwitch />
+            <PreferencesMenu />
             <Clock />
             <span className="hidden h-6 w-px bg-mist md:block" />
             <NavLink
@@ -421,7 +426,7 @@ export function AppShell() {
 
       <main className="px-4 py-6 sm:px-6 lg:px-8">
         <Suspense fallback={<ShellContentLoading />}>
-          <Outlet />
+          <Fragment key={`${lang}-${cal}`}><Outlet /></Fragment>
         </Suspense>
       </main>
 

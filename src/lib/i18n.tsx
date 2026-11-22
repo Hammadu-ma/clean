@@ -130,6 +130,12 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Mark done": "Raawwatame jedhii mallatteessi",
     "All handed in": "Hundi ergameera",
     "All handed in.": "Hundi ergameera",
+    "Calendar": "Kaalaandarii",
+    "Gregorian": "Gregoorii",
+    "Ethiopian": "Itoophiyaa",
+    "Preferences": "Filannoo",
+    "Today": "Har'a",
+    "Yesterday": "Kaleessa",
   },
   am: {
     "Front office": "የፊት ጽ/ቤት", "People": "ሰዎች", "Academics": "ትምህርት",
@@ -235,6 +241,12 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Mark done": "እንደተጠናቀቀ ምልክት አድርግ",
     "All handed in": "ሁሉም ገብቷል",
     "All handed in.": "ሁሉም ገብቷል",
+    "Calendar": "የቀን መቁጠሪያ",
+    "Gregorian": "ግሪጎሪያን",
+    "Ethiopian": "ኢትዮጵያዊ",
+    "Preferences": "ምርጫዎች",
+    "Today": "ዛሬ",
+    "Yesterday": "ትናንት",
   },
 };
 
@@ -249,6 +261,10 @@ function readLang(): Lang {
 let current: Lang = readLang();
 const listeners = new Set<() => void>();
 if (typeof document !== "undefined") document.documentElement.lang = current === "om" ? "om" : current;
+
+export function getLang(): Lang { return current; }
+/** Non-hook translate for plain helper functions (re-evaluated on next render). */
+export function tr(s: string): string { return current === "en" ? s : DICT[current][s] ?? s; }
 
 export function setLang(l: Lang) {
   current = l;

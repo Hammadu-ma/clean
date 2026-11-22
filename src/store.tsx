@@ -7,6 +7,8 @@ import { supabase, isSupabaseConfigured, usernameToEmail } from "./lib/supabase"
 import { apiPublicSchoolBranding } from "./lib/http";
 import { queryClient } from "./lib/queryClient";
 import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
+import { formatCalendarDate } from "./lib/calendar";
+import { getLang } from "./lib/i18n";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
   mapConversations, mapMessages, dbCache, fetchMyPermissions,
@@ -34,9 +36,9 @@ export function describeSyncErrors(errors: string[]): string {
 }
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const fmtDate = (isoStr: string) =>
-  new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  formatCalendarDate(new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")), { day: true, month: "short", year: true }, getLang());
 export const fmtShort = (isoStr: string) =>
-  new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  formatCalendarDate(new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")), { day: true, month: "short" }, getLang());
 export const timeAgo = (isoStr: string) => {
   const diff = Date.now() - new Date(isoStr).getTime();
   const mins = Math.floor(diff / 60000);

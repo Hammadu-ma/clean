@@ -14,6 +14,8 @@ import { useDevicePush } from "../lib/push";
 import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 import { fileMessageReport, markConversationRead, sendMessage, useConversations, useMessages, useUsers, useMessageReports, reviewMessageReport, setConversationStatus, } from "../lib/api";
+import { formatCalendarDate } from "../lib/calendar";
+import { getLang, tr } from "../lib/i18n";
 /* ================= communication hub ================= */
 /** One home for Messages, Notifications, Announcements and Events. Each tab is
  *  still its own route (so deep links, notification targets and the back
@@ -419,9 +421,9 @@ function dateDividerLabel(day: string): string {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
   d.setHours(0, 0, 0, 0);
-  if (d.getTime() === today.getTime()) return "Today";
-  if (d.getTime() === yest.getTime()) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: d.getFullYear() !== today.getFullYear() ? "numeric" : undefined });
+  if (d.getTime() === today.getTime()) return tr("Today");
+  if (d.getTime() === yest.getTime()) return tr("Yesterday");
+  return formatCalendarDate(d, { day: true, month: "long", year: d.getFullYear() !== today.getFullYear() }, getLang());
 }
 const fmtClock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -924,8 +926,8 @@ export function EventsPage() {
               <li key={e.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
                   <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-mist bg-paper">
-                    <span className="font-display text-[16px] font-extrabold leading-none text-ink">{d.getDate()}</span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-soft">{d.toLocaleDateString("en-GB", { month: "short" })}</span>
+                    <span className="font-display text-[16px] font-extrabold leading-none text-ink">{formatCalendarDate(d, { day: true }, getLang())}</span>
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-soft">{formatCalendarDate(d, { month: "short" }, getLang())}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">

@@ -1609,6 +1609,7 @@ function TimetableCellModal({ day, period, classId, sectionId, existing, availab
   day: number; period: number; classId: string; sectionId: string; existing?: TimetableEntry; availableSubjects: string[]; onClose: () => void;
 }) {
   const { db, update, toast, currentUser } = useApp();
+  const confirm = useConfirm();
   const [subjectId, setSubjectId] = useState(existing?.subjectId ?? availableSubjects[0] ?? "");
   const [room, setRoom] = useState(existing?.room ?? "");
   const [confirmConflict, setConfirmConflict] = useState(false);
@@ -1644,7 +1645,14 @@ function TimetableCellModal({ day, period, classId, sectionId, existing, availab
     if (conflicts.length && !confirmConflict) { setConfirmConflict(true); return; }
     doSave();
   };
-  const clear = () => {
+  const clear = async () => {
+    const ok = await confirm({
+      title: "Clear this period?",
+      body: `${WEEKDAYS[day]} · Period ${period} will be emptied in the timetable.`,
+      confirmLabel: "Clear period",
+      variant: "danger",
+    });
+    if (!ok) return;
     update((d) => { d.timetable = d.timetable.filter((t) => !(t.classId === classId && t.sectionId === sectionId && t.day === day && t.period === period)); });
     toast("Period cleared.");
     onClose();
@@ -2798,6 +2806,7 @@ function feeRequestToPaymentRequest(r: any): PaymentRequest {
    ========================================================================= */
 export function FeesPage() {
   const { db, currentUser, toast, update, yearId } = useApp();
+  const confirm = useConfirm();
   const canView = hasPermission(db, currentUser, "fees.view");
   const canManage = hasPermission(db, currentUser, "fees.manage");
   const [classId, setClassId] = useState("");
@@ -2853,7 +2862,15 @@ export function FeesPage() {
     toast("Bank account added — guardians will see it when paying by transfer.");
     setBankDraft({ bankName: "", accountName: "", accountNumber: "", branch: "" });
   };
-  const removeBankAccount = (id: string) => {
+  const removeBankAccount = async (id: string) => {
+    const acct = (db.settings.bankAccounts ?? []).find((a) => a.id === id);
+    const ok = await confirm({
+      title: "Remove this bank account?",
+      body: `${acct ? `${acct.bankName} — ${acct.accountName}` : "This account"} will no longer be shown to guardians paying by transfer.`,
+      confirmLabel: "Remove account",
+      variant: "danger",
+    });
+    if (!ok) return;
     void update((d) => { d.settings.bankAccounts = (d.settings.bankAccounts ?? []).filter((a) => a.id !== id); });
     toast("Bank account removed.");
   };
@@ -3235,7 +3252,8 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
    ========================================================================= */
 export function HomeworkPage() {
   const { db, currentUser } = useApp();
-  const groupsLoaded = useLazyGroups("homework");
+  // "people" brings in the students each roster and the submitted counts are built from.
+  const groupsLoaded = useLazyGroups(["homework", "people"]);
   const role = currentUser?.role ?? "admin";
 
   if (role === "student") return <StudentHomework />;
@@ -3382,23 +3400,55 @@ function HomeworkModal({ existing, teacherPairs: pairs, isAdmin, onClose }: {
 
 function HomeworkRosterModal({ homework, onClose, canManage }: { homework: Homework; onClose: () => void; canManage: boolean }) {
   const { db, update, toast } = useApp();
+  const confirm = useConfirm();
   const roster = studentsOf(db, homework.classId, homework.sectionId);
+  // Changes are staged here and only written when the teacher presses Save.
+  const [draft, setDraft] = useState<string[]>(() => [...homework.submitted]);
+  const [saving, setSaving] = useState(false);
+  const saved = new Set(homework.submitted);
+  const dirty = draft.length !== saved.size || draft.some((id) => !saved.has(id));
 
   const toggle = (studentId: string) => {
     if (!canManage) return;
-    update((d) => {
-      const h = d.homework.find((x) => x.id === homework.id);
-      if (!h) return;
-      if (h.submitted.includes(studentId)) h.submitted = h.submitted.filter((id) => id !== studentId);
-      else h.submitted.push(studentId);
-    });
+    setDraft((cur) => (cur.includes(studentId) ? cur.filter((id) => id !== studentId) : [...cur, studentId]));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const errors = await update((d) => {
+        const h = d.homework.find((x) => x.id === homework.id);
+        if (h) h.submitted = [...draft];
+      });
+      if (errors.length) { toast(describeSyncErrors(errors), "warn"); return; }
+      toast("Homework submissions saved.");
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const close = async () => {
+    if (saving) return;
+    if (dirty) {
+      const discard = await confirm({
+        title: "Discard unsaved changes?",
+        body: "You marked some students but haven't saved. Closing now will lose those changes.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        variant: "danger",
+      });
+      if (!discard) return;
+    }
+    onClose();
   };
 
   return (
-    <Modal title={homework.title} kicker={`${sectionShort(db, homework.classId, homework.sectionId)} · due ${fmtDate(homework.due)}`} onClose={onClose} footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
+    <Modal title={homework.title} kicker={`${sectionShort(db, homework.classId, homework.sectionId)} · due ${fmtDate(homework.due)}`} onClose={close} footer={canManage ? <><Btn variant="ghost" disabled={saving} onClick={close}>{dirty ? "Cancel" : "Close"}</Btn><Btn variant="gold" busy={saving} disabled={!dirty} onClick={save}><Save className="h-4 w-4" /> Save changes</Btn></> : <Btn variant="ghost" onClick={onClose}>Close</Btn>}>
       <div className="space-y-1.5">
+        {canManage && dirty && <p className="rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700">Unsaved changes — press Save changes to finish.</p>}
         {roster.map((s) => {
-          const done = homework.submitted.includes(s.id);
+          const done = draft.includes(s.id);
           return (
             <div key={s.id} className="flex items-center justify-between rounded-lg border border-mist bg-card p-2.5">
               <span className="flex items-center gap-2.5"><Avatar student={s} size={28} /><span className="text-[12.5px] font-bold text-ink">{shortName(s)}</span></span>

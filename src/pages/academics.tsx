@@ -27,7 +27,7 @@ import {
   Stat, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm,
 } from "../ui";
 import { AccessDenied } from "./Auth";
-import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, recordFeePayment, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
+import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
 
 // DAYS was a fixed 5-day week; the timetable now reads db.settings.workingDays
 // instead (a configurable subset of WEEKDAYS, imported below) so schools can
@@ -3114,12 +3114,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState(0);
   const [due, setDue] = useState(todayISO());
-  const [payItem, setPayItem] = useState<FeeItem | null>(null);
   const [historyItem, setHistoryItem] = useState<FeeItem | null>(null);
-  const [payAmount, setPayAmount] = useState(0);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("telebirr");
-  const [payReference, setPayReference] = useState("");
-  const [payBank, setPayBank] = useState(ETH_BANKS[0]);
 
   const items: FeeItem[] = (ledgerQuery.data?.items ?? []).map((f) => ({
     id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date ?? "",
@@ -3147,18 +3142,6 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
       toast("Fee item removed.");
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn't remove fee item.", "warn"); }
   };
-  const recordPayment = async () => {
-    if (!payItem || payAmount <= 0) { toast("Enter a positive payment amount.", "warn"); return; }
-    if (payMethod !== "cash" && !payReference.trim()) { toast(`Enter the ${methodLabel(payMethod)} transaction reference.`, "warn"); return; }
-    try {
-      const result = await recordFeePayment({ feeItemId: payItem.id, amount: payAmount, method: payMethod, reference: payMethod === "cash" ? null : payReference.trim(), bank: payMethod === "bank_transfer" ? payBank : null, paymentId: `pay-${uid()}` });
-      if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
-      await ledgerQuery.refetch();
-      toast("Payment recorded.");
-      setPayItem(null); setPayAmount(0); setPayReference(""); setPayMethod("telebirr");
-    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't record payment.", "warn"); }
-  };
-
   const printReceipt = async (f: FeeItem) => {
     const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a5" });
@@ -3212,8 +3195,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
             </div>
             <span className="font-mono text-[12.5px]">Br {f.amount.toLocaleString()}</span>
             <Chip tone={f.paid >= f.amount ? "pine" : f.paid > 0 ? "gold" : "rust"}>{f.paid >= f.amount ? "Paid" : f.paid > 0 ? "Partial" : "Unpaid"}</Chip>
-            {canManage && f.paid < f.amount && <Btn size="sm" variant="soft" onClick={() => { setPayItem(f); setPayAmount(f.amount - f.paid); setPayMethod("telebirr"); setPayReference(""); setPayBank(ETH_BANKS[0]); }}><Wallet className="h-3.5 w-3.5" /> Record payment</Btn>}
-            {(f.payments?.length ?? 0) > 0 && <Btn size="sm" variant="ghost" onClick={() => setHistoryItem(f)}><Eye className="h-3.5 w-3.5" /> History</Btn>}
+            <Btn size="sm" variant="ghost" onClick={() => setHistoryItem(f)}><Eye className="h-3.5 w-3.5" /> History</Btn>
             {currentUser?.role === "admin" && <Btn size="sm" variant="ghost" onClick={() => printReceipt(f)}><Printer className="h-3.5 w-3.5" /> Receipt</Btn>}
             {canManage && <button onClick={() => removeItem(f)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>}
           </div>
@@ -3221,38 +3203,10 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
         {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-soft">No fee items yet.</p>}
       </div>
 
-      {payItem && (
-        <Modal title={`Record payment — ${payItem.label}`} kicker="Choose the channel the payer used" onClose={() => setPayItem(null)}
-          footer={<><Btn variant="ghost" onClick={() => setPayItem(null)}>Cancel</Btn><Btn onClick={recordPayment}><Save className="h-4 w-4" /> Save payment</Btn></>}>
-          <Field label={`Amount (outstanding: Br ${(payItem.amount - payItem.paid).toLocaleString()})`} required>
-            <input type="number" min={0} max={payItem.amount - payItem.paid} value={payAmount} onChange={(e) => setPayAmount(Math.min(payItem.amount - payItem.paid, Number(e.target.value) || 0))} className="w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px]" />
-          </Field>
-          <Field label="Payment method" required className="mt-3">
-            <div className="flex flex-wrap gap-1.5">
-              {PAYMENT_METHODS.map((m) => (
-                <button key={m.id} onClick={() => setPayMethod(m.id)}
-                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-all ${payMethod === m.id ? "border-pine-700 bg-pine-700 text-white" : "border-mist bg-card text-soft hover:border-pine-300"}`}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </Field>
-          {payMethod === "bank_transfer" && (
-            <Field label="Receiving bank" required className="mt-3">
-              <Select value={payBank} onChange={(e) => setPayBank(e.target.value)}>{ETH_BANKS.map((b) => <option key={b} value={b}>{b}</option>)}</Select>
-            </Field>
-          )}
-          {payMethod !== "cash" && (
-            <Field label={payMethod === "bank_transfer" ? "Deposit slip / transaction number" : payMethod === "cheque" ? "Cheque number" : `${methodLabel(payMethod)} transaction number`} required className="mt-3">
-              <TextInput value={payReference} onChange={(e) => setPayReference(e.target.value)} placeholder={payMethod === "telebirr" || payMethod === "cbe_birr" ? "e.g. CBE1A2B3C4D5" : "Reference number"} />
-            </Field>
-          )}
-        </Modal>
-      )}
-
       {historyItem && (
         <Modal title={`Payment history — ${historyItem.label}`} onClose={() => setHistoryItem(null)} footer={<Btn variant="ghost" onClick={() => setHistoryItem(null)}>Close</Btn>}>
           <div className="space-y-2">
+            {(historyItem.payments ?? []).length === 0 && <p className="py-4 text-center text-[12.5px] text-soft">No payments yet.</p>}
             {[...(historyItem.payments ?? [])].reverse().map((p) => (
               <div key={p.id} className="rounded-lg border border-mist bg-card p-2.5">
                 <div className="flex items-center justify-between">

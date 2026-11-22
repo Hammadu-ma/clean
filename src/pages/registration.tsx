@@ -274,6 +274,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
       title={isEdit ? `Edit ${student!.firstName} ${student!.lastName}` : "Register new student"}
       kicker={isEdit ? "Update the permanent record — history is preserved" : "One permanent record, reused everywhere"}
       onClose={() => { if (!saving) onClose(); }}
+      closeOnBackdrop={false}
       wide
       footer={
         <>

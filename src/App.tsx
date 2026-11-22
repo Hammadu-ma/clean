@@ -54,7 +54,7 @@ const dashboards = named(() => import("./pages/dashboards"));
 const { AdminDashboard, GuardianDashboard, StudentDashboard, TeacherDashboard } = dashboards;
 
 const people = named(() => import("./pages/people"));
-const { FamiliesPage, GuardianFeesPage, ProfilePage, StudentProfilePage, StudentsPage, TeachersPage, UsersPage } = people;
+const { FamiliesPage, FamilyProfilePage, GuardianFeesPage, ProfilePage, StudentProfilePage, StudentsPage, TeachersPage, UsersPage } = people;
 
 const academics = named(() => import("./pages/academics"));
 const {
@@ -179,6 +179,7 @@ export default function App() {
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
             <Route path="/admin/teachers" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />
             <Route path="/admin/families" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamiliesPage /></Guard>} />
+            <Route path="/admin/families/:key" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamilyProfilePage /></Guard>} />
             <Route path="/admin/classes" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><ClassesPage /></Guard>} />
             <Route path="/admin/academic-years" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><AcademicYearsPage /></Guard>} />
             <Route path="/admin/grade-configuration" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><GradeConfigurationPage /></Guard>} />

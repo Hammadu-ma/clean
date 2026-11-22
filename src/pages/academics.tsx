@@ -110,6 +110,7 @@ export function MarkEntryPage() {
   const pairs = teacherPairs(db, currentUser);
   const [marksPage, setMarksPage] = useState(0);
   const [marksSearch, setMarksSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"roll" | "rank">("roll");
   const canViewMarks = hasPermission(db, currentUser, "exams.view");
   const confirm = useConfirm();
   // Edits made in the grid but not yet pushed to the server. Keyed by
@@ -179,7 +180,7 @@ export function MarkEntryPage() {
 
   // With class + subject + period all chosen, exactly one structure should match.
   const structure = filteredStructures.length === 1 ? filteredStructures[0] : null;
-  const marksQuery = useMarksheetPage(structure?.id ?? null, filterSectionId || undefined, marksSearch, marksPage, 100);
+  const marksQuery = useMarksheetPage(structure?.id ?? null, filterSectionId || undefined, marksSearch, marksPage, sortBy === "rank" ? 200 : 100);
   const submissionRaw = marksQuery.data?.submission ?? {};
   const submission: Submission | undefined = (submissionRaw as any).id ? {
     id: (submissionRaw as any).id, structureId: structure?.id ?? "", status: ((submissionRaw as any).status ?? marksQuery.data?.status ?? "draft") as Submission["status"],
@@ -198,14 +199,19 @@ export function MarkEntryPage() {
     reopenDecisionNote: (submissionRaw as any).reopen_decision_note ?? undefined,
   } : undefined;
   const status = (marksQuery.data?.status ?? "draft") as Submission["status"];
-  const roster: Student[] = useMemo(() => (marksQuery.rows ?? []).map((r) => {
+  // "Rank" puts 1st place first; students without a complete result (no rank yet) go last, in roll order.
+  const orderedRows = useMemo(() => {
+    const rows = marksQuery.rows ?? [];
+    return sortBy === "rank" ? [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity)) : rows;
+  }, [marksQuery.rows, sortBy]);
+  const roster: Student[] = useMemo(() => orderedRows.map((r) => {
     const [firstName, ...rest] = String(r.full_name ?? "").trim().split(/\s+/);
     return {
       id: r.student_id, regId: r.reg_no, firstName: firstName ?? "", middleName: "", lastName: rest.join(" "), gender: "Male", dob: "", status: "active",
       guardian: { father: "", relation: "Guardian" }, admission: { number: "", date: "", type: "" },
       enrollment: { yearId: structure?.yearId ?? yearId, classId: structure?.classId ?? "", sectionId: filterSectionId || "", rollNumber: r.roll_number ?? undefined, status: "active" }, history: [], documents: [],
     };
-  }), [marksQuery.rows, structure, yearId, filterSectionId]);
+  }), [orderedRows, structure, yearId, filterSectionId]);
   // Server marks, with any not-yet-saved edits from the grid layered on top —
   // so totals/percentages/grades update live as you type, without a round
   // trip per keystroke.
@@ -227,7 +233,7 @@ export function MarkEntryPage() {
   }, [db, roster, structure, marksQuery.rows, pendingMarks]);
   const ranks = useMemo(() => Object.fromEntries((marksQuery.rows ?? []).map((r) => [r.student_id, r.rank ?? undefined])), [marksQuery.rows]);
 
-  useEffect(() => { setMarksPage(0); }, [structure?.id, filterSectionId, marksSearch]);
+  useEffect(() => { setMarksPage(0); }, [structure?.id, filterSectionId, marksSearch, sortBy]);
   // Pending edits belong to one specific structure (class+subject+period) —
   // discard them the moment that identity changes, but not on section/search,
   // which only filter which slice of the same structure's roster is shown.
@@ -480,6 +486,14 @@ export function MarkEntryPage() {
         </Field>
 
         <Field label="Search student" className="w-48"><TextInput value={marksSearch} onChange={(e) => setMarksSearch(e.target.value)} placeholder="Name or reg. no…" /></Field>
+
+        <Field label="Sort by" className="w-44">
+          <Select value={sortBy} onChange={(e) => setSortBy(e.target.value as "roll" | "rank")}>
+            <option value="roll">Roll order</option>
+            <option value="rank">Rank (1st → last)</option>
+          </Select>
+        </Field>
+        {sortBy === "rank" && marksQuery.pageCount > 1 && <p className="self-end pb-2 text-[11.5px] text-soft">Rank order applies within each page of 200 students.</p>}
 
         {(filterClassId || filterSectionId || filterSubjectId || filterPeriod) && (
           <Btn size="sm" variant="ghost" onClick={async () => { if (await confirmDiscardMarks()) { setFilterClassId(""); setFilterSectionId(""); setFilterSubjectId(""); setFilterPeriod(""); } }}>
@@ -1779,7 +1793,7 @@ export function AttendancePage() {
 
   useEffect(() => {
     const next: Record<string, AttendanceStatus> = {};
-    for (const row of registerRows) if (["present","absent","late"].includes(row.status)) next[row.student_id] = row.status as AttendanceStatus;
+    for (const row of registerRows) if (["present","absent","late","excused"].includes(row.status)) next[row.student_id] = row.status as AttendanceStatus;
     setMarks(next);
     setSavedMarks(next);
   }, [registerQuery.dataUpdatedAt, classId, sectionId, date]);
@@ -1813,12 +1827,13 @@ export function AttendancePage() {
     }
   };
 
-  const counts = { present: 0, absent: 0, late: 0, unmarked: 0 };
+  const counts = { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
   registerRows.forEach((r) => {
     const m = marks[r.student_id] ?? registerMap.get(r.student_id);
     if (m === "present") counts.present++;
     else if (m === "absent") counts.absent++;
     else if (m === "late") counts.late++;
+    else if (m === "excused") counts.excused++;
     else counts.unmarked++;
   });
 
@@ -1840,10 +1855,11 @@ export function AttendancePage() {
         <Panel><EmptyState icon={<CalendarCheck2 className="h-5 w-5" />} title="Attendance could not be loaded" body="Please retry this class, section or date." action={<Btn onClick={() => void registerQuery.refetch()}>Retry</Btn>} /></Panel>
       ) : (
         <>
-          <div className="anim-rise mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="anim-rise mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Stat label="Present" value={counts.present} tone="pine" icon={<UserCheck className="h-4.5 w-4.5" />} />
             <Stat label="Absent" value={counts.absent} tone="rust" icon={<UserX className="h-4.5 w-4.5" />} />
             <Stat label="Late" value={counts.late} tone="gold" icon={<ClockIcon className="h-4.5 w-4.5" />} />
+            <Stat label="Excused" value={counts.excused} tone="steel" icon={<CalendarCheck2 className="h-4.5 w-4.5" />} />
             <Stat label="Unmarked" value={counts.unmarked} tone="steel" icon={<CalendarCheck2 className="h-4.5 w-4.5" />} />
           </div>
 
@@ -1874,9 +1890,9 @@ export function AttendancePage() {
                         <td className={`${tdCls()} whitespace-nowrap`}><span className="flex items-center gap-2.5 whitespace-nowrap"><UserAvatar name={s.full_name} role="student" size={30} /><span className="whitespace-nowrap font-bold text-ink">{s.full_name}</span></span></td>
                         <td className={`${tdCls()} text-center`}>
                           <span className="inline-flex min-w-max gap-1 whitespace-nowrap">
-                            {(["present", "late", "absent"] as AttendanceStatus[]).map((st) => (
+                            {(["present", "late", "excused", "absent"] as AttendanceStatus[]).map((st) => (
                               <button key={st} type="button" disabled={!canManage || savingAll} onClick={() => setMark(s.student_id, st)}
-                                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-bold capitalize transition-all disabled:cursor-not-allowed ${m === st ? (st === "present" ? "border-pine-700 bg-pine-700 text-white" : st === "late" ? "border-gold-500 bg-gold-500 text-white" : "border-rust-600 bg-rust-600 text-white") : "border-mist bg-card text-soft hover:border-pine-300"}`}>
+                                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-bold capitalize transition-all disabled:cursor-not-allowed ${m === st ? (st === "present" ? "border-pine-700 bg-pine-700 text-white" : st === "late" ? "border-gold-500 bg-gold-500 text-white" : st === "excused" ? "border-steel-700 bg-steel-700 text-white" : "border-rust-600 bg-rust-600 text-white") : "border-mist bg-card text-soft hover:border-pine-300"}`}>
                                 {st}
                               </button>
                             ))}
@@ -1924,9 +1940,10 @@ function AttendanceViewer() {
         )}
       </PageHead>
 
-      <div className="anim-rise mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="anim-rise mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="Present" value={stats.present} tone="pine" icon={<UserCheck className="h-4.5 w-4.5" />} />
         <Stat label="Late" value={stats.late} tone="gold" icon={<ClockIcon className="h-4.5 w-4.5" />} />
+        <Stat label="Excused" value={stats.excused} tone="steel" icon={<CalendarCheck2 className="h-4.5 w-4.5" />} />
         <Stat label="Absent" value={stats.absent} tone="rust" icon={<UserX className="h-4.5 w-4.5" />} />
         <Stat label="Attendance rate" value={`${stats.pct}%`} tone="steel" icon={<CalendarCheck2 className="h-4.5 w-4.5" />} />
       </div>
@@ -1937,7 +1954,7 @@ function AttendanceViewer() {
             <thead className="border-b border-mist bg-paper/60"><tr><th className={`${thCls()} min-w-[240px] whitespace-nowrap`}>Date</th><th className={`${thCls()} min-w-[240px] whitespace-nowrap text-center`}>Status</th></tr></thead>
             <tbody className="divide-y divide-mist/70">
             {history.map((r) => (
-              <tr key={r.date}><td className={tdCls()}>{fmtDate(r.date)}</td><td className={`${tdCls()} text-center`}><Chip tone={r.marks[student.id] === "present" ? "pine" : r.marks[student.id] === "late" ? "gold" : "rust"}>{r.marks[student.id]}</Chip></td></tr>
+              <tr key={r.date}><td className={tdCls()}>{fmtDate(r.date)}</td><td className={`${tdCls()} text-center`}><Chip tone={r.marks[student.id] === "present" ? "pine" : r.marks[student.id] === "late" ? "gold" : r.marks[student.id] === "excused" ? "steel" : "rust"}>{r.marks[student.id]}</Chip></td></tr>
             ))}
             {history.length === 0 && <tr><td colSpan={2}><EmptyState icon={<CalendarCheck2 className="h-5 w-5" />} title="No attendance recorded yet" body="Records will appear here once the register is taken." /></td></tr>}
             </tbody>

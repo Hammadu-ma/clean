@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { Role, Student, User } from "./types";
 import { initials } from "./store";
 import { useSignedUrl } from "./lib/storage";
+import { useTx } from "./lib/i18n";
 
 /* ================= primitives ================= */
 const btnVariants: Record<string, string> = {
@@ -29,6 +30,7 @@ export function Btn({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof btnVariants; size?: keyof typeof btnSizes; busy?: boolean }) {
+  const { tx } = useTx();
   return (
     <button
       className={`relative inline-flex min-h-9 items-center justify-center rounded-lg font-semibold leading-none tracking-tight transition-all duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer whitespace-nowrap ${btnVariants[variant]} ${btnSizes[size]} ${className}`}
@@ -37,7 +39,7 @@ export function Btn({
       {...props}
     >
       {busy && <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-80" />}
-      <span className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none ${busy ? "opacity-80" : ""}`}>{children}</span>
+      <span className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none ${busy ? "opacity-80" : ""}`}>{tx(children)}</span>
     </button>
   );
 }
@@ -51,9 +53,10 @@ const chipTones: Record<string, string> = {
   dark: "bg-pine-900 text-pine-100 border-pine-800",
 };
 export function Chip({ tone = "gray", className = "", children }: { tone?: keyof typeof chipTones; className?: string; children: ReactNode }) {
+  const { tx } = useTx();
   return (
     <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap ${chipTones[tone]} ${className}`}>
-      {children}
+      {tx(children)}
     </span>
   );
 }
@@ -79,23 +82,26 @@ export const inputCls =
   "w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-soft/60 outline-none transition-shadow focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20";
 
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`${inputCls} ${props.className ?? ""}`} {...props} />;
+  const { t } = useTx();
+  return <input className={`${inputCls} ${props.className ?? ""}`} {...props} placeholder={props.placeholder ? t(props.placeholder) : props.placeholder} />;
 }
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`${inputCls} min-h-[84px] ${props.className ?? ""}`} {...props} />;
+  const { t } = useTx();
+  return <textarea className={`${inputCls} min-h-[84px] ${props.className ?? ""}`} {...props} placeholder={props.placeholder ? t(props.placeholder) : props.placeholder} />;
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className={`${inputCls} cursor-pointer ${props.className ?? ""}`} {...props} />;
 }
 
 export function Field({ label, required, hint, children, className = "" }: { label: string; required?: boolean; hint?: string; children: ReactNode; className?: string }) {
+  const { t } = useTx();
   return (
     <label className={`block ${className}`}>
       <span className="mb-1.5 flex items-baseline justify-between">
         <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">
-          {label} {required && <span className="text-rust-500">*</span>}
+          {t(label)} {required && <span className="text-rust-500">*</span>}
         </span>
-        {hint && <span className="text-[11px] text-soft/70">{hint}</span>}
+        {hint && <span className="text-[11px] text-soft/70">{t(hint)}</span>}
       </span>
       {children}
     </label>
@@ -124,6 +130,7 @@ export function Modal({
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
 }) {
+  const { t, tx } = useTx();
   useEffect(() => {
     if (!closeOnEscape) return;
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -136,8 +143,8 @@ export function Modal({
       <div className={`anim-pop relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-pine-900/20 bg-card shadow-2xl ${wide ? "max-w-4xl" : "max-w-lg"}`}>
         <div className="flex items-start justify-between gap-4 border-b border-mist px-5 py-4">
           <div>
-            {kicker && <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600">{kicker}</p>}
-            <h3 className="font-display text-lg font-bold tracking-tight text-ink">{title}</h3>
+            {kicker && <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600">{t(kicker)}</p>}
+            <h3 className="font-display text-lg font-bold tracking-tight text-ink">{tx(title)}</h3>
           </div>
           <button onClick={onClose} className="cursor-pointer rounded-md p-1.5 text-soft transition-colors hover:bg-paper hover:text-ink" aria-label="Close">
             <X className="h-4.5 w-4.5" />
@@ -227,6 +234,7 @@ export function useConfirm() {
 }
 
 export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: ReactNode; icon?: ReactNode }[]; active: string; onChange: (id: string) => void }) {
+  const { tx } = useTx();
   return (
     <div className="flex flex-wrap gap-1 rounded-lg border border-mist bg-paper p-1">
       {tabs.map((t) => (
@@ -238,7 +246,7 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: Re
           }`}
         >
           {t.icon}
-          {t.label}
+          {tx(t.label)}
         </button>
       ))}
     </div>
@@ -311,11 +319,12 @@ export function SkeletonPanel({ rows = 5 }: { rows?: number }) {
 }
 
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
+  const { t } = useTx();
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
       <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-xl bg-pine-100 text-pine-700">{icon}</div>
-      <p className="font-display text-[15px] font-bold text-ink">{title}</p>
-      <p className="max-w-sm text-[13px] leading-relaxed text-soft">{body}</p>
+      <p className="font-display text-[15px] font-bold text-ink">{t(title)}</p>
+      <p className="max-w-sm text-[13px] leading-relaxed text-soft">{t(body)}</p>
       {action && <div className="mt-3">{action}</div>}
     </div>
   );
@@ -390,12 +399,13 @@ export function UserAvatar({ name, role, size = 36, className = "" }: { name: st
 }
 
 export function PageHead({ kicker, title, sub, children }: { kicker: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+  const { t, tx } = useTx();
   return (
     <div className="anim-rise mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold-600">{kicker}</p>
-        <h1 className="font-display text-[21px] font-extrabold leading-tight tracking-tight text-ink sm:text-[26px]">{title}</h1>
-        {sub && <p className="mt-0.5 max-w-2xl text-[13px] text-soft">{sub}</p>}
+        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold-600">{t(kicker)}</p>
+        <h1 className="font-display text-[21px] font-extrabold leading-tight tracking-tight text-ink sm:text-[26px]">{tx(title)}</h1>
+        {sub && <p className="mt-0.5 max-w-2xl text-[13px] text-soft">{tx(sub)}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -475,6 +485,7 @@ export function UsernameConflictModal({
 }
 
 export function Stat({ label, value, sub, icon, tone = "pine", onClick, delay = 0 }: { label: string; value: ReactNode; sub?: string; icon?: ReactNode; tone?: "pine" | "gold" | "rust" | "steel"; onClick?: () => void; delay?: number }) {
+  const { t } = useTx();
   const tones = {
     pine: "text-pine-700 bg-pine-100",
     gold: "text-gold-600 bg-gold-100",
@@ -491,7 +502,7 @@ export function Stat({ label, value, sub, icon, tone = "pine", onClick, delay = 
       {icon && <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>{icon}</span>}
       <span className="min-w-0">
         <span className="block font-display text-[22px] font-extrabold leading-none tracking-tight text-ink">{value}</span>
-        <span className="mt-1 block truncate text-[11.5px] font-bold text-soft">{label}{sub ? <span className="font-medium text-soft/70"> · {sub}</span> : null}</span>
+        <span className="mt-1 block truncate text-[11.5px] font-bold text-soft">{t(label)}{sub ? <span className="font-medium text-soft/70"> · {t(sub)}</span> : null}</span>
       </span>
     </button>
   );

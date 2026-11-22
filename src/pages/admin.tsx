@@ -724,7 +724,7 @@ export function SchoolSettingsPage() {
             </label>
             {!isStorageConfigured && <p className="text-[11px] text-rust-700">File storage is not configured, so logo uploads are currently unavailable.</p>}
             {draft.logos.length === 0 ? (
-              <EmptyState icon={<ImagePlus className="h-5 w-5" />} title="No logos uploaded" body="Upload one or more school logos to start using a custom identity." />
+              <EmptyState icon={<ImagePlus className="h-5 w-5" />} title="No logos uploaded" body="The default Matif Mati Academy logo is in use. Upload a logo to replace it; remove all uploads to return to the default." />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {draft.logos.map((logo) => <SchoolLogoSettingCard key={logo.key} logo={logo} active={draft.activeLogoKey === logo.key} onActivate={async () => {
@@ -733,8 +733,7 @@ export function SchoolSettingsPage() {
                   setDraft((current) => ({ ...current, activeLogoKey: logo.key }));
                   toast("Active logo updated.");
                 }} onDelete={async () => {
-                  if (draft.logos.length <= 1) { toast("Keep at least one logo before deleting the last one.", "warn"); return; }
-                  const ok = await confirm({ title: "Remove this logo?", body: <>This will permanently remove <strong>{logo.name}</strong> from the school logo library.</>, confirmLabel: "Remove logo" });
+                  const ok = await confirm({ title: "Remove this logo?", body: <>This will permanently remove <strong>{logo.name}</strong> from the school logo library.{draft.logos.length <= 1 ? " The default Matif Mati Academy logo will be used instead." : ""}</>, confirmLabel: "Remove logo" });
                   if (!ok) return;
                   try {
                     await deleteFile("school_logo", "school-1", logo.key);

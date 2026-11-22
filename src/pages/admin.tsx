@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
+import { RotateCcw, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
 import { useApp, useLazyGroups, fmtDate, timeAgo, uid } from "../store";
 import {
-  PERMISSION_CATALOG, PERMISSION_CATEGORIES, getRoleProfile, hasPermission, isSuperAdmin, pushAudit,
+  PERMISSION_CATALOG, PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS, getRoleProfile, hasPermission, isSuperAdmin, pushAudit,
 } from "../rbac";
 import type { AuditEntry, Role, RoleDef, Settings } from "../types";
 import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, RoleBadge, Select, SkeletonRows, TextArea, TextInput, tdCls, thCls, useConfirm } from "../ui";
@@ -139,6 +139,17 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
   }, []);
   const isFull = draft.permissions.includes("*");
 
+  /** Basic permission set for this role: its own built-in default, else the
+   *  default of the base role it applies to (e.g. a custom "Coordinator" that
+   *  applies to teachers resets to the basic Teacher set). */
+  const basePerms: string[] | null = DEFAULT_PERMISSIONS[draft.id]
+    ?? (draft.appliesTo.length ? DEFAULT_PERMISSIONS[draft.appliesTo[0]] : undefined) ?? null;
+  const isAtDefault = !!basePerms && basePerms.length === draft.permissions.length && basePerms.every((p) => draft.permissions.includes(p));
+  const resetPerms = () => {
+    if (!canEditPerms || !basePerms) return;
+    setDraft({ ...draft, permissions: [...basePerms] });
+  };
+
   const togglePerm = (id: string) => {
     if (!canEditPerms) return;
     setDraft({ ...draft, permissions: draft.permissions.includes(id) ? draft.permissions.filter((p) => p !== id) : [...draft.permissions, id] });
@@ -183,7 +194,14 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
       )}
 
       <div className="mt-4">
-        <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Permissions — {draft.permissions.length} selected</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Permissions — {draft.permissions.length} selected</p>
+          {canEditPerms && basePerms && (
+            <Btn size="sm" variant="ghost" onClick={resetPerms} disabled={isAtDefault} title="Restore the basic permissions for this role (applies when you press Save)">
+              <RotateCcw className="h-3.5 w-3.5" /> Reset permissions
+            </Btn>
+          )}
+        </div>
         <div className="max-h-[42vh] space-y-3 overflow-y-auto rounded-lg border border-mist p-3">
           {[...grouped.entries()].map(([cat, perms]) => {
             const allOn = perms.every((p) => draft.permissions.includes(p.id));

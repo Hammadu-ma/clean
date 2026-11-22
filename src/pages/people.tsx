@@ -14,6 +14,7 @@ import {
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows,
   Stat, Tabs, TextInput, UserAvatar, UsernameConflictModal, tdCls, thCls, useConfirm,
+  checkboxCls,
 } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
 import { AccessDenied } from "./Auth";
@@ -314,7 +315,7 @@ function RegisterStudentModal({ onClose, onSaved }: { onClose: () => void; onSav
 
         <div className="mt-4 rounded-lg border border-pine-200 bg-pine-50 p-3.5">
           <label className="flex cursor-pointer items-center gap-2.5">
-            <input type="checkbox" checked={f.makeLogin} onChange={(e) => set("makeLogin", e.target.checked)} className="h-4 w-4 accent-pine-700" />
+            <input type="checkbox" checked={f.makeLogin} onChange={(e) => set("makeLogin", e.target.checked)} className={checkboxCls} />
             <span className="text-[12.5px] font-bold text-pine-900">Create a student login</span>
             <span className="text-[11px] text-pine-700">— they sign in and see only their own records</span>
           </label>

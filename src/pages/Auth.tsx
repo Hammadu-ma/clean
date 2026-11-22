@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { GraduationCap, Lock, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, ArrowLeft, Loader2, Database } from "lucide-react";
 import { homePathFor, useApp } from "../store";
 import { useBootstrap } from "../lib/api";
-import { Btn, RoleBadge, SchoolLogo } from "../ui";
+import { Btn, RoleBadge, SchoolLogo, TextInput } from "../ui";
 import { useT } from "../lib/i18n";
 import { PreferencesMenu } from "../lib/PreferencesMenu";
 
@@ -115,25 +115,26 @@ export function LoginPage() {
             <form key={shake} onSubmit={submit} className={`mt-6 space-y-4 ${shake ? "anim-shake" : ""}`}>
               <div>
                 <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Username")}</label>
-                <input
+                <TextInput
+                  fieldSize="lg"
                   autoFocus
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. chala"
                   autoComplete="username"
-                  className="w-full rounded-lg border border-mist bg-card px-3.5 py-2.5 text-[14px] outline-none transition-all focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20"
                 />
               </div>
               <div>
                 <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Password")}</label>
                 <div className="relative">
-                  <input
+                  <TextInput
+                    fieldSize="lg"
                     type={showPw ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     autoComplete="current-password"
-                    className="w-full rounded-lg border border-mist bg-card px-3.5 py-2.5 pr-11 text-[14px] outline-none transition-all focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20"
+                    className="pr-11"
                   />
                   <button type="button" onClick={() => setShowPw((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-soft transition-colors hover:text-ink" aria-label="Toggle password visibility">
                     {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

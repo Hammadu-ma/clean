@@ -79,18 +79,36 @@ export function RoleBadge({ role, full }: { role: Role; full?: boolean }) {
 }
 
 export const inputCls =
-  "w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-soft/60 outline-none transition-shadow focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20";
+  "w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-soft/60 outline-none transition-shadow focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20 disabled:cursor-not-allowed disabled:bg-paper disabled:text-soft";
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  const { t } = useTx();
-  return <input className={`${inputCls} ${props.className ?? ""}`} {...props} placeholder={props.placeholder ? t(props.placeholder) : props.placeholder} />;
+/** Checkbox look shared by every form (pair with <input type="checkbox">). */
+export const checkboxCls = "h-4 w-4 shrink-0 cursor-pointer rounded border-mist accent-pine-700";
+
+/**
+ * Builds the one shared field style. A caller's className is *added* to it
+ * (e.g. "pl-8", "w-40"); where it sets its own width or background, the
+ * default width/background is dropped so the two never fight.
+ */
+function fieldCls(className = "", extra = "") {
+  let base = inputCls;
+  if (/(^|\s)w-/.test(className)) base = base.replace("w-full ", "");
+  if (/(^|\s)bg-/.test(className)) base = base.replace("bg-card ", "");
+  return `${base} ${extra} ${className}`.replace(/\s+/g, " ").trim();
 }
-export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+
+type FieldSize = "md" | "lg";
+const sizeCls: Record<FieldSize, string> = { md: "min-h-[38px]", lg: "min-h-[44px] px-3.5! py-2.5! text-[14px]!" };
+
+export function TextInput({ fieldSize = "md", className, placeholder, ...rest }: InputHTMLAttributes<HTMLInputElement> & { fieldSize?: FieldSize }) {
   const { t } = useTx();
-  return <textarea className={`${inputCls} min-h-[84px] ${props.className ?? ""}`} {...props} placeholder={props.placeholder ? t(props.placeholder) : props.placeholder} />;
+  return <input {...rest} className={fieldCls(className, sizeCls[fieldSize])} placeholder={placeholder ? t(placeholder) : placeholder} />;
 }
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`${inputCls} cursor-pointer ${props.className ?? ""}`} {...props} />;
+export function TextArea({ className, placeholder, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { t } = useTx();
+  return <textarea {...rest} className={fieldCls(className, "min-h-[84px]")} placeholder={placeholder ? t(placeholder) : placeholder} />;
+}
+export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...rest} className={fieldCls(className, `${sizeCls.md} cursor-pointer`)} />;
 }
 
 export function Field({ label, required, hint, children, className = "" }: { label: string; required?: boolean; hint?: string; children: ReactNode; className?: string }) {

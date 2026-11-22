@@ -24,7 +24,7 @@ import { downloadCsv, drawThemedHeader, drawThemedSectionLabel, drawThemedTable,
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
-  Stat, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm,
+  Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm,
 } from "../ui";
 import { AccessDenied } from "./Auth";
 import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
@@ -1101,7 +1101,7 @@ function YearModal({ existing, onClose }: { existing: AcademicYear | null; onClo
           <Field label="End date" required><TextInput type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-ink">
-          <input type="checkbox" checked={makeActive} onChange={(e) => setMakeActive(e.target.checked)} className="h-4 w-4 rounded border-mist" />
+          <input type="checkbox" checked={makeActive} onChange={(e) => setMakeActive(e.target.checked)} className={checkboxCls} />
           Make this the active academic year
         </label>
         {makeActive && <p className="text-[11.5px] text-soft">This deactivates whichever year is currently active.</p>}
@@ -1341,7 +1341,7 @@ function ClassModal({ existing, onClose }: { existing?: SchoolClass; onClose: ()
       footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}><Save className="h-4 w-4" /> Save</Btn></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Class name" required><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grade 9" /></Field>
-        <Field label="Level" required><input type="number" min={1} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} className="w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px]" /></Field>
+        <Field label="Level" required><TextInput type="number" min={1} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} /></Field>
       </div>
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between">
@@ -1563,7 +1563,7 @@ function WorkingDaysModal({ selected, onClose, onSave }: { selected: number[]; o
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {WEEKDAYS.map((name, d) => (
           <label key={d} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-semibold transition-colors ${days.includes(d) ? "border-pine-400 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-300"}`}>
-            <input type="checkbox" checked={days.includes(d)} onChange={() => toggle(d)} className="accent-pine-600" />
+            <input type="checkbox" checked={days.includes(d)} onChange={() => toggle(d)} className={checkboxCls} />
             {name}
           </label>
         ))}
@@ -2952,7 +2952,7 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
       footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn><Btn onClick={submit} busy={busy}><Save className="h-4 w-4" /> Add fee item</Btn></>}>
       <div className="grid gap-2 sm:grid-cols-3">
         <Field label="Label" required><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tuition — Term 2" /></Field>
-        <Field label="Amount" required><input type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} className="w-full rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px]" /></Field>
+        <Field label="Amount" required><TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
         <Field label="Due date" required><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -3180,7 +3180,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
         <div className="mb-3 rounded-lg border border-mist bg-paper/50 p-3">
           <div className="grid gap-2 sm:grid-cols-3">
             <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tuition — Term 2" className="sm:col-span-1" />
-            <input type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} placeholder="Amount" className="rounded-lg border border-mist bg-card px-3 py-2 text-[13.5px]" />
+            <TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} placeholder="Amount" />
             <TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           </div>
           <div className="mt-2 flex justify-end gap-2"><Btn size="sm" variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Btn><Btn size="sm" onClick={addItem}><Save className="h-3.5 w-3.5" /> Add</Btn></div>

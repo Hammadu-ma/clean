@@ -7,7 +7,7 @@ import {
 import type { Student, StudentDoc, User as UserAccount } from "../types";
 import { describeSyncErrors, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp } from "../store";
 import { pushAudit } from "../rbac";
-import { Btn, Chip, Field, Modal, Panel, Select, TextArea, TextInput, UsernameConflictModal } from "../ui";
+import { Btn, Chip, Field, Modal, Panel, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
 import { getDownloadDataUrl, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
 import { hasPermission } from "../rbac";
 import { saveStudent, createUserAccount, useUsers } from "../lib/api";
@@ -440,7 +440,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
           {!isEdit && canCreateLogin && (
             <div className="rounded-lg border border-pine-200 bg-pine-50 p-3.5">
               <label className="flex cursor-pointer items-center gap-2.5">
-                <input type="checkbox" checked={f.makeLogin} onChange={(e) => set({ makeLogin: e.target.checked })} className="h-4 w-4 accent-pine-700" />
+                <input type="checkbox" checked={f.makeLogin} onChange={(e) => set({ makeLogin: e.target.checked })} className={checkboxCls} />
                 <span className="text-[12.5px] font-bold text-pine-900">Create a student login</span>
                 <span className="text-[11px] text-pine-700">— they sign in and see only their own records</span>
               </label>

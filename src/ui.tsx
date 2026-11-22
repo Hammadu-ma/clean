@@ -110,6 +110,8 @@ export function Modal({
   footer,
   wide,
   zClass = "z-50",
+  closeOnBackdrop = true,
+  closeOnEscape = true,
 }: {
   title: ReactNode;
   kicker?: string;
@@ -118,15 +120,19 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
   zClass?: string;
+  /** Set false for forms where a stray tap outside the box must not discard input. */
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
 }) {
   useEffect(() => {
+    if (!closeOnEscape) return;
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+  }, [onClose, closeOnEscape]);
   return (
     <div className={`fixed inset-0 ${zClass} flex items-center justify-center p-4 sm:p-8`} role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-pine-950/55 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-pine-950/55 backdrop-blur-[2px]" onClick={closeOnBackdrop ? onClose : undefined} />
       <div className={`anim-pop relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-pine-900/20 bg-card shadow-2xl ${wide ? "max-w-4xl" : "max-w-lg"}`}>
         <div className="flex items-start justify-between gap-4 border-b border-mist px-5 py-4">
           <div>

@@ -38,13 +38,20 @@ export const defaultRoleIdFor = (role: User["role"]): string =>
 export const getRoleProfile = (db: DB, user: User | null): RoleDef | null =>
   user ? db.roles.find((r) => r.id === user.roleId) ?? null : null;
 
+/** A role with unrestricted access. Merciful on purpose: the built-in
+ *  `superadmin` role id counts even if its permission list was momentarily
+ *  rewritten (e.g. by a sync that returned a flat list instead of "*"), so a
+ *  Super Admin can never be locked out of their own role by a stale cache. */
+export const isWildcardRole = (role: { id: string; permissions: string[] }) =>
+  role.permissions.includes("*") || role.id === "superadmin";
+
 export function hasPermission(db: DB, user: User | null, permission: string): boolean {
   if (!user || user.status !== "active") return false;
 
   const role = getRoleProfile(db, user);
   if (!role || role.status !== "active") return false;
 
-  if (role.permissions.includes("*")) return true;
+  if (isWildcardRole(role)) return true;
 
   return role.permissions.includes(permission);
 }
@@ -59,7 +66,7 @@ export function isSuperAdmin(db: DB, user: User | null): boolean {
 
   return !!role &&
     role.status === "active" &&
-    role.permissions.includes("*");
+    isWildcardRole(role);
 }
 
 /** Convenience used inside mutators: returns false and reports nothing (caller toasts). */

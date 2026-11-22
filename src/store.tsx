@@ -902,6 +902,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!me) return;
       const i = cur.roles.findIndex((r) => r.id === me.roleId);
       if (i < 0) return;
+      // Wildcard (Super Admin) roles are never rewritten into a flat list.
+      if (cur.roles[i].permissions.includes("*") || cur.roles[i].id === "superadmin") {
+        if (fresh.length > 0) return;
+      }
+      if (fresh.includes("*")) fresh = ["*"];
       const before = cur.roles[i].permissions;
       const same = before.length === fresh.length && new Set(before).size === new Set(fresh).size
         && before.every((p) => fresh.includes(p));

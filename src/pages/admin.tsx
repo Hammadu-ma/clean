@@ -26,7 +26,7 @@ export function RolesPage() {
     return <AccessDenied required="roles.manage" reason="Only the Super Admin can manage roles and permission sets." />;
   }
 
-  const isSuper = (getRoleProfile(db, currentUser)?.permissions ?? []).includes("*");
+  const isSuper = isSuperAdmin(db, currentUser);
   const userCount = (roleId: string) => db.users.filter((u) => u.roleId === roleId).length;
 
   const blank: RoleDef = { id: "", name: "", description: "", permissions: [], status: "active", system: false, appliesTo: ["teacher"] };
@@ -87,7 +87,7 @@ export function RolesPage() {
                 <tr key={r.id} className="transition-colors hover:bg-pine-50/50">
                   <td className={tdCls()}>
                     <span className="flex items-center gap-2.5">
-                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${r.permissions.includes("*") ? "bg-gold-100 text-gold-600" : "bg-pine-100 text-pine-700"}`}><KeyRound className="h-4 w-4" /></span>
+                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${(r.permissions.includes("*") || r.id === "superadmin") ? "bg-gold-100 text-gold-600" : "bg-pine-100 text-pine-700"}`}><KeyRound className="h-4 w-4" /></span>
                       <span>
                         <span className="block font-bold text-ink">{r.name}{r.system && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-soft">system</span>}</span>
                         <span className="block max-w-[320px] truncate text-[11px] text-soft">{r.description}</span>
@@ -96,7 +96,7 @@ export function RolesPage() {
                   </td>
                   <td className={tdCls()}><Chip tone="gray"><UsersIcon className="h-3 w-3" /> {userCount(r.id)}</Chip></td>
                   <td className={tdCls()}>
-                    {r.permissions.includes("*") ? <Chip tone="gold">Full access (*)</Chip> : <Chip tone="pine">{r.permissions.length} permissions</Chip>}
+                    {(r.permissions.includes("*") || r.id === "superadmin") ? <Chip tone="gold">Full access (*)</Chip> : <Chip tone="pine">{r.permissions.length} permissions</Chip>}
                   </td>
                   <td className={tdCls()}>
                     <button onClick={() => toggleStatus(r)} className="cursor-pointer" title="Toggle status">
@@ -137,7 +137,7 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
     for (const c of PERMISSION_CATEGORIES) m.set(c, PERMISSION_CATALOG.filter((p) => p.category === c));
     return m;
   }, []);
-  const isFull = draft.permissions.includes("*");
+  const isFull = draft.permissions.includes("*") || draft.id === "superadmin";
 
   /** Basic permission set for this role: its own built-in default, else the
    *  default of the base role it applies to (e.g. a custom "Coordinator" that

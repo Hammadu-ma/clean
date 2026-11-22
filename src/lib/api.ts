@@ -329,6 +329,8 @@ export interface UserFilters {
   sectionId?: string;
   page?: number;
   pageSize?: number;
+  /** Don't wait for the academic year to resolve (contact pickers). */
+  anyYear?: boolean;
 }
 
 export function useUsers(filters: UserFilters = {}) {
@@ -337,11 +339,11 @@ export function useUsers(filters: UserFilters = {}) {
   const page = filters.page ?? 0;
   const query = useQuery({
     queryKey: ["users", yearId ?? "", { ...filters, page, pageSize }] as const,
-    enabled: Boolean(yearId) && (filters.enabled ?? true),
+    enabled: (Boolean(yearId) || Boolean(filters.anyYear)) && (filters.enabled ?? true),
     staleTime: STALE.list,
     placeholderData: keepPreviousData,
     queryFn: () => rpc<UserRow[]>("list_users", {
-      p_year_id: yearId,
+      p_year_id: yearId ?? null,
       p_role: filters.role ?? null,
       p_status: filters.status ?? null,
       p_search: filters.search?.trim() || null,

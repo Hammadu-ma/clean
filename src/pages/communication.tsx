@@ -640,15 +640,15 @@ function ContactPicker({ onClose, onPick }: { onClose: () => void; onPick: (u: U
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => { const t = window.setTimeout(() => setDebouncedQ(q.trim()), 250); return () => window.clearTimeout(t); }, [q]);
-  const query = useUsers({ search: debouncedQ || undefined, page: 0, pageSize: 50 });
+  const query = useUsers({ search: debouncedQ || undefined, page: 0, pageSize: 100, anyYear: true });
   const users = useMemo(() => query.rows.filter((u) => u.id !== currentUser?.id).map((u: any) => ({
     id: u.id, name: u.full_name ?? u.username ?? "Unknown user", username: u.username ?? "", password: "", role: u.role ?? "student", roleId: u.role_def_id ?? u.role ?? "student", status: u.status ?? "active", email: u.email ?? undefined, phone: u.phone ?? undefined, createdAt: "",
   } as User)), [query.rows, currentUser?.id]);
   return <Modal title="New message" kicker="Choose a connected person" onClose={onClose} wide footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
     <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" /><TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or username…" className="pl-9" /></div>
     <div className="mt-4 max-h-[420px] overflow-y-auto rounded-xl border border-mist"><ul className="divide-y divide-mist/70">
-      {query.isPending ? <li className="p-5"><SkeletonRows rows={6} /></li> : users.map((u) => <li key={u.id}><button onClick={() => onPick(u)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-pine-50"><UserAvatar name={u.name} role={u.role} size={38} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-ink">{u.name}</span><span className="text-[11px] text-soft">@{u.username} · {u.role}</span></span><RoleBadge role={u.role} /></button></li>)}
-      {!query.isPending && users.length===0 && <li className="p-8 text-center text-[12.5px] text-soft">No people found in your permitted contact directory.</li>}
+      {query.isError ? <li className="p-8 text-center text-[12.5px] text-rust-800">Couldn't load contacts: {(query.error as Error)?.message || "please try again."}</li> : query.isPending ? <li className="p-5"><SkeletonRows rows={6} /></li> : users.map((u) => <li key={u.id}><button onClick={() => onPick(u)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-pine-50"><UserAvatar name={u.name} role={u.role} size={38} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-ink">{u.name}</span><span className="text-[11px] text-soft">@{u.username} · {u.role}</span></span><RoleBadge role={u.role} /></button></li>)}
+      {!query.isPending && !query.isError && users.length===0 && <li className="p-8 text-center text-[12.5px] text-soft">No people found in your permitted contact directory.</li>}
     </ul></div>
   </Modal>;
 }

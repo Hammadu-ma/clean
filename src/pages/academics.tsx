@@ -28,6 +28,7 @@ import {
 } from "../ui";
 import { AccessDenied } from "./Auth";
 import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
+import { useT } from "../lib/i18n";
 
 // DAYS was a fixed 5-day week; the timetable now reads db.settings.workingDays
 // instead (a configurable subset of WEEKDAYS, imported below) so schools can
@@ -3414,6 +3415,7 @@ function HomeworkRosterModal({ homework, onClose, canManage }: { homework: Homew
 
 /** Student: homework due for my class/section, with a self-serve "mark done". */
 function StudentHomework() {
+  const { t } = useT();
   const { db, currentUser, update, toast } = useApp();
   if (!hasPermission(db, currentUser, "homework.view")) {
     return <AccessDenied required="homework.view" reason="Your role doesn't include this permission. Ask an administrator to grant it in Roles & permissions if you need it." />;
@@ -3467,6 +3469,7 @@ function StudentHomework() {
 
 /** Guardian: read-only, per child. */
 function GuardianHomework() {
+  const { t } = useT();
   const { db, currentUser } = useApp();
   if (!hasPermission(db, currentUser, "homework.view")) {
     return <AccessDenied required="homework.view" reason="Your role doesn't include this permission. Ask an administrator to grant it in Roles & permissions if you need it." />;

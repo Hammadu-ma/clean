@@ -21,6 +21,7 @@ import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
 import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { IDCardModal, RegistrationWizard } from "./registration";
+import { useT } from "../lib/i18n";
 
 /* ================= students directory (role-scoped) ================= */
 export function StudentsPage({ scoped }: { scoped?: boolean }) {
@@ -1670,6 +1671,7 @@ function PayFeeModal({
 
 /* Guardian-facing overview across every registered child */
 export function GuardianFeesPage() {
+  const { t } = useT();
   const { db, currentUser } = useApp();
   const groupsLoaded = useLazyGroups("fees");
 

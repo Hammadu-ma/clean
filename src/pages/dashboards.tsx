@@ -12,6 +12,7 @@ import { visibleAnnouncements } from "../rbac";
 import { useStudents, useTeacherSectionCounts, useBootstrap } from "../lib/api";
 import { Avatar, Btn, Chip, Panel, Ring, RoleBadge, Skel, SkeletonCards, SkeletonPanel, Stat } from "../ui";
 import type { Student } from "../types";
+import { useT } from "../lib/i18n";
 
 const CAT_COLOR: Record<string, string> = { Urgent: "#c2503d", Academic: "#2c654c", Exams: "#3a6b8c", Event: "#e2a21d", General: "#5d6b62" };
 
@@ -336,6 +337,7 @@ export function TeacherDashboard() {
 
 /* ================================ STUDENT ================================ */
 export function StudentDashboard() {
+  const { t } = useT();
   const { db, currentUser } = useApp();
   const groupsLoaded = useLazyGroups(["attendance", "academics", "timetable", "homework"]);
   const nav = useNavigate();
@@ -389,7 +391,7 @@ export function StudentDashboard() {
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-pine-600" />
-                <h2 className="font-display text-[15px] font-bold tracking-tight">My timetable today</h2>
+                <h2 className="font-display text-[15px] font-bold tracking-tight">{t("My timetable today")}</h2>
               </div>
               <Btn variant="ghost" size="sm" onClick={() => nav("/student/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
@@ -411,7 +413,7 @@ export function StudentDashboard() {
                   </li>
                 );
               })}
-              {myLessons.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">No lessons today — enjoy the day!</li>}
+              {myLessons.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">{t("No lessons today — enjoy the day!")}</li>}
             </ul>
             )}
           </Panel>
@@ -420,7 +422,7 @@ export function StudentDashboard() {
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <FileBarChart2 className="h-4 w-4 text-pine-600" />
-                <h2 className="font-display text-[15px] font-bold tracking-tight">Latest results</h2>
+                <h2 className="font-display text-[15px] font-bold tracking-tight">{t("Latest results")}</h2>
               </div>
               <Btn variant="ghost" size="sm" onClick={() => nav("/student/grades")}>All grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
@@ -433,12 +435,12 @@ export function StudentDashboard() {
                   <span className="h-6 w-1 shrink-0 rounded-full" style={{ background: subject?.color }} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-bold text-ink">{subject?.name} <span className="font-normal text-soft">· {st.period}</span></p>
-                    <p className="text-[11px] text-soft">{calc.complete ? "Complete" : "In progress"}</p>
+                    <p className="text-[11px] text-soft">{calc.complete ? t("Complete") : t("In progress")}</p>
                   </div>
                   <span className="tnum font-mono text-[13px] font-bold text-pine-800">{calc.pct}%</span>
                 </li>
               ))}
-              {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">No published results yet this term.</li>}
+              {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">{t("No published results yet this term.")}</li>}
             </ul>
             )}
           </Panel>
@@ -446,7 +448,7 @@ export function StudentDashboard() {
 
         <div className="space-y-5">
           <Panel className="anim-rise p-5">
-            <h2 className="font-display text-[15px] font-bold tracking-tight">My circle</h2>
+            <h2 className="font-display text-[15px] font-bold tracking-tight">{t("My circle")}</h2>
             <div className="mt-3 space-y-2">
               {myTeachers.map(({ teacher, subjectIds }) => (
                 <div key={teacher.id} className="flex items-center gap-2.5 rounded-lg border border-mist bg-paper/60 px-3 py-2">
@@ -473,7 +475,7 @@ export function StudentDashboard() {
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <NotebookPen className="h-4 w-4 text-pine-600" />
-                <h2 className="font-display text-[15px] font-bold tracking-tight">To hand in</h2>
+                <h2 className="font-display text-[15px] font-bold tracking-tight">{t("To hand in")}</h2>
               </div>
               <Btn variant="ghost" size="sm" onClick={() => nav("/student/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
@@ -487,7 +489,7 @@ export function StudentDashboard() {
                   </div>
                 </li>
               ))}
-              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> Nothing pending — nice work.</li>}
+              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> {t("Nothing pending — nice work.")}</li>}
             </ul>
           </Panel>
           <NoticeDigest />
@@ -499,6 +501,7 @@ export function StudentDashboard() {
 
 /* ================================ GUARDIAN ================================ */
 export function GuardianDashboard() {
+  const { t } = useT();
   const { db, currentUser } = useApp();
   const groupsLoaded = useLazyGroups(["attendance", "academics", "fees", "homework"]);
   const nav = useNavigate();
@@ -511,8 +514,8 @@ export function GuardianDashboard() {
       <Panel className="mx-auto max-w-xl">
         <div className="p-8 text-center">
           <AlertCircle className="mx-auto h-6 w-6 text-gold-600" />
-          <p className="mt-2 text-[13.5px] font-bold text-ink">No children linked yet</p>
-          <p className="mt-1 text-[12.5px] text-soft">The front office connects guardian accounts to student records. Once linked, your children appear here instantly.</p>
+          <p className="mt-2 text-[13.5px] font-bold text-ink">{t("No children linked yet")}</p>
+          <p className="mt-1 text-[12.5px] text-soft">{t("The front office connects guardian accounts to student records. Once linked, your children appear here instantly.")}</p>
         </div>
       </Panel>
     );
@@ -563,7 +566,7 @@ export function GuardianDashboard() {
           <>
             <Stat label="Attendance" value={`${att.pct}%`} sub={`${att.absent} absences`} icon={<CalendarCheck2 className="h-4.5 w-4.5" />} tone={att.pct >= 90 ? "pine" : "gold"} onClick={() => nav("/guardian/attendance")} />
             <Stat label="Average grade" value={avg != null ? `${avg}%` : "—"} icon={<FileBarChart2 className="h-4.5 w-4.5" />} tone="gold" onClick={() => nav("/guardian/grades")} />
-            <Stat label="Fees outstanding" value={outstanding > 0 ? `ETB ${outstanding.toLocaleString()}` : "Clear"} icon={<Wallet className="h-4.5 w-4.5" />} tone={outstanding > 0 ? "rust" : "pine"} />
+            <Stat label="Fees outstanding" value={outstanding > 0 ? `ETB ${outstanding.toLocaleString()}` : t("Clear")} icon={<Wallet className="h-4.5 w-4.5" />} tone={outstanding > 0 ? "rust" : "pine"} />
           </>
         ) : (
           <>
@@ -598,7 +601,7 @@ export function GuardianDashboard() {
                   <span className="tnum font-mono text-[13px] font-bold text-pine-800">{calc.pct}%</span>
                 </li>
               ))}
-              {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">No published results yet this term.</li>}
+              {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">{t("No published results yet this term.")}</li>}
             </ul>
             )}
           </Panel>
@@ -629,7 +632,7 @@ export function GuardianDashboard() {
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <NotebookPen className="h-4 w-4 text-pine-600" />
-                <h2 className="font-display text-[15px] font-bold tracking-tight">Pending homework</h2>
+                <h2 className="font-display text-[15px] font-bold tracking-tight">{t("Pending homework")}</h2>
               </div>
               <Btn variant="ghost" size="sm" onClick={() => nav("/guardian/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
@@ -646,7 +649,7 @@ export function GuardianDashboard() {
                   </div>
                 </li>
               ))}
-              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> All handed in.</li>}
+              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> {t("All handed in.")}</li>}
             </ul>
             )}
           </Panel>

@@ -4,7 +4,7 @@ import {
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
   ClipboardList, Clock as ClockIcon, Eye, FileBarChart2, FileDown, Globe2, Layers,
   PenLine, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Send, ShieldCheck, Table2, Tag, Trash2,
-  Undo2, UserCheck, UserX, Wallet, AlertTriangle, LayoutGrid, List, Search, Users,
+  Undo2, UserCheck, UserX, Wallet, AlertTriangle, LayoutGrid, List, Search, Users, FileSpreadsheet,
 } from "lucide-react";
 import type {
   AcademicYear, AssessmentItem, AssessmentStructure, Assignment, AttendanceStatus, DB, FeeItem, Homework,
@@ -21,7 +21,8 @@ import {
 import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rbac";
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
-import { downloadCsv, drawThemedHeader, drawThemedSectionLabel, drawThemedTable, newThemedDoc } from "../lib/exportKit";
+import { buildXlsx, downloadBlob } from "../lib/tabular";
+import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
@@ -49,25 +50,29 @@ function SubmissionChip({ status }: { status: Submission["status"] }) {
   return <Chip tone={m.tone}>{m.label}</Chip>;
 }
 
-function exportMarkSheetCsv(db: DB, structure: AssessmentStructure, roster: Student[]) {
+/** Real numbers (not text) so teachers can sort, filter and calculate in Excel. */
+const num1 = (n: number) => Math.round(n * 10) / 10;
+
+async function exportMarkSheetXlsx(db: DB, structure: AssessmentStructure, roster: Student[]) {
   const ranks = structureRanks(db, structure);
   const showGrade = getYear(db, structure.yearId)?.showGrade !== false;
   const header = ["#", "Student", "Reg. No", ...structure.items.map((i) => `${i.name} (/${i.max})`), "Total", "%", ...(showGrade ? ["Grade"] : []), "Rank"];
-  const rows: (string | number)[][] = [header];
-  roster.forEach((s, i) => {
+  const rows = roster.map((s, i) => {
     const calc = assessmentCalc(db, structure, s.id);
     const grade = calc?.complete ? gradeFor(calc.pct, db.grading) : null;
-    rows.push([
+    return [
       i + 1, fullName(s), s.regId,
       ...structure.items.map((it) => calc?.raw[it.id] ?? ""),
-      calc?.complete ? fmt1(calc.total) : "",
-      calc?.complete ? fmt1(calc.pct) : "",
+      calc?.complete ? num1(calc.total) : "",
+      calc?.complete ? num1(calc.pct) : "",
       ...(showGrade ? [grade?.grade ?? ""] : []),
       calc?.complete && ranks[s.id] ? ranks[s.id] : "",
-    ]);
+    ];
   });
-  const fname = `Marksheet-${getSubject(db, structure.subjectId)?.code ?? "subject"}-${getClass(db, structure.classId)?.name ?? ""}-${structure.period}.csv`.replace(/\s+/g, "-");
-  downloadCsv(fname, rows);
+  const subject = getSubject(db, structure.subjectId)?.name ?? "Subject";
+  const blob = await buildXlsx([{ name: `${getClass(db, structure.classId)?.name ?? "Marks"} ${subject}`.replace(/[\\/?*[\]:]/g, " ").slice(0, 31), header, rows }]);
+  const fname = `Marksheet-${getSubject(db, structure.subjectId)?.code ?? "subject"}-${getClass(db, structure.classId)?.name ?? ""}-${structure.period}.xlsx`.replace(/\s+/g, "-");
+  downloadBlob(fname, blob);
 }
 
 function exportMarkSheetPdf(db: DB, structure: AssessmentStructure, roster: Student[]) {
@@ -539,7 +544,7 @@ export function MarkEntryPage() {
                     <Btn size="sm" variant="ghost" disabled={savingMarks} onClick={() => setPendingMarks({})}>Discard</Btn>
                   )}
                   <SubmissionChip status={status} />
-                  {isAdmin && <Btn size="sm" variant="soft" onClick={() => exportMarkSheetCsv(viewDb, structure, roster)}><FileDown className="h-3.5 w-3.5" /> CSV</Btn>}
+                  {isAdmin && <Btn size="sm" variant="soft" onClick={() => void exportMarkSheetXlsx(viewDb, structure, roster).catch(() => toast("Could not create the Excel file.", "warn"))}><FileSpreadsheet className="h-3.5 w-3.5" /> Excel</Btn>}
                   {isAdmin && <Btn size="sm" variant="soft" onClick={() => exportMarkSheetPdf(viewDb, structure, roster)}><Printer className="h-3.5 w-3.5" /> PDF</Btn>}
                   {canEditStructure && <Btn size="sm" variant="gold" onClick={() => setEditStruct(structure)}><Pencil className="h-3.5 w-3.5" /> Edit structure</Btn>}
                   {canManageStructures && !canEditStructure && !isAdmin && status !== "draft" && <Chip tone="steel"><ShieldCheck className="h-3 w-3" /> Structure locked</Chip>}
@@ -2660,15 +2665,14 @@ function normalizeReportResults(rows: import("../lib/api").StudentResultRow[]): 
   });
 }
 
-function exportReportCardCsv(db: DB, student: Student, results: ReportResult[]) {
-  const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
-  const rows: (string | number)[][] = [["Subject", "Period", "Assessment", "Max", "Weight %", "Score"]];
+async function exportReportCardXlsx(db: DB, student: Student, results: ReportResult[]) {
+  const rows: (string | number)[][] = [];
   results.forEach((r) => {
     r.st.items.forEach((it) => rows.push([r.subject?.name ?? "", r.st.period, it.name, it.max, it.weight, r.calc.raw[it.id] ?? ""]));
-    rows.push([r.subject?.name ?? "", r.st.period, "TOTAL", "", "", r.calc.complete ? fmt1(r.calc.total) : ""]);
+    rows.push([r.subject?.name ?? "", r.st.period, "TOTAL", "", "", r.calc.complete ? num1(r.calc.total) : ""]);
   });
-  if (showGrade) rows.push(["", "", "Grade column enabled", "", "", ""]);
-  downloadCsv(`Report-${student.regId}.csv`, rows);
+  const blob = await buildXlsx([{ name: "Report", header: ["Subject", "Period", "Assessment", "Max", "Weight %", "Score"], rows }]);
+  downloadBlob(`Report-${student.regId}.xlsx`, blob);
 }
 
 function exportReportCardPdf(db: DB, student: Student, results: ReportResult[]) {
@@ -2695,7 +2699,7 @@ function exportReportCardPdf(db: DB, student: Student, results: ReportResult[]) 
 }
 
 function ReportCardBody({ student, publishedOnly }: { student: Student; publishedOnly?: boolean }) {
-  const { db, currentUser } = useApp();
+  const { db, currentUser, toast } = useApp();
   const canExport = currentUser?.role === "admin";
   const resultsQuery = useStudentResults(student.id, publishedOnly);
   const results = normalizeReportResults(resultsQuery.data?.results ?? []);
@@ -2735,7 +2739,7 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
         <Avatar student={student} size={40} />
         <div><p className="font-display font-bold text-ink">{fullName(student)}</p><p className="text-[11.5px] text-soft">{student.enrollment ? sectionShort(db, student.enrollment.classId, student.enrollment.sectionId) : "—"} · Reg. {student.regId}</p></div>
         {avg != null && <span className="text-right"><span className="block font-mono text-[20px] font-extrabold text-pine-800">{avg}%</span><span className="block text-[10.5px] font-semibold text-soft">{periodFilter ? `${periodFilter} average` : "overall average"}</span></span>}
-        {canExport && <div className="ml-auto flex gap-2"><Btn size="sm" variant="soft" onClick={() => exportReportCardCsv(db, student, filteredResults)}><FileDown className="h-3.5 w-3.5" /> CSV</Btn><Btn size="sm" variant="soft" onClick={() => exportReportCardPdf(db, student, filteredResults)}><Printer className="h-3.5 w-3.5" /> PDF</Btn></div>}
+        {canExport && <div className="ml-auto flex gap-2"><Btn size="sm" variant="soft" onClick={() => void exportReportCardXlsx(db, student, filteredResults).catch(() => toast("Could not create the Excel file.", "warn"))}><FileSpreadsheet className="h-3.5 w-3.5" /> Excel</Btn><Btn size="sm" variant="soft" onClick={() => exportReportCardPdf(db, student, filteredResults)}><Printer className="h-3.5 w-3.5" /> PDF</Btn></div>}
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={[{ id: "summary", label: "Summary", icon: <FileBarChart2 className="h-3.5 w-3.5" /> }, { id: "detailed", label: "Detailed", icon: <Table2 className="h-3.5 w-3.5" /> }]} active={tab} onChange={(id) => setTab(id as any)} />

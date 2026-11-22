@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { CalendarCheck2, CheckCircle2, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
+import jsQR from "jsqr";
+import { Camera, CalendarCheck2, CheckCircle2, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -322,6 +323,107 @@ export function StaffAttendancePage() {
   );
 }
 
+
+/* ------------------------------------------------------- in-app QR scanner */
+/** Pulls the check-in token out of a scanned link (or a bare token). */
+function tokenFromScan(text: string): string | null {
+  const m = text.match(/[?&]t=([A-Za-z0-9]{16,128})(?:[&#]|$)/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9]{16,128}$/.test(text.trim()) ? text.trim() : null;
+}
+
+function QrScannerModal({ onToken, onClose }: { onToken: (token: string) => void; onClose: () => void }) {
+  const { t } = useT();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let raf = 0;
+    let stopped = false;
+    let lastScan = 0;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    const stop = () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((tr) => tr.stop());
+    };
+
+    const tick = (now: number) => {
+      if (stopped) return;
+      const v = videoRef.current;
+      if (v && ctx && v.readyState >= 2 && v.videoWidth > 0 && now - lastScan > 120) {
+        lastScan = now;
+        // Scan a downscaled frame — plenty for a QR and much lighter on phones.
+        const scale = Math.min(1, 640 / v.videoWidth);
+        canvas.width = Math.round(v.videoWidth * scale);
+        canvas.height = Math.round(v.videoHeight * scale);
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+        if (code?.data) {
+          const tok = tokenFromScan(code.data);
+          if (tok) { stop(); onToken(tok); return; }
+          setHint("That QR code isn't a check-in code.");
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError("This browser can't open the camera. Scan the code with your phone's camera app instead.");
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+        const v = videoRef.current;
+        if (!v) return;
+        v.srcObject = stream;
+        v.setAttribute("playsinline", "true");
+        await v.play();
+        raf = requestAnimationFrame(tick);
+      } catch (e) {
+        const name = e instanceof DOMException ? e.name : "";
+        setError(
+          name === "NotAllowedError" || name === "SecurityError"
+            ? "Camera access was blocked. Allow the camera for this site in your browser settings, then try again."
+            : name === "NotFoundError"
+              ? "No camera was found on this device."
+              : "Could not start the camera. Close other apps that may be using it and try again.",
+        );
+      }
+    })();
+
+    return stop;
+    // onToken is stable enough for a one-shot scanner; re-running would restart the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <Modal title="Scan the check-in QR" onClose={onClose}>
+      {error ? (
+        <div className="py-6 text-center">
+          <AlertTriangle className="mx-auto mb-2 h-9 w-9 text-rust-600" />
+          <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-soft">{t(error)}</p>
+        </div>
+      ) : (
+        <div>
+          <div className="relative mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-xl bg-black">
+            <video ref={videoRef} muted playsInline className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-[14%] rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+          </div>
+          <p className="mt-3 text-center text-[12.5px] text-soft">{hint ? t(hint) : t("Point the camera at the QR code shown by the admin office.")}</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /* ----------------------------------------------------- staff check-in page */
 export function StaffCheckInPage() {
   const { db, currentUser } = useApp();
@@ -331,6 +433,7 @@ export function StaffCheckInPage() {
   const [params, setParams] = useSearchParams();
   const allowed = hasPermission(db, currentUser, "staff_attendance.checkin");
   const fired = useRef(false);
+  const [scanning, setScanning] = useState(false);
 
   const urlToken = params.get("t");
   const [token] = useState<string | null>(() => urlToken || (typeof sessionStorage !== "undefined" ? sessionStorage.getItem(PENDING_KEY) : null));
@@ -397,6 +500,12 @@ export function StaffCheckInPage() {
         )}
       </Panel>
 
+      {!(shownStatus && shownStatus !== "absent") && (
+        <div className="mb-4 flex justify-center">
+          <Btn variant="gold" onClick={() => setScanning(true)} disabled={checkIn.isPending}><Camera className="h-4 w-4" /> Scan QR code</Btn>
+        </div>
+      )}
+
       <Panel>
         <p className="border-b border-mist px-4 py-3 text-[12px] font-bold uppercase tracking-wider text-soft">{t("My last 30 days")}</p>
         {mine.isLoading ? (
@@ -420,6 +529,12 @@ export function StaffCheckInPage() {
       <div className="mt-4 flex justify-center">
         <Btn variant="ghost" onClick={() => nav(-1)}>{t("Back")}</Btn>
       </div>
+      {scanning && (
+        <QrScannerModal
+          onClose={() => setScanning(false)}
+          onToken={(tok) => { setScanning(false); checkIn.mutate(tok); }}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { apiSession } from "./http";
+import { closeDeliveredNotifications } from "./push";
 import { buildSeed } from "../data/seed";
 import type {
   DB, User, Student, Enrollment, StudentDoc, AssessmentStructure, AssessmentItem, AttendanceRecord,
@@ -1751,13 +1752,22 @@ async function syncNotifications(oldDB: DB, newDB: DB, errors: string[]) {
     return o && !o.read && n.read;
   });
 
-  for (const n of created) {
-    const { error } = await sb()!.rpc("notify_users", { p_ids: [n.userId], p_type: n.type, p_title: n.title, p_body: n.body });
-    if (error) errors.push(`notifications: ${error.message}`);
-  }
+  // Creation is intentionally NOT synced from the browser any more. The database
+  // triggers (0044/0045) create notifications, so a row that merely looks "new"
+  // after a re-hydrate/year switch must never be re-inserted as a fresh unread
+  // notification (which also triggered a second push).
+  void created;
   if (nowRead.length) {
-    const { error } = await sb()!.rpc("mark_notifications_read", { p_ids: nowRead.map((n) => n.id) });
-    if (error) errors.push(`marking notifications read: ${error.message}`);
+    const ids = nowRead.map((n) => n.id);
+    let lastError: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { error } = await sb()!.rpc("mark_notifications_read", { p_ids: ids });
+      if (!error) { lastError = null; break; }
+      lastError = error.message;
+      await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    }
+    if (lastError) errors.push(`marking notifications read: ${lastError}`);
+    else void closeDeliveredNotifications(ids);
   }
   // A full clear-all action can remove many rows at once. Use the dedicated
   // server-side bulk operation so the client never has to issue hundreds of

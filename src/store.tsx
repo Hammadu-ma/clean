@@ -96,15 +96,17 @@ export const gradeFor = (pct: number, grading: DB["grading"]) =>
   grading.find((b) => pct >= b.min && pct <= b.max) ?? { min: 0, max: 0, grade: "—", remark: "" };
 
 export const attendanceStats = (db: DB, studentId: string) => {
-  let present = 0, absent = 0, late = 0;
+  let present = 0, absent = 0, late = 0, excused = 0;
   for (const r of db.attendance) {
     const m = r.marks[studentId];
     if (m === "present") present++;
     else if (m === "absent") absent++;
     else if (m === "late") late++;
+    else if (m === "excused") excused++;
   }
-  const total = present + absent + late;
-  return { present, absent, late, total, pct: total ? Math.round(((present + late * 0.5) / total) * 100) : 0 };
+  const total = present + absent + late + excused;
+  // An excused absence is not held against the student (same rule as staff attendance).
+  return { present, absent, late, excused, total, pct: total ? Math.round(((present + excused + late * 0.5) / total) * 100) : 0 };
 };
 
 export const structureWeightSum = (st: AssessmentStructure) => st.items.reduce((s, i) => s + i.weight, 0);

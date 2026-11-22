@@ -377,7 +377,7 @@ export function StudentDashboard() {
             </>
           ) : (
           <>
-          <Stat label="Attendance" value={`${att.pct}%`} sub={`${att.present}P · ${att.late}L · ${att.absent}A`} icon={<CalendarCheck2 className="h-4.5 w-4.5" />} onClick={() => nav("/student/attendance")} />
+          <Stat label="Attendance" value={`${att.pct}%`} sub={`${att.present}P · ${att.late}L · ${att.absent}A${att.excused ? ` · ${att.excused}E` : ""}`} icon={<CalendarCheck2 className="h-4.5 w-4.5" />} onClick={() => nav("/student/attendance")} />
           <Stat label="Average grade" value={avg != null ? `${avg}%` : "—"} icon={<FileBarChart2 className="h-4.5 w-4.5" />} tone="gold" onClick={() => nav("/student/grades")} />
           <Stat label="Homework due" value={due.length} sub={due.length ? "pending submission" : "all handed in"} icon={<NotebookPen className="h-4.5 w-4.5" />} tone={due.length ? "rust" : "pine"} onClick={() => nav("/student/homework")} />
           <Stat label="My teachers" value={myTeachers.length} icon={<GraduationCap className="h-4.5 w-4.5" />} tone="steel" onClick={() => nav("/student/classes")} />

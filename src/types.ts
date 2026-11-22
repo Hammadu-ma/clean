@@ -235,7 +235,7 @@ export interface GradeBand {
   remark: string;
 }
 
-export type AttendanceStatus = "present" | "absent" | "late";
+export type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
 export interface AttendanceRecord {
   date: string;

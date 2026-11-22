@@ -1005,6 +1005,7 @@ export function StudentProfilePage() {
                     <Chip tone="gold">
                       {att.late} late
                     </Chip>
+                    {att.excused > 0 && <Chip tone="steel">{att.excused} excused</Chip>}
                     <Chip tone="rust">
                       {att.absent} absent
                     </Chip>
@@ -1042,7 +1043,9 @@ export function StudentProfilePage() {
                                 ? "pine"
                                 : r.marks[s.id] === "late"
                                   ? "gold"
-                                  : "rust"
+                                  : r.marks[s.id] === "excused"
+                                    ? "steel"
+                                    : "rust"
                             }
                           >
                             {r.marks[s.id]}

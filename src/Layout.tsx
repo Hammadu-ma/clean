@@ -14,6 +14,7 @@ import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar }
 import { peekSession } from "./lib/session";
 import { useT } from "./lib/i18n";
 import { PreferencesMenu } from "./lib/PreferencesMenu";
+import { BottomNav } from "./BottomNav";
 import { formatCalendarDate, useCalendar } from "./lib/calendar";
 import type { AppNotification, Role, User as AppUser } from "./types";
 
@@ -430,11 +431,13 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="px-4 py-6 sm:px-6 lg:px-8">
+      <main className="px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-6">
         <Suspense fallback={<ShellContentLoading />}>
           <Fragment key={`${lang}-${cal}`}><Outlet /></Fragment>
         </Suspense>
       </main>
+
+      <BottomNav unread={unreadMsgs + unreadNotifs} menuOpen={mobileOpen} onMenu={() => setMobileOpen(true)} />
 
       {incomingNotification && (
         <div className="pointer-events-none fixed left-4 right-4 top-4 z-[80] sm:left-auto sm:right-5 sm:w-[380px]">
@@ -471,7 +474,7 @@ export function AppShell() {
       )}
 
       {ui.toast && (
-        <div key={ui.toast.id} className="anim-toast fixed bottom-4 left-4 right-4 z-[70] sm:bottom-5 sm:left-auto sm:right-5">
+        <div key={ui.toast.id} className="anim-toast fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-[70] sm:left-auto sm:right-5 lg:bottom-5">
           <div className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 shadow-xl ${ui.toast.tone === "ok" ? "border-pine-800 bg-pine-900 text-pine-50" : "border-rust-700 bg-rust-600 text-white"}`}>
             {ui.toast.tone === "ok" ? <Check className="h-4 w-4 text-gold-400" /> : <AlertTriangle className="h-4 w-4" />}
             <span className="text-[13px] font-semibold">{ui.toast.msg}</span>

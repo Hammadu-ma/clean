@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import {
+import { BarChart3,
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, Smartphone, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
@@ -75,6 +75,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
         { to: "/admin/payroll", label: "Payroll", icon: <Wallet className="h-4 w-4" />, perm: "payroll.manage" },
         { to: "/my-payslips", label: "My payslips", icon: <Receipt className="h-4 w-4" />, perm: "payroll.view_self" },
+        { to: "/admin/payment-analysis", label: "Payment analysis", icon: <BarChart3 className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/expenses", label: "Expenses", icon: <Coins className="h-4 w-4" />, perm: "expenses.view" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },

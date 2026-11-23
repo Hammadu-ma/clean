@@ -8,9 +8,9 @@ import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { useStudents } from "../lib/api";
 import {
-  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useFeeSourceStats, useLibraryFamilies, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
+  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useFeeSourceStats, useLibraryFamilies, useLibraryHistoryPeople, useLibraryPersonBooks, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
 } from "../lib/library";
-import type { Book, Family, LibKind, LibTx, StaffMember } from "../lib/library";
+import type { Book, Family, HistPerson, HistView, LibKind, LibTx, StaffMember } from "../lib/library";
 import {
   Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
 } from "../ui";
@@ -123,6 +123,7 @@ export function LibraryPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [txPage, setTxPage] = useState(0);
+  const [histView, setHistView] = useState<"all" | HistView>("all");
   const [famSearch, setFamSearch] = useState("");
   const famQ = useDebounced(famSearch);
   const [famPage, setFamPage] = useState(0);
@@ -146,7 +147,7 @@ export function LibraryPage() {
   const books = useLibraryBooks({ search: q, grade, includeArchived: mgr && showArchived, page });
   const summary = useLibrarySummary(mgr);
   const txStatus = tab === "requests" ? "requested" : tab === "loans" ? (overdueOnly ? "overdue" : "borrowed") : "";
-  const txEnabled = tab !== "catalog" && tab !== "families" && tab !== "staff";
+  const txEnabled = tab !== "catalog" && tab !== "families" && tab !== "staff" && !(tab === "history" && histView !== "all");
   const staffList = useLibraryStaff({ search: staffQ, page: staffPage }, mgr && tab === "staff");
   const families = useLibraryFamilies({ search: famQ, page: famPage }, mgr && tab === "families");
   const txs = useLibraryTransactions({ status: txStatus, page: txPage }, txEnabled);
@@ -362,7 +363,16 @@ export function LibraryPage() {
         <Pager page={staffList.page} pageCount={staffList.pageCount} setPage={setStaffPage} />
       </>)}
 
-      {tab !== "catalog" && tab !== "families" && tab !== "staff" && (<>
+      {tab === "history" && mgr && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {([["all", "All activity"], ["borrowed", "Borrowed"], ["sold", "Sold"]] as const).map(([id, label]) => (
+            <Btn key={id} size="sm" variant={histView === id ? "soft" : "outline"} onClick={() => setHistView(id)}>{label}</Btn>
+          ))}
+        </div>
+      )}
+      {tab === "history" && mgr && histView !== "all" && <HistoryPeople view={histView} />}
+
+      {tab !== "catalog" && tab !== "families" && tab !== "staff" && !(tab === "history" && histView !== "all") && (<>
         {tab === "loans" && (
           <div className="mb-3 flex items-center gap-2 text-[12.5px]">
             <Btn size="sm" variant={overdueOnly ? "outline" : "soft"} onClick={() => setOverdueOnly(false)}>All on loan</Btn>
@@ -638,6 +648,69 @@ function ReviewModal({ tx, decision, onClose }: { tx: LibTx; decision: "approve"
   );
 }
 
+
+/* ================= History grouped by people ================= */
+function HistoryPeople({ view }: { view: HistView }) {
+  const [search, setSearch] = useState("");
+  const term = useDebounced(search);
+  const [page, setPage] = useState(0);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  useEffect(() => { setPage(0); setOpenKey(null); }, [term, view]);
+  const people = useLibraryHistoryPeople({ view, search: term, page });
+
+  return (
+    <>
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+        <TextInput className="pl-9" placeholder="Search a name…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      {people.isPending ? <SkeletonPanel rows={4} /> : people.isError ? (
+        <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load" body={errMsg(people.error)} action={<Btn onClick={() => people.refetch()}>Try again</Btn>} /></Panel>
+      ) : people.rows.length === 0 ? (
+        <Panel><EmptyState icon={<BookMarked className="h-5 w-5" />} title={view === "borrowed" ? "Nobody has borrowed books yet" : "No books sold yet"} body="People appear here once a book is lent or sold." /></Panel>
+      ) : (
+        <Panel className="overflow-hidden">
+          {people.rows.map((p) => <PersonRow key={p.key} p={p} view={view} open={openKey === p.key} onToggle={() => setOpenKey(openKey === p.key ? null : p.key)} />)}
+        </Panel>
+      )}
+      <Pager page={people.page} pageCount={people.pageCount} setPage={setPage} />
+    </>
+  );
+}
+
+function PersonRow({ p, view, open, onToggle }: { p: HistPerson; view: HistView; open: boolean; onToggle: () => void }) {
+  const books = useLibraryPersonBooks(p.key, view, open);
+  return (
+    <div className="border-b border-mist last:border-b-0">
+      <button type="button" onClick={onToggle} className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-pine-50">
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-bold text-ink">{p.name} <span className="ml-1 text-[11px] font-semibold uppercase text-soft">{p.type}</span></p>
+          <p className="text-[12px] text-soft">
+            {p.copies} cop{p.copies === 1 ? "y" : "ies"} · {p.books} title{p.books === 1 ? "" : "s"}
+            {view === "borrowed" ? ` · ${p.onLoan} on loan${p.overdue > 0 ? ` · ${p.overdue} overdue` : ""}` : ` · ${money(p.amount)}`}
+          </p>
+        </div>
+        <span className="shrink-0 text-[12px] font-semibold text-pine-700">{open ? "Hide books" : "Show books"}</span>
+      </button>
+      {open && (
+        <div className="space-y-2 bg-pine-50/60 px-3.5 pb-3 pt-1">
+          {books.isPending ? <p className="py-2 text-[12.5px] text-soft">Loading…</p> : books.isError ? <p className="py-2 text-[12.5px] text-rust-700">{errMsg(books.error)}</p> : (books.data ?? []).map((b) => (
+            <div key={b.id} className="flex items-center gap-3 rounded-lg bg-card p-2">
+              <Cover src={b.thumbnail} title={b.bookTitle} className="h-14 w-10 shrink-0 rounded" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-ink">{b.bookTitle}{b.qty > 1 ? ` ×${b.qty}` : ""}</p>
+                <p className="text-[11.5px] text-soft">
+                  {view === "sold" ? `${money(b.total)} · sold ${when(b.createdAt)}` : b.status === "borrowed" ? `Due ${when(b.dueDate)}` : `${STATUS_LABEL[b.status]} ${when(b.returnedAt)}`}
+                </p>
+              </div>
+              <Chip tone={b.overdue ? "rust" : STATUS_TONE[b.status]}>{b.overdue ? "Overdue" : STATUS_LABEL[b.status]}</Chip>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ================= Add several books to one family ================= */
 function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?: StaffMember; onClose: () => void }) {

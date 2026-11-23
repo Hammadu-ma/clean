@@ -285,6 +285,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   library_list_families: { read: true, rateLimit: 120, args: { p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET } },
   library_transfer_many: { read: false, rateLimit: 60, args: { p_student_id: { type: "string", maxLength: 128 }, p_kind: { type: "string", maxLength: 20 }, p_payload: { type: "json", maxKeys: 2 }, p_due_date: { type: "date", optional: true }, p_note: { type: "string", optional: true, maxLength: 500 }, p_paid: { type: "boolean", optional: true } } },
   fee_source_stats: { read: true, rateLimit: 120, args: { p_year_id: { type: "string", optional: true, maxLength: 128 } } },
+  library_history_people: { read: true, rateLimit: 120, args: { p_view: { type: "string", maxLength: 12 }, p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET } },
+  library_history_person_books: { read: true, rateLimit: 240, args: { p_person: { type: "string", maxLength: 140 }, p_view: { type: "string", maxLength: 12 } } },
   library_list_staff: { read: true, rateLimit: 120, args: { p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET } },
   library_lend_staff: { read: false, rateLimit: 60, args: { p_staff_id: { type: "string", maxLength: 64 }, p_payload: { type: "json", maxKeys: 2 }, p_due_date: { type: "date", optional: true }, p_note: { type: "string", optional: true, maxLength: 500 } } },
   library_return: { read: false, rateLimit: 120, args: { p_id: { type: "string", maxLength: 64 }, p_outcome: { type: "string", optional: true, maxLength: 20 }, p_note: { type: "string", optional: true, maxLength: 500 } } },

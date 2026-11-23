@@ -60,6 +60,10 @@ export interface Family { id: string; name: string; phone: string | null; childr
 
 export interface StaffMember { id: string; name: string; role: string; phone: string | null; onLoan: number }
 
+export type HistView = "borrowed" | "sold";
+export interface HistPerson { key: string; name: string; type: "student" | "staff"; books: number; copies: number; amount: number; onLoan: number; overdue: number; lastAt: string }
+export interface HistBook { id: string; bookId: string; bookTitle: string; thumbnail: string | null; author: string | null; qty: number; status: LibStatus; unitPrice: number; total: number; dueDate: string | null; overdue: boolean; createdAt: string; returnedAt: string | null }
+
 interface Paged<T> { total: number; rows: T[] }
 
 export const GRADES = [
@@ -127,6 +131,24 @@ export function useLibraryStaff(f: { search?: string; page?: number; pageSize?: 
     queryFn: () => rpc<Paged<StaffMember>>("library_list_staff", { p_search: f.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize }),
   });
   return { ...q, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil((q.data?.total ?? 0) / pageSize)) };
+}
+
+export function useLibraryHistoryPeople(f: { view: HistView; search?: string; page?: number; pageSize?: number }) {
+  const pageSize = f.pageSize ?? 30;
+  const page = f.page ?? 0;
+  const q = useQuery({
+    queryKey: ["library", "history-people", f.view, f.search ?? "", page, pageSize],
+    staleTime: 15_000, placeholderData: keepPreviousData,
+    queryFn: () => rpc<Paged<HistPerson>>("library_history_people", { p_view: f.view, p_search: f.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize }),
+  });
+  return { ...q, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil((q.data?.total ?? 0) / pageSize)) };
+}
+
+export function useLibraryPersonBooks(person: string, view: HistView, enabled: boolean) {
+  return useQuery({
+    queryKey: ["library", "history-person-books", person, view], enabled, staleTime: 10_000,
+    queryFn: () => rpc<HistBook[]>("library_history_person_books", { p_person: person, p_view: view }),
+  });
 }
 
 export function useLibraryMyStudents(enabled: boolean) {

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Paperclip, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet,
+  AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet,
 } from "lucide-react";
 import { useApp, useLazyGroups, audienceLabel, audienceSize, describeSyncErrors, fmtShort, sectionShort, timeAgo, uid } from "../store";
 import { deleteMessageRecord, getMessageReportContext, markAnnouncementRead, startConversation } from "../lib/backend";
@@ -650,7 +650,6 @@ export function MessagesPage() {
   const threadInput = active && (
     <div className="shrink-0 border-t border-mist bg-card px-3 py-3 sm:px-4" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
       <div className="flex items-end gap-2">
-        <button className="mb-1 hidden shrink-0 cursor-pointer rounded-full p-2 text-soft transition-colors hover:bg-paper hover:text-pine-700 sm:flex" title="Attach (coming soon)" disabled><Paperclip className="h-4.5 w-4.5" /></button>
         <TextArea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Message…" className="!min-h-[42px] flex-1 !rounded-2xl !py-2.5" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <Btn onClick={send} disabled={!draft.trim()} className="!rounded-full !p-0" size="md" style={{ width: 40, height: 40 }}><Send className="h-4 w-4" /></Btn>
       </div>

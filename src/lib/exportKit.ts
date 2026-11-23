@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { drawLogoTile, type PdfLogo } from "./pdfLogo";
 
 /** App theme colours (from src/index.css), reused so exports match the UI. */
 const HEX = {
@@ -21,19 +22,21 @@ export function newThemedDoc(orientation: "portrait" | "landscape" = "landscape"
 }
 
 /** Pine header band with gold underline — school name, document title, and a right-aligned subtitle. Returns the y-offset to start content below it. */
-export function drawThemedHeader(doc: jsPDF, schoolName: string, title: string, subtitle: string): number {
+export function drawThemedHeader(doc: jsPDF, schoolName: string, title: string, subtitle: string, logo?: PdfLogo | null): number {
   const w = doc.internal.pageSize.getWidth();
   doc.setFillColor(...rgb(HEX.pine900));
   doc.rect(0, 0, w, 24, "F");
   doc.setFillColor(...rgb(HEX.gold400));
   doc.rect(0, 24, w, 1.2, "F");
+  const hasLogo = drawLogoTile(doc, logo, 8, 3, 18);
+  const tx = hasLogo ? 30 : 10;
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  doc.text(schoolName || "School", 10, 10);
+  doc.text(schoolName || "School", tx, 10);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(title, 10, 17);
+  doc.text(title, tx, 17);
   doc.setFontSize(8);
   doc.setTextColor(225, 232, 228);
   doc.text(subtitle, w - 10, 10, { align: "right" });

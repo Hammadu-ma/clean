@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { jsPDF } from "jspdf";
+import { loadSchoolLogo, drawLogoTile } from "../lib/pdfLogo";
 import {
   Camera, Check, ChevronLeft, ChevronRight, CreditCard, Download, FileText, GraduationCap, ImagePlus,
   Printer, Trash2, Upload, User, Users, X,
@@ -7,7 +8,7 @@ import {
 import type { Student, StudentDoc, User as UserAccount } from "../types";
 import { describeSyncErrors, fmtYear, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp } from "../store";
 import { pushAudit } from "../rbac";
-import { Btn, Chip, Field, Modal, Panel, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
+import { Btn, Chip, Field, Modal, Panel, SchoolLogo, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
 import { getDownloadDataUrl, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
 import { hasPermission } from "../rbac";
 import { saveStudent, createUserAccount, useUsers } from "../lib/api";
@@ -502,6 +503,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
       }
     }
 
+    const logo = await loadSchoolLogo(db.settings);
     const W = 85.6, H = 54;
     const doc = new jsPDF({ unit: "mm", format: [W, H], orientation: "landscape" });
     const PINE: [number, number, number] = [22, 53, 42];
@@ -511,11 +513,15 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
     /* front */
     doc.setFillColor(...PINE); doc.rect(0, 0, W, 15, "F");
     doc.setFillColor(...GOLD); doc.rect(0, 15, W, 1.2, "F");
+    const frontLogo = drawLogoTile(doc, logo, 3, 2, 11);
+    const fcx = frontLogo ? (W + 14) / 2 : W / 2;
     doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
-    doc.text(school.toUpperCase(), W / 2, 6.5, { align: "center" });
+    doc.setFont("helvetica", "bold");
+    let fs = 9.5; doc.setFontSize(fs);
+    while (fs > 6 && doc.getTextWidth(school.toUpperCase()) > W - 20) { fs -= 0.5; doc.setFontSize(fs); }
+    doc.text(school.toUpperCase(), fcx, 6.5, { align: "center" });
     doc.setFont("helvetica", "normal"); doc.setFontSize(6);
-    doc.text("STUDENT IDENTITY CARD", W / 2, 11, { align: "center" });
+    doc.text("STUDENT IDENTITY CARD", fcx, 11, { align: "center" });
 
     if (photoDataUrl) {
       const fmt = photoDataUrl.includes("image/png") ? "PNG" : "JPEG";
@@ -543,8 +549,9 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
     /* back */
     doc.addPage([W, H], "landscape");
     doc.setFillColor(...PINE); doc.rect(0, 0, W, 8, "F");
+    const backLogo = drawLogoTile(doc, logo, 2, 1, 6);
     doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(7);
-    doc.text(school.toUpperCase(), W / 2, 5, { align: "center" });
+    doc.text(school.toUpperCase(), backLogo ? (W + 8) / 2 : W / 2, 5, { align: "center" });
     doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
     doc.text("Guardian / Emergency Contact", 6, 14);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7);
@@ -573,7 +580,8 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
         {/* FRONT */}
         <div>
           <div className="idcard flex flex-col bg-card">
-            <div className="bg-pine-900 px-4 py-2 text-center">
+            <div className="relative bg-pine-900 px-14 py-2 text-center">
+              <SchoolLogo settings={db.settings} size={34} className="absolute left-2.5 top-1/2 -translate-y-1/2" />
               <p className="font-display text-[12px] font-extrabold uppercase tracking-wide text-white">{school}</p>
               <p className="text-[7.5px] font-semibold tracking-[0.2em] text-pine-300">STUDENT IDENTITY CARD</p>
             </div>
@@ -601,7 +609,8 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
         {/* BACK */}
         <div>
           <div className="idcard flex flex-col bg-card">
-            <div className="bg-pine-900 px-4 py-1.5 text-center">
+            <div className="relative bg-pine-900 px-12 py-1.5 text-center">
+              <SchoolLogo settings={db.settings} size={24} className="absolute left-2.5 top-1/2 -translate-y-1/2" />
               <p className="font-display text-[10px] font-extrabold uppercase tracking-wide text-white">{school}</p>
             </div>
             <div className="flex-1 space-y-2 p-4">

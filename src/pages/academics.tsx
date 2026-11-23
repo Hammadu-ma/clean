@@ -22,6 +22,7 @@ import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rb
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
+import { loadSchoolLogo, drawLogoTile } from "../lib/pdfLogo";
 import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTermBanner, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
@@ -77,11 +78,12 @@ async function exportMarkSheetXlsx(db: DB, structure: AssessmentStructure, roste
   downloadBlob(fname, blob);
 }
 
-function exportMarkSheetPdf(db: DB, structure: AssessmentStructure, roster: Student[]) {
+async function exportMarkSheetPdf(db: DB, structure: AssessmentStructure, roster: Student[]) {
+  const logo = await loadSchoolLogo(db.settings);
   const ranks = structureRanks(db, structure);
   const showGrade = getYear(db, structure.yearId)?.showGrade !== false;
   const doc = newThemedDoc("landscape");
-  const y0 = drawThemedHeader(doc, db.settings.schoolName, "Mark Sheet", `${getClass(db, structure.classId)?.name} · ${getSubject(db, structure.subjectId)?.name} · ${structure.period}`);
+  const y0 = drawThemedHeader(doc, db.settings.schoolName, "Mark Sheet", `${getClass(db, structure.classId)?.name} · ${getSubject(db, structure.subjectId)?.name} · ${structure.period}`, logo);
   const columns = [
     { header: "#", width: 8, align: "center" as const },
     { header: "Student", width: 45 },
@@ -547,7 +549,7 @@ export function MarkEntryPage() {
                   )}
                   <SubmissionChip status={status} />
                   {isAdmin && <Btn size="sm" variant="soft" onClick={() => void exportMarkSheetXlsx(viewDb, structure, roster).catch(() => toast("Could not create the Excel file.", "warn"))}><FileSpreadsheet className="h-3.5 w-3.5" /> Excel</Btn>}
-                  {isAdmin && <Btn size="sm" variant="soft" onClick={() => exportMarkSheetPdf(viewDb, structure, roster)}><Printer className="h-3.5 w-3.5" /> PDF</Btn>}
+                  {isAdmin && <Btn size="sm" variant="soft" onClick={() => { void exportMarkSheetPdf(viewDb, structure, roster); }}><Printer className="h-3.5 w-3.5" /> PDF</Btn>}
                   {canEditStructure && <Btn size="sm" variant="gold" onClick={() => setEditStruct(structure)}><Pencil className="h-3.5 w-3.5" /> Edit structure</Btn>}
                   {canManageStructures && !canEditStructure && !isAdmin && status !== "draft" && <Chip tone="steel"><ShieldCheck className="h-3 w-3" /> Structure locked</Chip>}
                 </div>
@@ -2741,10 +2743,11 @@ async function exportReportCardXlsx(db: DB, student: Student, results: ReportRes
   downloadBlob(reportFileName(student, termLabel, detail, "xlsx"), blob);
 }
 
-function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+async function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+  const logo = await loadSchoolLogo(db.settings);
   const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
   const doc = newThemedDoc("portrait");
-  let y = drawThemedHeader(doc, db.settings.schoolName, `Report Card — ${termLabel}`, `${fullName(student)} · Reg. ${student.regId}`);
+  let y = drawThemedHeader(doc, db.settings.schoolName, `Report Card — ${termLabel}`, `${fullName(student)} · Reg. ${student.regId}`, logo);
   y += 2;
 
   for (const [period, rows] of groupByPeriod(results)) {
@@ -2810,7 +2813,7 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
     setBusy(true);
     try {
       if (format === "xlsx") await exportReportCardXlsx(db, student, chosen, detail, termLabel);
-      else exportReportCardPdf(db, student, chosen, detail, termLabel);
+      else await exportReportCardPdf(db, student, chosen, detail, termLabel);
       toast("Report downloaded.");
       onClose();
     } catch {
@@ -3426,8 +3429,11 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
   const printReceipt = async (f: FeeItem) => {
     const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a5" });
-    doc.setFontSize(14); doc.text(db.settings.schoolName || "School", 12, 16);
-    doc.setFontSize(10); doc.text("Payment receipt", 12, 23);
+    const logo = await loadSchoolLogo(db.settings);
+    const hasLogo = drawLogoTile(doc, logo, 12, 7, 17);
+    const tx = hasLogo ? 33 : 12;
+    doc.setFontSize(14); doc.text(db.settings.schoolName || "School", tx, 16);
+    doc.setFontSize(10); doc.text("Payment receipt", tx, 23);
     doc.setDrawColor(200); doc.line(12, 27, 138, 27);
     doc.setFontSize(11);
     doc.text(`Student: ${fullName(student)}`, 12, 36);

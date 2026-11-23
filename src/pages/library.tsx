@@ -35,8 +35,10 @@ function Cover({ src, title, className = "" }: { src: string | null; title: stri
   );
 }
 
-function StockChip({ book }: { book: Book }) {
+/** Librarians see exact stock; families only see "Out of stock" (never the counts). */
+function StockChip({ book, mgr = false }: { book: Book; mgr?: boolean }) {
   if (book.copiesAvailable <= 0) return <Chip tone="rust">Out of stock</Chip>;
+  if (!mgr) return null;
   return <Chip tone={book.copiesAvailable <= 2 ? "gold" : "pine"}>{book.copiesAvailable} of {book.copiesTotal} available</Chip>;
 }
 
@@ -281,10 +283,9 @@ export function LibraryPage() {
                     {b.status === "archived" && <Chip>Archived</Chip>}
                   </div>
                   <p className="mt-1.5 text-[14px] font-extrabold text-pine-800">{money(b.price)}</p>
-                  <div className="mt-1"><StockChip book={b} /></div>
+                  <div className="mt-1"><StockChip book={b} mgr={mgr} /></div>
                   <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
                     {canRequest && !mgr && b.status === "active" && (<>
-                      <Btn size="sm" variant="soft" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "borrow" })}>Borrow</Btn>
                       <Btn size="sm" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "purchase" })}>Buy</Btn>
                     </>)}
                     {mgr && (<>

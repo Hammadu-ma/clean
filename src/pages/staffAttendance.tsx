@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
-import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
+import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, ExternalLink, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -290,6 +290,7 @@ export function StaffAttendancePage() {
             )}
             <div className="flex flex-wrap justify-center gap-2">
               <Btn size="sm" variant="gold" onClick={() => setFull(true)} disabled={!link}><Maximize2 className="h-3.5 w-3.5" /> Show full screen</Btn>
+              <Btn size="sm" variant="soft" onClick={() => window.open(`${window.location.origin}${window.location.pathname}#/staff-qr`, "_blank", "noopener")} disabled={!link}><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</Btn>
               <Btn size="sm" variant="ghost" onClick={() => void copyLink()} disabled={!link}><Copy className="h-3.5 w-3.5" /> Copy link</Btn>
               <Btn size="sm" variant="ghost" busy={regenerate.isPending} onClick={() => void askRegenerate()} disabled={!link}><RefreshCw className="h-3.5 w-3.5" /> New code</Btn>
             </div>
@@ -670,6 +671,59 @@ export function StaffCheckInPage() {
           onToken={(tok) => { setScanning(false); checkIn.mutate(tok); }}
         />
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------- standalone full-screen QR tab */
+/**
+ * Opened from "Open in new tab": a bare page (no sidebar) that fills the
+ * browser tab with today's check-in QR, for projecting on a big screen. It
+ * re-reads the code every 30 s, so a "New code" in the admin tab shows up here
+ * too, and it can go true full screen with the button (or F11).
+ */
+export function StaffQrFullscreenPage() {
+  const { db, currentUser, sessionChecked } = useApp();
+  const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
+  const [box, setBox] = useState(() => Math.min(window.innerWidth, window.innerHeight));
+  const [isFull, setIsFull] = useState(Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const onResize = () => setBox(Math.min(window.innerWidth, window.innerHeight));
+    const onFs = () => setIsFull(Boolean(document.fullscreenElement));
+    window.addEventListener("resize", onResize);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => { window.removeEventListener("resize", onResize); document.removeEventListener("fullscreenchange", onFs); };
+  }, []);
+  const tokenQ = useQuery({
+    queryKey: ["staff-att-token"],
+    enabled: sessionChecked && allowed,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    queryFn: () => callRpc<TokenInfo>("get_staff_checkin_token"),
+  });
+  const link = tokenQ.data ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : "";
+
+  if (!sessionChecked) return <div className="grid min-h-screen place-items-center text-[14px] text-soft">Loading…</div>;
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (!allowed) return <AccessDenied required="staff_attendance.manage" reason="Your role doesn't include this permission." />;
+
+  const size = Math.max(220, Math.floor(box - 140));
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => {});
+  };
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white p-4 text-center">
+      <p className="font-display text-[22px] font-extrabold text-ink">{db.settings.schoolName || "MATIF Mati Academy"}</p>
+      {tokenQ.isError ? (
+        <p className="text-[14px] text-rust-700">{errText(tokenQ.error)}</p>
+      ) : !link ? (
+        <p className="text-[14px] text-soft">Loading…</p>
+      ) : (
+        <QrCanvas value={link} size={size} />
+      )}
+      <p className="text-[16px] font-semibold text-soft">Scan to check in{tokenQ.data ? ` · ${fmtDate(tokenQ.data.day)}` : ""}</p>
+      <Btn size="sm" variant="ghost" onClick={toggleFull}><Maximize2 className="h-3.5 w-3.5" /> {isFull ? "Exit full screen" : "Full screen"}</Btn>
     </div>
   );
 }

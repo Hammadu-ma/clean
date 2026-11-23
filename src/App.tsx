@@ -54,7 +54,7 @@ const {
 } = academics;
 
 const staffAttendance = named(() => import("./pages/staffAttendance"));
-const { StaffAttendancePage, StaffCheckInPage } = staffAttendance;
+const { StaffAttendancePage, StaffCheckInPage, StaffQrFullscreenPage } = staffAttendance;
 
 const communication = named(() => import("./pages/communication"));
 const { AnnouncementsPage, CommShell, EventsPage, MessagesPage, ModerationPage, NotificationsPage } = communication;
@@ -133,6 +133,7 @@ export default function App() {
         <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/staff-qr" element={<StaffQrFullscreenPage />} />
           <Route path="/" element={<HomeRedirect />} />
 
           <Route element={<AppShell />}>

@@ -19,6 +19,8 @@ import {
 } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
 import { AccessDenied } from "./Auth";
+import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
+import { AddLoginsModal } from "./addLogins";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
 import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
@@ -2906,77 +2908,6 @@ function usePeopleGroup(): boolean {
  * number, falling back to guardian name). It exists whether or not the
  * guardian has a login. A login (guardian account) is optional and is linked
  * to the family through its children. */
-type Family = {
-  key: string;
-  name: string;
-  relation: string;
-  phone: string;
-  address: string;
-  mother: string;
-  children: Student[];
-  account?: User;
-};
-
-const onlyDigits = (s?: string | null) => (s ?? "").replace(/\D/g, "");
-const phoneKey = (s?: string | null) => {
-  const d = onlyDigits(s);
-  return d.length >= 7 ? d.slice(-9) : "";
-};
-const familyKeyOf = (g: { father?: string | null; phone?: string | null }) => {
-  const p = phoneKey(g.phone);
-  return p ? `p${p}` : `n${(g.father ?? "").trim().toLowerCase().replace(/\s+/g, "-")}`;
-};
-
-function buildFamilies(db: DB): Family[] {
-  const map = new Map<string, Family>();
-  for (const st of db.students) {
-    const g = st.guardian;
-    const hasName = !!g.father?.trim();
-    const key = !hasName && !phoneKey(g.phone) ? `s${st.id}` : familyKeyOf(g);
-    let f = map.get(key);
-    if (!f) {
-      f = {
-        key,
-        name: g.father?.trim() || "Guardian not recorded",
-        relation: g.relation || "",
-        phone: g.phone ?? "",
-        address: g.address ?? "",
-        mother: g.mother ?? "",
-        children: [],
-      };
-      map.set(key, f);
-    }
-    f.children.push(st);
-    if (!f.address && g.address) f.address = g.address;
-    if (!f.mother && g.mother) f.mother = g.mother;
-  }
-
-  const accounts = db.users.filter((u) => u.role === "guardian");
-  const byChild = new Map<string, User>();
-  const byPhone = new Map<string, User>();
-  for (const u of accounts) {
-    for (const c of u.childrenIds ?? []) byChild.set(c, u);
-    const p = phoneKey(u.phone);
-    if (p) byPhone.set(p, u);
-  }
-  const used = new Set<string>();
-  for (const f of map.values()) {
-    const u = f.children.map((c) => byChild.get(c.id)).find(Boolean) ?? byPhone.get(phoneKey(f.phone));
-    if (u) {
-      f.account = u;
-      used.add(u.id);
-    }
-  }
-  // Guardian logins that aren't linked to any student record still appear.
-  for (const u of accounts) {
-    if (used.has(u.id)) continue;
-    map.set(`u${u.id}`, {
-      key: `u${u.id}`, name: u.name, relation: "", phone: u.phone ?? "", address: "", mother: "", children: [], account: u,
-    });
-  }
-  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
 const familyPath = (key: string) => `/admin/families/${encodeURIComponent(key)}`;
 const FAMILY_PAGE_SIZE = 50;
 
@@ -3390,6 +3321,7 @@ export function UsersPage() {
 
   const confirm = useConfirm();
 
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [edit, setEdit] =
     useState<User | "new" | null>(
       null
@@ -3855,15 +3787,21 @@ export function UsersPage() {
         title="Users & roles"
         sub="Manage accounts, roles and access. Passwords are changed directly in authentication and are never stored in profile records."
       >
-        <Btn
-          variant="gold"
-          onClick={() =>
-            setEdit("new")
-          }
-        >
-          <Plus className="h-4 w-4" />
-          New user
-        </Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="soft" onClick={() => setBulkOpen(true)}>
+            <Users className="h-4 w-4" />
+            Existing people
+          </Btn>
+          <Btn
+            variant="gold"
+            onClick={() =>
+              setEdit("new")
+            }
+          >
+            <Plus className="h-4 w-4" />
+            New user
+          </Btn>
+        </div>
       </PageHead>
 
       <div className="mb-4">
@@ -4170,6 +4108,8 @@ export function UsersPage() {
           </table>
         </div>
       </Panel>
+
+      {bulkOpen && <AddLoginsModal onClose={() => setBulkOpen(false)} />}
 
       {draft && (
         <Modal

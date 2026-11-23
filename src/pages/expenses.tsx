@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Coins, Download, Pencil, Plus, Receipt } from "lucide-react";
+import { Ban, Check, Coins, Download, Pencil, Plus, Receipt, Settings2, Trash2, Undo2, X } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { buildXlsx, downloadBlob } from "../lib/tabular";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, Stat, TextInput, tdCls, thCls } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, Stat, TextInput, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
@@ -14,6 +14,7 @@ interface ExpenseRow {
   payee: string | null; payment_method: string; reference: string | null; notes: string | null;
   voided: boolean; void_reason: string | null; recorded_by: string | null; created_at: string;
 }
+interface Category { id: string; name: string; active: boolean; used_count: number }
 interface Summary { total: number; count: number; by_category: { category: string; total: number; count: number }[] }
 
 /* ---------------------------------------------------------------- helpers */
@@ -25,12 +26,6 @@ const fmtDate = (d: string) => {
   return new Date(y, m - 1, day).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
 };
 
-const CATEGORIES = [
-  "Utilities (water, electricity)", "Rent", "Internet & communication", "Maintenance & repairs",
-  "Stationery & office supplies", "Teaching materials", "Furniture & equipment", "Cleaning & security",
-  "Fuel & transport", "Food & refreshments", "Events & activities", "Taxes, licences & fees",
-  "Staff welfare", "Other",
-];
 const METHODS = ["Cash", "Bank transfer", "Telebirr", "Cheque", "Other"];
 const PAGE_SIZE = 50;
 
@@ -56,6 +51,14 @@ function useDebounced<T>(value: T, ms = 350) {
   return v;
 }
 
+function useCategories(enabled = true) {
+  return useQuery({
+    queryKey: ["expense-categories"],
+    queryFn: () => callRpc<Category[]>("get_expense_categories", { p_include_inactive: true }),
+    enabled,
+  });
+}
+
 /* ------------------------------------------------------------------- page */
 export function ExpensesPage() {
   const { db, currentUser } = useApp();
@@ -71,6 +74,7 @@ export function ExpensesPage() {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<ExpenseRow | "new" | null>(null);
   const [voiding, setVoiding] = useState<ExpenseRow | null>(null);
+  const [managingCats, setManagingCats] = useState(false);
   const [exporting, setExporting] = useState(false);
   const { toast } = useApp();
 
@@ -78,6 +82,9 @@ export function ExpensesPage() {
   useEffect(() => { setPage(0); }, [from, to, category, dsearch, showVoid]);
 
   const filters = { p_from: from || undefined, p_to: to || undefined, p_category: category || undefined, p_search: dsearch || undefined };
+
+  const catsQ = useCategories(canView);
+  const allCats = catsQ.data ?? [];
 
   const summary = useQuery({
     queryKey: ["expenses-summary", from, to, category, dsearch],
@@ -137,6 +144,7 @@ export function ExpensesPage() {
       <PageHead kicker="Finance" title="School expenses" sub="Every amount the school spends is recorded here. Mistaken entries are voided with a reason, never deleted, so the record stays complete.">
         <div className="flex flex-wrap gap-2">
           <Btn variant="ghost" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
+          {canManage && <Btn variant="ghost" onClick={() => setManagingCats(true)}><Settings2 className="h-4 w-4" /> Categories</Btn>}
           {canManage && <Btn onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn>}
         </div>
       </PageHead>
@@ -167,7 +175,7 @@ export function ExpensesPage() {
           <Field label="Category" className="w-full sm:w-56">
             <Select value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {allCats.map((c) => <option key={c.id} value={c.name}>{c.name}{c.active ? "" : " (archived)"}</option>)}
             </Select>
           </Field>
           <Field label="Search" className="min-w-[180px] flex-1">
@@ -249,7 +257,8 @@ export function ExpensesPage() {
         )}
       </Panel>
 
-      {editing && <ExpenseModal expense={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <ExpenseModal expense={editing === "new" ? null : editing} categories={allCats} onClose={() => setEditing(null)} />}
+      {managingCats && <CategoriesModal onClose={() => setManagingCats(false)} />}
       {voiding && <VoidModal expense={voiding} onClose={() => setVoiding(null)} />}
     </div>
   );
@@ -264,7 +273,7 @@ function useRefreshExpenses() {
   };
 }
 
-function ExpenseModal({ expense, onClose }: { expense: ExpenseRow | null; onClose: () => void }) {
+function ExpenseModal({ expense, categories, onClose }: { expense: ExpenseRow | null; categories: Category[]; onClose: () => void }) {
   const { toast } = useApp();
   const refresh = useRefreshExpenses();
   const [date, setDate] = useState(expense?.expense_date ?? todayStr());
@@ -307,8 +316,9 @@ function ExpenseModal({ expense, onClose }: { expense: ExpenseRow | null; onClos
         <Field label="Category" required className="sm:col-span-2">
           <Select value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">Choose a category…</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categories.filter((c) => c.active || c.name === expense?.category).map((c) => <option key={c.id} value={c.name}>{c.name}{c.active ? "" : " (archived)"}</option>)}
           </Select>
+          {categories.every((c) => !c.active) && <p className="mt-1 text-[12px] text-rust-700">No active categories yet. Close this and use “Categories” to add some.</p>}
         </Field>
         <Field label="What was it for?" required className="sm:col-span-2"><TextInput value={desc} maxLength={200} onChange={(e) => setDesc(e.target.value)} placeholder="e.g. Electricity bill for October" /></Field>
         <Field label="Paid to"><TextInput value={payee} maxLength={120} onChange={(e) => setPayee(e.target.value)} placeholder="Supplier or person" /></Field>
@@ -347,6 +357,93 @@ function VoidModal({ expense, onClose }: { expense: ExpenseRow; onClose: () => v
         It stays in the record but no longer counts toward totals, and can't be edited afterwards.
       </p>
       <Field label="Reason" required><TextInput value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Entered twice by mistake" /></Field>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------- manage categories */
+function CategoriesModal({ onClose }: { onClose: () => void }) {
+  const { toast } = useApp();
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const q = useCategories();
+  const [name, setName] = useState("");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["expense-categories"] });
+    qc.invalidateQueries({ queryKey: ["expenses"] });
+    qc.invalidateQueries({ queryKey: ["expenses-summary"] });
+  };
+  const onError = (e: Error) => toast(e.message, "warn");
+
+  const add = useMutation({
+    mutationFn: () => callRpc("add_expense_category", { p_name: name.trim() }),
+    onSuccess: () => { toast("Category added"); setName(""); refresh(); }, onError,
+  });
+  const rename = useMutation({
+    mutationFn: () => callRpc("rename_expense_category", { p_id: editId, p_name: editName.trim() }),
+    onSuccess: () => { toast("Category renamed"); setEditId(null); refresh(); }, onError,
+  });
+  const setActive = useMutation({
+    mutationFn: (v: { id: string; active: boolean }) => callRpc("set_expense_category_active", { p_id: v.id, p_active: v.active }),
+    onSuccess: (_d, v) => { toast(v.active ? "Category restored" : "Category archived"); refresh(); }, onError,
+  });
+  const del = useMutation({
+    mutationFn: (id: string) => callRpc("delete_expense_category", { p_id: id }),
+    onSuccess: () => { toast("Category deleted"); refresh(); }, onError,
+  });
+
+  const onDelete = async (c: Category) => {
+    const ok = await confirm({ title: `Delete “${c.name}”?`, body: "It has never been used, so nothing is lost.", confirmLabel: "Delete", variant: "rust" });
+    if (ok) del.mutate(c.id);
+  };
+  const onArchive = async (c: Category) => {
+    const ok = await confirm({ title: `Archive “${c.name}”?`, body: "It disappears from the “Add expense” list but stays on existing entries. You can restore it any time.", confirmLabel: "Archive" });
+    if (ok) setActive.mutate({ id: c.id, active: false });
+  };
+
+  const cats = q.data ?? [];
+  return (
+    <Modal title="Expense categories" kicker="Expenses" onClose={onClose} wide footer={<Btn onClick={onClose}>Done</Btn>}>
+      <div className="mb-4 flex items-end gap-2">
+        <Field label="New category" className="flex-1">
+          <TextInput value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Library books"
+            onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) add.mutate(); }} />
+        </Field>
+        <Btn onClick={() => add.mutate()} disabled={!name.trim()} busy={add.isPending}><Plus className="h-4 w-4" /> Add</Btn>
+      </div>
+      {q.isLoading ? <p className="text-sm text-soft">Loading…</p> : cats.length === 0 ? (
+        <p className="text-sm text-soft">No categories yet. Add your first one above.</p>
+      ) : (
+        <ul className="divide-y divide-mist rounded-lg border border-mist">
+          {cats.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              {editId === c.id ? (
+                <>
+                  <TextInput className="min-w-[160px] flex-1" value={editName} maxLength={60} autoFocus onChange={(e) => setEditName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && editName.trim()) rename.mutate(); if (e.key === "Escape") setEditId(null); }} />
+                  <Btn size="sm" onClick={() => rename.mutate()} disabled={!editName.trim()} busy={rename.isPending}><Check className="h-3.5 w-3.5" /> Save</Btn>
+                  <Btn size="sm" variant="ghost" onClick={() => setEditId(null)}><X className="h-3.5 w-3.5" /></Btn>
+                </>
+              ) : (
+                <>
+                  <span className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${c.active ? "" : "text-soft line-through"}`}>{c.name}</span>
+                  <span className="text-[11.5px] text-soft">{n(c.used_count)} used</span>
+                  {!c.active && <Chip tone="gold">Archived</Chip>}
+                  <Btn size="sm" variant="ghost" onClick={() => { setEditId(c.id); setEditName(c.name); }}><Pencil className="h-3.5 w-3.5" /> Rename</Btn>
+                  {c.active
+                    ? <Btn size="sm" variant="ghost" onClick={() => onArchive(c)}><Ban className="h-3.5 w-3.5" /> Archive</Btn>
+                    : <Btn size="sm" variant="ghost" onClick={() => setActive.mutate({ id: c.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>}
+                  {n(c.used_count) === 0 && <Btn size="sm" variant="ghost" onClick={() => onDelete(c)}><Trash2 className="h-3.5 w-3.5" /></Btn>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-[12px] text-soft">Renaming a category also updates the expenses already recorded under it.</p>
     </Modal>
   );
 }

@@ -373,6 +373,11 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_notes: { type: "string", optional: true, maxLength: 500 },
     },
   },
+  get_expense_categories: { read: true, rateLimit: 120, args: { p_include_inactive: { type: "boolean", optional: true } } },
+  add_expense_category: { read: false, rateLimit: 30, args: { p_name: { type: "string", maxLength: 60 } } },
+  rename_expense_category: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_name: { type: "string", maxLength: 60 } } },
+  set_expense_category_active: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_active: { type: "boolean" } } },
+  delete_expense_category: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 } } },
   void_expense: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_reason: { type: "string", maxLength: 200 } } },
   /* Library inventory (0090) */
   library_list_books: { read: true, rateLimit: 240, args: { p_search: SEARCH, p_grade: { type: "string", optional: true, maxLength: 40 }, p_include_archived: { type: "boolean", optional: true }, p_limit: LIMIT, p_offset: OFFSET } },

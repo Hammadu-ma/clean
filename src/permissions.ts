@@ -53,6 +53,8 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "fees.view", name: "View fees", description: "See fee ledgers.", category: "Fees" },
   { id: "fees.view_children", name: "View children's fees", description: "See and pay fees for registered children.", category: "Fees" },
   { id: "fees.manage", name: "Manage fees", description: "Record payments and adjust fees.", category: "Fees" },
+  { id: "expenses.view", name: "View expenses", description: "See the school expense ledger and summaries.", category: "Expenses" },
+  { id: "expenses.manage", name: "Manage expenses", description: "Record, edit and void school expenses.", category: "Expenses" },
   { id: "library.view", name: "View library", description: "Browse the library catalog and own loans/purchases.", category: "Library" },
   { id: "library.request", name: "Request books", description: "Ask to borrow or buy books for a child or yourself.", category: "Library" },
   { id: "library.manage", name: "Manage library", description: "Add books, manage stock, lend, sell, transfer and take returns.", category: "Library" },

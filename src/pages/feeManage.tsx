@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Ban, Pencil, Save, Search, ShieldCheck, Trash2, UserMinus, X } from "lucide-react";
 import { useApp } from "../store";
 import { useStudents } from "../lib/api";
+import { callRpc } from "../lib/http";
+import type { StudentRow } from "../lib/api";
 import { useFeeGroups, useFeeGroupStudents, useFeeManageActions, useFeeWhitelist } from "../lib/feeManage";
 import type { FeeGroup } from "../lib/feeManage";
 import { Btn, Chip, EmptyState, Field, Modal, Select, SkeletonPanel, TextInput, useConfirm } from "../ui";
@@ -185,8 +187,35 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
 
   const [find, setFind] = useState("");
   const term = useDebounced(find);
-  const students = useStudents({ search: term, pageSize: 30 });
+  const { db } = useApp();
+  const [classId, setClassId] = useState("");
+  const [sectionId, setSectionId] = useState("");
+  const [spage, setSpage] = useState(0);
+  const PAGE = 50;
+  const students = useStudents({ search: term, classId: classId || undefined, sectionId: sectionId || undefined, page: spage, pageSize: PAGE });
+  const cls = db.classes.find((c) => c.id === classId);
+  useEffect(() => { setSpage(0); }, [term, classId, sectionId]);
   const [picked, setPicked] = useState<Map<string, string>>(new Map());
+  const [loadingAll, setLoadingAll] = useState(false);
+
+  /** Select every student matching the current search/class/section, across all pages. */
+  const selectAllMatching = async () => {
+    setLoadingAll(true);
+    try {
+      const next = new Map(picked);
+      for (let off = 0; off < 5000; off += 200) {
+        const rows = await callRpc<StudentRow[]>("list_students", {
+          p_year_id: yearId, p_class_id: classId || null, p_section_id: sectionId || null, p_status: "active",
+          p_search: term.trim() || null, p_sort: "name", p_limit: 200, p_offset: off,
+        });
+        rows.forEach((r) => next.set(r.student_id, r.full_name));
+        if (rows.length < 200) break;
+      }
+      if (next.size > 500) { toast("You can whitelist up to 500 students at once — narrow by class or section.", "warn"); return; }
+      setPicked(next);
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setLoadingAll(false); }
+  };
+  const selectPage = () => setPicked((p) => { const n = new Map(p); students.rows.forEach((r) => n.set(r.student_id, r.full_name)); return n; });
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<"all" | "year">("all");
   const [waive, setWaive] = useState(false);
@@ -239,10 +268,18 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
         )}
       </>) : (
         <div className="space-y-3">
-          <Field label="Find students">
-            <TextInput placeholder="Search by name or reg. no…" value={find} onChange={(e) => setFind(e.target.value)} />
-          </Field>
-          {picked.size > 0 && (
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Field label="Class"><Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); }}><option value="">All classes</option>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+            <Field label="Section"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)} disabled={!classId}><option value="">All sections</option>{cls?.sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+            <Field label="Search"><TextInput placeholder="Name or reg. no…" value={find} onChange={(e) => setFind(e.target.value)} /></Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn size="sm" variant="outline" onClick={selectPage} disabled={students.rows.length === 0}>Select this page</Btn>
+            <Btn size="sm" variant="soft" onClick={selectAllMatching} busy={loadingAll} disabled={students.total === 0}>Select all {students.total || ""} matching</Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setPicked(new Map())} disabled={picked.size === 0}>Clear</Btn>
+            <span className="text-[12px] text-soft">{picked.size} selected</span>
+          </div>
+          {picked.size > 0 && picked.size <= 12 && (
             <div className="flex flex-wrap gap-1.5">
               {[...picked.entries()].map(([id, name]) => (
                 <button key={id} type="button" onClick={() => toggle(id, name)} className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-pine-100 px-2.5 py-1 text-[12px] font-semibold text-pine-900">{name} <X className="h-3 w-3" /></button>
@@ -250,7 +287,7 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
           <div className="max-h-[34vh] overflow-auto rounded-lg border border-mist">
-            {students.isPending ? <p className="p-3 text-[12.5px] text-soft">Searching…</p> : students.rows.length === 0 ? <p className="p-3 text-[12.5px] text-soft">No students found.</p> : students.rows.map((s) => (
+            {students.isPending ? <p className="p-3 text-[12.5px] text-soft">Loading students…</p> : students.rows.length === 0 ? <p className="p-3 text-[12.5px] text-soft">No students found.</p> : students.rows.map((s) => (
               <label key={s.student_id} className="flex cursor-pointer items-center gap-3 border-b border-mist px-3 py-2 last:border-b-0 hover:bg-pine-50/60">
                 <input type="checkbox" checked={picked.has(s.student_id)} onChange={() => toggle(s.student_id, s.full_name)} />
                 <span className="flex-1 text-[13px] font-semibold text-ink">{s.full_name}</span>
@@ -258,6 +295,13 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
               </label>
             ))}
           </div>
+          {students.pageCount > 1 && (
+            <div className="flex items-center justify-center gap-3 text-[12px] text-soft">
+              <Btn size="sm" variant="outline" disabled={spage === 0} onClick={() => setSpage(spage - 1)}>Previous</Btn>
+              <span>Page {spage + 1} of {students.pageCount} · {students.total} students</span>
+              <Btn size="sm" variant="outline" disabled={spage + 1 >= students.pageCount} onClick={() => setSpage(spage + 1)}>Next</Btn>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Reason (optional)"><TextInput value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Staff child, scholarship" /></Field>
             <Field label="Applies to"><Select value={scope} onChange={(e) => setScope(e.target.value as "all" | "year")}><option value="all">All academic years</option><option value="year">This academic year only</option></Select></Field>

@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { reloadForNewVersion } from "./chunkRecovery";
 
 /**
  * Suspense only catches the *pending* promise of a lazy import — if the
@@ -36,12 +37,7 @@ export class ChunkErrorBoundary extends Component<
     // a full reload so the browser picks up the current index.html and its
     // (now-matching) chunk manifest. Guard with sessionStorage so a genuine,
     // persistent load failure doesn't reload-loop forever.
-    try {
-      if (isChunkLoadError(error) && !sessionStorage.getItem(RELOAD_GUARD_KEY)) {
-        sessionStorage.setItem(RELOAD_GUARD_KEY, "1");
-        window.location.reload();
-      }
-    } catch { /* sessionStorage blocked — fall through to the retry button */ }
+    if (isChunkLoadError(error)) reloadForNewVersion();
   }
 
   componentDidUpdate(prev: { resetKey?: string }) {

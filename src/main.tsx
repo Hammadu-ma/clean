@@ -5,6 +5,14 @@ import App from "./App.tsx";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { startSessionKeepAlive } from "./lib/session";
+import { cleanBustParam, reloadForNewVersion } from "./lib/chunkRecovery";
+
+cleanBustParam();
+// Vite fires this when a preloaded chunk 404s (old tab after a redeploy).
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault();
+  reloadForNewVersion();
+});
 
 // A staff QR scan opens "#/check-in?t=TOKEN". If the person isn't signed in yet
 // they get bounced to the login page, so keep the token for after sign-in.

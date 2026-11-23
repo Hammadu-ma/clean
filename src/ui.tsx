@@ -555,7 +555,7 @@ export function UsernameConflictModal({
   );
 }
 
-export function Stat({ label, value, sub, icon, tone = "pine", onClick, delay = 0 }: { label: string; value: ReactNode; sub?: string; icon?: ReactNode; tone?: "pine" | "gold" | "rust" | "steel"; onClick?: () => void; delay?: number }) {
+export function Stat({ label, value, sub, icon, tone = "pine", onClick, relaxed = false, delay = 0 }: { label: string; value: ReactNode; sub?: string; icon?: ReactNode; tone?: "pine" | "gold" | "rust" | "steel"; onClick?: () => void; relaxed?: boolean; delay?: number }) {
   const { t } = useTx();
   const tones = {
     pine: "text-pine-700 bg-pine-100",
@@ -571,9 +571,9 @@ export function Stat({ label, value, sub, icon, tone = "pine", onClick, delay = 
       style={{ animationDelay: `${delay}ms` }}
     >
       {icon && <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>{icon}</span>}
-      <span className="min-w-0">
-        <span className="block font-display text-[22px] font-extrabold leading-none tracking-tight text-ink">{value}</span>
-        <span className="mt-1 block truncate text-[11.5px] font-bold text-soft">{t(label)}{sub ? <span className="font-medium text-soft/70"> · {t(sub)}</span> : null}</span>
+      <span className={`min-w-0 ${relaxed ? "max-sm:flex max-sm:flex-1 max-sm:items-center max-sm:justify-between max-sm:gap-3" : ""}`}>
+        <span className={`block font-display text-[22px] font-extrabold leading-none tracking-tight text-ink ${relaxed ? "max-sm:order-2" : ""}`}>{value}</span>
+        <span className={`mt-1 block text-[11.5px] font-bold text-soft ${relaxed ? "max-sm:order-1 max-sm:mt-0 max-sm:whitespace-normal max-sm:text-[13px] max-sm:leading-snug sm:truncate" : "truncate"}`}>{t(label)}{sub ? <span className="font-medium text-soft/70"> · {t(sub)}</span> : null}</span>
       </span>
     </button>
   );

@@ -322,11 +322,11 @@ export function StaffAttendancePage() {
           </Panel>
 
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="Checked in" value={`${checkedIn}/${today.length}`} icon={<UserCheck className="h-4 w-4" />} />
-              <Stat label="Present" value={counts(today).present} icon={<CheckCircle2 className="h-4 w-4" />} />
-              <Stat label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
-              <Stat label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:gap-3">
+              <Stat relaxed label="Checked in" value={`${checkedIn}/${today.length}`} icon={<UserCheck className="h-4 w-4" />} />
+              <Stat relaxed label="Present" value={counts(today).present} icon={<CheckCircle2 className="h-4 w-4" />} />
+              <Stat relaxed label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
+              <Stat relaxed label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
             </div>
             <ResetTimeCard settings={settings} msUntilReset={msUntilReset} unavailable={settingsUnavailable} />
             <Panel className="p-4 text-[13px] leading-relaxed text-soft">

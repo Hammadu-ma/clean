@@ -240,12 +240,12 @@ export function LibraryPage() {
       </PageHead>
 
       {mgr && (
-        <div className="anim-rise mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="anim-rise mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
           {summary.isPending ? <div className="col-span-full"><SkeletonCards n={4} /></div> : (<>
-            <Stat label="Titles" value={s?.titles ?? 0} sub={`${s?.copies ?? 0} copies owned`} tone="steel" icon={<LibraryIcon className="h-4.5 w-4.5" />} />
-            <Stat label="On the shelf" value={s?.available ?? 0} sub={`${money(s?.stockValue ?? 0)} stock value`} tone="pine" icon={<BookOpen className="h-4.5 w-4.5" />} />
-            <Stat label="On loan" value={s?.onLoan ?? 0} sub={`${s?.overdue ?? 0} overdue`} tone={(s?.overdue ?? 0) > 0 ? "rust" : "gold"} icon={<BookMarked className="h-4.5 w-4.5" />} />
-            <Stat label="Pending requests" value={s?.pending ?? 0} tone="gold" icon={<ShoppingCart className="h-4.5 w-4.5" />} onClick={() => setTab("requests")} />
+            <Stat relaxed label="Titles" value={s?.titles ?? 0} sub={`${s?.copies ?? 0} copies owned`} tone="steel" icon={<LibraryIcon className="h-4.5 w-4.5" />} />
+            <Stat relaxed label="On the shelf" value={s?.available ?? 0} sub={`${money(s?.stockValue ?? 0)} stock value`} tone="pine" icon={<BookOpen className="h-4.5 w-4.5" />} />
+            <Stat relaxed label="On loan" value={s?.onLoan ?? 0} sub={`${s?.overdue ?? 0} overdue`} tone={(s?.overdue ?? 0) > 0 ? "rust" : "gold"} icon={<BookMarked className="h-4.5 w-4.5" />} />
+            <Stat relaxed label="Pending requests" value={s?.pending ?? 0} tone="gold" icon={<ShoppingCart className="h-4.5 w-4.5" />} onClick={() => setTab("requests")} />
           </>)}
         </div>
       )}

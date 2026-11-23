@@ -84,6 +84,27 @@ select r.role_def_id, r.permission_id from (values
 where exists (select 1 from public.role_defs d where d.id = r.role_def_id)
 on conflict do nothing;
 
+/* ---------------- notification helpers (same as 0044; defined here so this file is self-contained) ---------------- */
+create or replace function public._notify_profiles(
+  p_ids uuid[], p_type text, p_title text, p_body text)
+returns void language sql security definer set search_path = public as $$
+  insert into public.notifications (profile_id, type, title, body)
+  select distinct pr.id, p_type, p_title, p_body
+  from unnest(coalesce(p_ids, '{}'::uuid[])) u(id)
+  join public.profiles pr on pr.id = u.id and pr.status = 'active';
+$$;
+
+create or replace function public._student_profile_ids(p_student_ids text[])
+returns uuid[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(distinct id), '{}'::uuid[]) from (
+    select pr.id from public.profiles pr
+      where pr.role = 'student' and pr.student_id = any(p_student_ids)
+    union
+    select gs.guardian_id from public.guardian_students gs
+      where gs.student_id = any(p_student_ids)
+  ) x;
+$$;
+
 /* ---------------- helpers ---------------- */
 create or replace function public.library_can_act_for(p_student_id text)
 returns boolean language sql stable security definer set search_path = public as $$

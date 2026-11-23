@@ -26,7 +26,7 @@ import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTe
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
-  Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm,
+  Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm, Sheet,
 } from "../ui";
 import { AccessDenied } from "./Auth";
 import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
@@ -2691,6 +2691,8 @@ function periodAverage(rows: ReportResult[]): number | null {
 }
 
 const fileSlug = (s: string) => s.trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "report";
+const reportFileName = (student: Student, termLabel: string, detail: ReportDetail, format: ReportFormat) =>
+  `Report-${student.regId}-${fileSlug(termLabel)}-${detail}.${format}`;
 
 async function exportReportCardXlsx(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
   const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
@@ -2734,7 +2736,7 @@ async function exportReportCardXlsx(db: DB, student: Student, results: ReportRes
   });
 
   const blob = await buildXlsx(sheets);
-  downloadBlob(`Report-${student.regId}-${fileSlug(termLabel)}-${detail}.xlsx`, blob);
+  downloadBlob(reportFileName(student, termLabel, detail, "xlsx"), blob);
 }
 
 function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
@@ -2769,29 +2771,24 @@ function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], 
     }
     y += 4;
   }
-  doc.save(`Report-${student.regId}-${fileSlug(termLabel)}-${detail}.pdf`);
+  doc.save(reportFileName(student, termLabel, detail, "pdf"));
 }
 
-function ChoiceTile({ active, onClick, icon, title, hint }: { active: boolean; onClick: () => void; icon: ReactNode; title: string; hint?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 ${
-        active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-md" : "border-mist bg-card text-ink hover:-translate-y-0.5 hover:border-pine-400 hover:shadow-sm"
-      }`}
-    >
-      <span className={`mt-0.5 shrink-0 ${active ? "text-gold-400" : "text-pine-600"}`}>{icon}</span>
-      <span className="min-w-0">
-        <span className="block text-[13px] font-bold">{title}</span>
-        {hint && <span className={`block text-[11.5px] leading-snug ${active ? "text-pine-100" : "text-soft"}`}>{hint}</span>}
-      </span>
-    </button>
-  );
-}
+const DETAIL_OPTIONS: { id: ReportDetail; label: string; hint: string; icon: ReactNode }[] = [
+  { id: "summary", label: "Summary", hint: "One line per subject — total, % and grade.", icon: <FileBarChart2 className="h-3.5 w-3.5" /> },
+  { id: "detailed", label: "Detailed", hint: "Every assessment with its max, weight and score.", icon: <Table2 className="h-3.5 w-3.5" /> },
+  { id: "all", label: "All", hint: "The summary plus the full breakdown, together.", icon: <Layers className="h-3.5 w-3.5" /> },
+];
+const FORMAT_OPTIONS: { id: ReportFormat; label: string; hint: string; icon: ReactNode }[] = [
+  { id: "pdf", label: "PDF", hint: "Ready to print or share", icon: <Printer className="h-4 w-4" /> },
+  { id: "xlsx", label: "Excel", hint: "One sheet per term", icon: <FileSpreadsheet className="h-4 w-4" /> },
+];
 
-/** Pick term, detail level and format, then download. Term is the top-level choice. */
+const SheetLabel = ({ children }: { children: ReactNode }) => (
+  <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft">{children}</p>
+);
+
+/** Pick term, detail level and format, then download. Opens as a sheet OVER the report card. */
 function ReportDownloadDialog({ db, student, results, periods, initialPeriod, initialDetail, onClose }: {
   db: DB; student: Student; results: ReportResult[]; periods: string[]; initialPeriod: string; initialDetail: ReportDetail; onClose: () => void;
 }) {
@@ -2804,6 +2801,7 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
   const chosen = period ? results.filter((r) => r.st.period === period) : results;
   const termCount = new Set(chosen.map((r) => r.st.period)).size;
   const termLabel = period || "All terms";
+  const detailHint = DETAIL_OPTIONS.find((o) => o.id === detail)?.hint;
 
   const download = async () => {
     if (chosen.length === 0) return;
@@ -2821,22 +2819,21 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
   };
 
   return (
-    <Modal
+    <Sheet
       title="Download report card"
       kicker={fullName(student)}
+      icon={<FileDown className="h-5 w-5" />}
       onClose={onClose}
       footer={<>
-        <span className="mr-auto self-center text-[12px] text-soft">
-          {chosen.length === 0 ? "No results for this selection." : `${chosen.length} subject result${chosen.length === 1 ? "" : "s"} · ${termCount} term${termCount === 1 ? "" : "s"}`}
-        </span>
         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <span className="flex-1" />
         <Btn onClick={() => void download()} disabled={busy || chosen.length === 0}><FileDown className="h-4 w-4" /> {busy ? "Preparing…" : "Download"}</Btn>
       </>}
     >
-      <div className="space-y-5">
+      <div className="space-y-5 pt-1">
         <div>
-          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">1 · Semester / term</p>
-          <div className="flex flex-wrap gap-2">
+          <SheetLabel>Semester / term</SheetLabel>
+          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
             {[["", "All terms"], ...periods.map((p) => [p, p])].map(([value, label]) => {
               const active = period === value;
               return (
@@ -2845,7 +2842,7 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
                   type="button"
                   onClick={() => setPeriod(value)}
                   aria-pressed={active}
-                  className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-all duration-150 ${
+                  className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-all duration-150 ${
                     active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-sm" : "border-mist bg-card text-ink hover:border-pine-400"
                   }`}
                 >
@@ -2854,27 +2851,69 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
               );
             })}
           </div>
-          <p className="mt-1.5 text-[11.5px] text-soft">Results are always grouped by semester / term, then by subject.</p>
         </div>
 
         <div>
-          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">2 · Detail</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <ChoiceTile active={detail === "summary"} onClick={() => setDetail("summary")} icon={<FileBarChart2 className="h-4 w-4" />} title="Summary" hint="One line per subject: total, %, grade." />
-            <ChoiceTile active={detail === "detailed"} onClick={() => setDetail("detailed")} icon={<Table2 className="h-4 w-4" />} title="Detailed" hint="Every assessment with max, weight and score." />
-            <ChoiceTile active={detail === "all"} onClick={() => setDetail("all")} icon={<Layers className="h-4 w-4" />} title="All" hint="Summary and full breakdown together." />
+          <SheetLabel>Detail</SheetLabel>
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-paper p-1 ring-1 ring-mist">
+            {DETAIL_OPTIONS.map((o) => {
+              const active = detail === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setDetail(o.id)}
+                  aria-pressed={active}
+                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[12.5px] font-bold transition-all duration-150 ${
+                    active ? "bg-card text-pine-800 shadow-sm ring-1 ring-pine-200" : "text-soft hover:text-ink"
+                  }`}
+                >
+                  {o.icon}
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[12px] leading-snug text-soft">{detailHint}</p>
+        </div>
+
+        <div>
+          <SheetLabel>Format</SheetLabel>
+          <div className="grid grid-cols-2 gap-2">
+            {FORMAT_OPTIONS.map((o) => {
+              const active = format === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setFormat(o.id)}
+                  aria-pressed={active}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 ${
+                    active ? "border-pine-800 bg-gradient-to-br from-pine-600 to-pine-900 text-white shadow-md" : "border-mist bg-card text-ink hover:border-pine-400"
+                  }`}
+                >
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${active ? "bg-white/15 text-gold-400" : "bg-pine-50 text-pine-600"}`}>{o.icon}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-bold leading-tight">{o.label}</span>
+                    <span className={`block truncate text-[11.5px] ${active ? "text-pine-100" : "text-soft"}`}>{o.hint}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div>
-          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-soft">3 · Format</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <ChoiceTile active={format === "pdf"} onClick={() => setFormat("pdf")} icon={<Printer className="h-4 w-4" />} title="PDF" hint="Ready to print or share." />
-            <ChoiceTile active={format === "xlsx"} onClick={() => setFormat("xlsx")} icon={<FileSpreadsheet className="h-4 w-4" />} title="Excel" hint="One sheet per semester / term." />
+        <div className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 ${chosen.length === 0 ? "border-gold-300 bg-gold-100/50" : "border-mist bg-paper/70"}`}>
+          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${chosen.length === 0 ? "bg-gold-100 text-gold-700" : "bg-pine-100 text-pine-700"}`}><FileDown className="h-4 w-4" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-[12px] font-semibold text-ink">{reportFileName(student, termLabel, detail, format)}</p>
+            <p className={`text-[11.5px] ${chosen.length === 0 ? "font-semibold text-gold-700" : "text-soft"}`}>
+              {chosen.length === 0 ? "No results for this selection." : `${chosen.length} subject result${chosen.length === 1 ? "" : "s"} · ${termCount} term${termCount === 1 ? "" : "s"}, grouped by term`}
+            </p>
           </div>
         </div>
       </div>
-    </Modal>
+    </Sheet>
   );
 }
 

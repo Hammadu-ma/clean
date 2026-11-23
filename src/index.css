@@ -120,6 +120,16 @@ button svg {
     transform: translateY(0);
   }
 }
+@keyframes sheet-up {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
 @keyframes pop {
   0% {
     opacity: 0;
@@ -188,6 +198,9 @@ button svg {
 }
 .anim-pop {
   animation: pop 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+.anim-sheet {
+  animation: sheet-up 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 .anim-toast {
   animation: toast-in 0.3s cubic-bezier(0.22, 0.9, 0.3, 1) both;

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { Role, Student, User } from "./types";
 import { initials } from "./store";
@@ -172,6 +173,58 @@ export function Modal({
         {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-mist bg-paper/60 px-5 py-3.5">{footer}</div>}
       </div>
     </div>
+  );
+}
+
+/**
+ * A dialog that always overlays the WHOLE screen, even when opened from inside
+ * another modal (e.g. the report card). Differences from Modal:
+ *  - portalled to <body>: a `fixed` element inside the animated Modal card is
+ *    positioned against that card, not the viewport, so it would sit inside it;
+ *  - z-[65]: above Modal (z-50) but below toasts (z-[70]);
+ *  - Escape closes only the sheet, never the modal underneath it;
+ *  - bottom sheet on phones, centred card from `sm` up.
+ */
+export function Sheet({ title, kicker, icon, onClose, children, footer }: {
+  title: ReactNode;
+  kicker?: string;
+  icon?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { t, tx } = useTx();
+  useEffect(() => {
+    // Capture phase on window runs before Modal's bubble listener, so stopping
+    // propagation here keeps the report card open behind the sheet.
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[65] flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal onClick={(e) => e.stopPropagation()}>
+      <div className="absolute inset-0 bg-pine-950/60 backdrop-blur-[3px]" onClick={onClose} />
+      <div className="anim-sheet relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl border border-pine-900/15 bg-card shadow-2xl sm:max-w-[500px] sm:rounded-2xl">
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-mist sm:hidden" />
+        <div className="flex items-center gap-3 px-5 pb-3 pt-4">
+          {icon && <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-pine-600 to-pine-900 text-gold-400 shadow-sm">{icon}</span>}
+          <div className="min-w-0 flex-1">
+            {kicker && <p className="truncate text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600">{t(kicker)}</p>}
+            <h3 className="truncate font-display text-[17px] font-extrabold tracking-tight text-ink">{tx(title)}</h3>
+          </div>
+          <button onClick={onClose} className="cursor-pointer rounded-md p-1.5 text-soft transition-colors hover:bg-paper hover:text-ink" aria-label="Close">
+            <X className="h-4.5 w-4.5" />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 pb-5">{children}</div>
+        {footer && <div className="flex items-center gap-2 border-t border-mist bg-paper/60 px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

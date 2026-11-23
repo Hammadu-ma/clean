@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRightLeft, BookMarked, BookOpen, Check, ImagePlus, Library as LibraryIcon, Pencil, Plus,
-  Search, ShoppingCart, Trash2, Undo2, Wallet, X,
+  Search, ShoppingCart, Trash2, Undo2, Users, Wallet, X,
 } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { useStudents } from "../lib/api";
 import {
-  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryMyStudents, useLibrarySummary, useLibraryTransactions,
+  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryFamilies, useLibraryMyStudents, useLibrarySummary, useLibraryTransactions,
 } from "../lib/library";
-import type { Book, LibKind, LibTx } from "../lib/library";
+import type { Book, Family, LibKind, LibTx } from "../lib/library";
 import {
   Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
 } from "../ui";
@@ -49,6 +49,16 @@ const STATUS_LABEL: Record<string, string> = {
 
 /* ================================================================== */
 
+function Pager({ page: p, pageCount, setPage: sp }: { page: number; pageCount: number; setPage: (n: number) => void }) {
+  return pageCount > 1 ? (
+    <div className="mt-4 flex items-center justify-center gap-3 text-[12.5px] text-soft">
+      <Btn size="sm" variant="outline" disabled={p === 0} onClick={() => sp(p - 1)}>Previous</Btn>
+      <span>Page {p + 1} of {pageCount}</span>
+      <Btn size="sm" variant="outline" disabled={p + 1 >= pageCount} onClick={() => sp(p + 1)}>Next</Btn>
+    </div>
+  ) : null;
+}
+
 export function LibraryPage() {
   const { db, currentUser, toast } = useApp();
   const nav = useNavigate();
@@ -67,6 +77,10 @@ export function LibraryPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [txPage, setTxPage] = useState(0);
+  const [famSearch, setFamSearch] = useState("");
+  const famQ = useDebounced(famSearch);
+  const [famPage, setFamPage] = useState(0);
+  const [giveFamily, setGiveFamily] = useState<Family | null>(null);
 
   const [editBook, setEditBook] = useState<Book | "new" | null>(null);
   const [requestFor, setRequestFor] = useState<{ book: Book; kind: "borrow" | "purchase" } | null>(null);
@@ -75,12 +89,14 @@ export function LibraryPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => { setPage(0); }, [q, grade, showArchived]);
+  useEffect(() => { setFamPage(0); }, [famQ]);
   useEffect(() => { setTxPage(0); }, [tab, overdueOnly]);
 
   const books = useLibraryBooks({ search: q, grade, includeArchived: mgr && showArchived, page });
   const summary = useLibrarySummary(mgr);
   const txStatus = tab === "requests" ? "requested" : tab === "loans" ? (overdueOnly ? "overdue" : "borrowed") : "";
-  const txEnabled = tab !== "catalog";
+  const txEnabled = tab !== "catalog" && tab !== "families";
+  const families = useLibraryFamilies({ search: famQ, page: famPage }, mgr && tab === "families");
   const txs = useLibraryTransactions({ status: txStatus, page: txPage }, txEnabled);
 
   if (!canView) return <AccessDenied required="library.view" />;
@@ -88,6 +104,7 @@ export function LibraryPage() {
   const tabs = mgr
     ? [
         { id: "catalog", label: "Catalog", icon: <LibraryIcon className="h-3.5 w-3.5" /> },
+        { id: "families", label: "Families", icon: <Users className="h-3.5 w-3.5" /> },
         { id: "requests", label: <>Requests{(summary.data?.pending ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-gold-400 px-1.5 text-[10.5px] font-bold text-pine-950">{summary.data?.pending}</span>}</> },
         { id: "loans", label: <>On loan{(summary.data?.overdue ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-rust-600 px-1.5 text-[10.5px] font-bold text-white">{summary.data?.overdue}</span>}</> },
         { id: "history", label: "History" },
@@ -160,16 +177,6 @@ export function LibraryPage() {
     </div>
   );
 
-  /* ---------------- paging ---------------- */
-  const Pager = ({ page: p, pageCount, setPage: sp }: { page: number; pageCount: number; setPage: (n: number) => void }) =>
-    pageCount > 1 ? (
-      <div className="mt-4 flex items-center justify-center gap-3 text-[12.5px] text-soft">
-        <Btn size="sm" variant="outline" disabled={p === 0} onClick={() => sp(p - 1)}>Previous</Btn>
-        <span>Page {p + 1} of {pageCount}</span>
-        <Btn size="sm" variant="outline" disabled={p + 1 >= pageCount} onClick={() => sp(p + 1)}>Next</Btn>
-      </div>
-    ) : null;
-
   const s = summary.data;
 
   return (
@@ -241,7 +248,42 @@ export function LibraryPage() {
         <Pager page={books.page} pageCount={books.pageCount} setPage={setPage} />
       </>)}
 
-      {tab !== "catalog" && (<>
+      {tab === "families" && mgr && (<>
+        <div className="relative mb-4">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+          <TextInput className="pl-9" placeholder="Search a parent or child name…" value={famSearch} onChange={(e) => setFamSearch(e.target.value)} />
+        </div>
+        {families.isPending ? <SkeletonPanel rows={4} /> : families.isError ? (
+          <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load families" body={errMsg(families.error)} action={<Btn onClick={() => families.refetch()}>Try again</Btn>} /></Panel>
+        ) : families.rows.length === 0 ? (
+          <Panel><EmptyState icon={<Users className="h-5 w-5" />} title="No families found" body="Guardians appear here once they are linked to students." /></Panel>
+        ) : (
+          <div className="anim-rise grid grid-cols-1 gap-3 md:grid-cols-2">
+            {families.rows.map((f) => (
+              <Panel key={f.id} className="p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-bold text-ink">{f.name}</p>
+                    {f.phone && <p className="text-[12px] text-soft">{f.phone}</p>}
+                  </div>
+                  <Btn size="sm" disabled={f.children.length === 0} onClick={() => setGiveFamily(f)}><Plus className="h-3.5 w-3.5" /> Add books</Btn>
+                </div>
+                <ul className="mt-2 space-y-1">
+                  {f.children.map((c) => (
+                    <li key={c.id} className="flex items-center justify-between rounded-lg bg-pine-50 px-2.5 py-1.5 text-[12.5px]">
+                      <span className="font-semibold text-ink">{c.name}</span>
+                      <span className="text-soft">{c.onLoan} on loan · {c.owned} owned</span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            ))}
+          </div>
+        )}
+        <Pager page={families.page} pageCount={families.pageCount} setPage={setFamPage} />
+      </>)}
+
+      {tab !== "catalog" && tab !== "families" && (<>
         {tab === "loans" && (
           <div className="mb-3 flex items-center gap-2 text-[12.5px]">
             <Btn size="sm" variant={overdueOnly ? "outline" : "soft"} onClick={() => setOverdueOnly(false)}>All on loan</Btn>
@@ -258,6 +300,7 @@ export function LibraryPage() {
         <Pager page={txs.page} pageCount={txs.pageCount} setPage={setTxPage} />
       </>)}
 
+      {giveFamily && <FamilyBooksModal family={giveFamily} onClose={() => setGiveFamily(null)} />}
       {editBook && <BookModal book={editBook === "new" ? null : editBook} onClose={() => setEditBook(null)} />}
       {requestFor && <RequestModal book={requestFor.book} kind={requestFor.kind} onClose={() => setRequestFor(null)} />}
       {transferBook && <TransferModal book={transferBook} onClose={() => setTransferBook(null)} />}
@@ -268,7 +311,9 @@ export function LibraryPage() {
 
 /* ================= Add / edit book ================= */
 function BookModal({ book, onClose }: { book: Book | null; onClose: () => void }) {
-  const { toast } = useApp();
+  const { db, toast } = useApp();
+  const [pickSubject, setPickSubject] = useState(false);
+  const [fromSubject, setFromSubject] = useState<string | null>(null);
   const actions = useLibraryActions();
   const [f, setF] = useState({
     title: book?.title ?? "", author: book?.author ?? "", isbn: book?.isbn ?? "", grade: book?.grade ?? "", subject: book?.subject ?? "",
@@ -321,6 +366,27 @@ function BookModal({ book, onClose }: { book: Book | null; onClose: () => void }
             <p className="mt-1.5 text-[11.5px] text-soft">Resized automatically to a small thumbnail.</p>
           </div>
         </div>
+        {!book && (
+          <div className="rounded-lg border border-dashed border-pine-300 bg-pine-50 p-2.5">
+            {fromSubject ? (
+              <div className="flex items-center justify-between text-[12.5px] font-semibold text-pine-900">
+                <span>From subject: {fromSubject}</span>
+                <Btn size="sm" variant="ghost" onClick={() => { setFromSubject(null); setPickSubject(true); }}>Change</Btn>
+              </div>
+            ) : pickSubject ? (
+              <Select value="" onChange={(e) => {
+                const sub = db.subjects.find((x) => x.id === e.target.value);
+                if (sub) { setF((p) => ({ ...p, title: sub.name, subject: sub.name })); setFromSubject(sub.name); setPickSubject(false); }
+              }}>
+                <option value="">Choose a subject…</option>
+                {db.subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </Select>
+            ) : (
+              <Btn size="sm" variant="soft" onClick={() => setPickSubject(true)}><Plus className="h-3.5 w-3.5" /> Add from existing subject</Btn>
+            )}
+            <p className="mt-1.5 text-[11.5px] text-soft">The subject name becomes the book title; then just add the thumbnail.</p>
+          </div>
+        )}
         <Field label="Title" required><TextInput value={f.title} onChange={set("title")} maxLength={200} /></Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Author"><TextInput value={f.author} onChange={set("author")} maxLength={200} /></Field>
@@ -491,6 +557,86 @@ function ReviewModal({ tx, decision, onClose }: { tx: LibTx; decision: "approve"
         {approve && tx.kind === "borrow" && <Field label="Return by"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
         {approve && tx.kind === "purchase" && <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800">{money(tx.total)} will be added to the student’s Fees for the family to pay.</p>}
         <Field label={approve ? "Note (optional)" : "Reason (shown to the family)"}><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+
+/* ================= Add several books to one family ================= */
+function FamilyBooksModal({ family, onClose }: { family: Family; onClose: () => void }) {
+  const { toast } = useApp();
+  const actions = useLibraryActions();
+  const [childId, setChildId] = useState(family.children[0]?.id ?? "");
+  const [kind, setKind] = useState<LibKind>("gift");
+  const [due, setDue] = useState(isoIn(14));
+  const [note, setNote] = useState("");
+  const [find, setFind] = useState("");
+  const term = useDebounced(find);
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [term]);
+  const [sel, setSel] = useState<Record<string, { book: Book; qty: number }>>({});
+  const [saving, setSaving] = useState(false);
+  const books = useLibraryBooks({ search: term, page, pageSize: 8 });
+
+  const chosen = Object.values(sel);
+  const total = chosen.reduce((n, x) => n + x.book.price * x.qty, 0);
+  const toggle = (b: Book) => setSel((p) => { const n = { ...p }; if (n[b.id]) delete n[b.id]; else n[b.id] = { book: b, qty: 1 }; return n; });
+  const setQty = (b: Book, qty: number) => setSel((p) => ({ ...p, [b.id]: { book: b, qty: Math.max(1, Math.min(b.copiesAvailable, qty || 1)) } }));
+
+  const submit = async () => {
+    if (!childId) { toast("Choose a child.", "warn"); return; }
+    if (chosen.length === 0) { toast("Choose at least one book.", "warn"); return; }
+    setSaving(true);
+    try {
+      const r = await actions.transferMany({ studentId: childId, kind, items: chosen.map((x) => ({ bookId: x.book.id, qty: x.qty })), dueDate: kind === "borrow" ? due : null, note });
+      toast(`${r?.books ?? chosen.length} book${chosen.length === 1 ? "" : "s"} added.`, "ok");
+      onClose();
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
+  };
+
+  const KINDS: { id: LibKind; label: string }[] = [{ id: "gift", label: "Give" }, { id: "purchase", label: "Sell" }, { id: "borrow", label: "Lend" }];
+
+  return (
+    <Modal title="Add books to family" kicker={family.name} onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={chosen.length === 0} onClick={submit}>Add {chosen.length || ""} book{chosen.length === 1 ? "" : "s"}</Btn></>}>
+      <div className="space-y-3">
+        <Field label="For which child?" required>
+          <div className="flex flex-wrap gap-2">
+            {family.children.map((c) => (
+              <button key={c.id} type="button" onClick={() => setChildId(c.id)}
+                className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Type">
+          <div className="grid grid-cols-3 gap-2">
+            {KINDS.map((k) => (
+              <button key={k.id} type="button" onClick={() => setKind(k.id)}
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${kind === k.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{k.label}</button>
+            ))}
+          </div>
+          {kind === "purchase" && <p className="mt-1 text-[11.5px] text-soft">A fee for each book is added to the family's Fees.</p>}
+        </Field>
+        {kind === "borrow" && <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
+        <Field label={`Books${chosen.length ? ` — ${chosen.length} selected${kind === "purchase" ? ` · ${money(total)}` : ""}` : ""}`}>
+          <TextInput placeholder="Search books…" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="mt-1.5 max-h-64 overflow-auto rounded-lg border border-mist">
+            {books.isPending ? <p className="p-3 text-[12.5px] text-soft">Loading…</p> : books.rows.length === 0 ? <p className="p-3 text-[12.5px] text-soft">No books found.</p> : books.rows.map((b) => {
+              const on = !!sel[b.id]; const out = b.copiesAvailable < 1;
+              return (
+                <div key={b.id} className={`flex items-center gap-2.5 border-b border-mist px-2.5 py-2 last:border-b-0 ${on ? "bg-pine-50" : ""} ${out ? "opacity-50" : ""}`}>
+                  <input type="checkbox" checked={on} disabled={out} onChange={() => toggle(b)} />
+                  <Cover src={b.thumbnail} title={b.title} className="h-10 w-8 shrink-0 rounded" />
+                  <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-ink">{b.title}</p><p className="text-[11.5px] text-soft">{b.copiesAvailable} left · {money(b.price)}</p></div>
+                  {on && <TextInput type="number" min={1} max={b.copiesAvailable} className="!w-16" value={sel[b.id].qty} onChange={(e) => setQty(b, Math.floor(Number(e.target.value)))} />}
+                </div>
+              );
+            })}
+          </div>
+          <Pager page={books.page} pageCount={books.pageCount} setPage={setPage} />
+        </Field>
+        <Field label="Note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
       </div>
     </Modal>
   );

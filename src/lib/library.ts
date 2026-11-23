@@ -54,6 +54,9 @@ export interface LibSummary {
   titles: number; copies: number; available: number; onLoan: number; overdue: number; pending: number; stockValue: number;
 }
 
+export interface FamilyChild { id: string; name: string; onLoan: number; owned: number }
+export interface Family { id: string; name: string; phone: string | null; children: FamilyChild[] }
+
 interface Paged<T> { total: number; rows: T[] }
 
 export const GRADES = [
@@ -101,6 +104,17 @@ export function useLibrarySummary(enabled: boolean) {
   });
 }
 
+export function useLibraryFamilies(f: { search?: string; page?: number; pageSize?: number } = {}, enabled = true) {
+  const pageSize = f.pageSize ?? 30;
+  const page = f.page ?? 0;
+  const q = useQuery({
+    queryKey: ["library", "families", f.search ?? "", page, pageSize],
+    enabled, staleTime: 30_000, placeholderData: keepPreviousData,
+    queryFn: () => rpc<Paged<Family>>("library_list_families", { p_search: f.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize }),
+  });
+  return { ...q, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil((q.data?.total ?? 0) / pageSize)) };
+}
+
 export function useLibraryMyStudents(enabled: boolean) {
   return useQuery({
     queryKey: ["library", "my-students"], enabled, staleTime: 5 * 60_000,
@@ -127,6 +141,9 @@ export function useLibraryActions() {
     },
     transfer: async (a: { bookId: string; studentId: string; kind: LibKind; qty: number; dueDate?: string | null; note?: string }) => {
       const r = await write<{ copiesAvailable: number }>("library_transfer", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(true); return r;
+    },
+    transferMany: async (a: { studentId: string; kind: LibKind; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string }) => {
+      const r = await write<{ books: number; fees: number }>("library_transfer_many", { p_student_id: a.studentId, p_kind: a.kind, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(true); return r;
     },
     giveBack: async (id: string, outcome: "returned" | "lost", note?: string) => {
       const r = await write("library_return", { p_id: id, p_outcome: outcome, p_note: note ?? null }); refresh(outcome === "lost"); return r;

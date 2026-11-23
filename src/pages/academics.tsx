@@ -30,6 +30,7 @@ import {
 } from "../ui";
 import { AccessDenied } from "./Auth";
 import { FeeSourceDetails } from "./library";
+import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
 import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
 import { useT } from "../lib/i18n";
 
@@ -1849,7 +1850,7 @@ export function AttendancePage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHead kicker="Attendance" title="Daily register" sub="Mark present, absent or late for each student, then save. Unmarked students count as not yet recorded.">
+      <PageHead kicker="Attendance" title="Students attendance" sub="Mark present, absent or late for each student, then save. Unmarked students count as not yet recorded.">
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => void changeClassId(e.target.value)}>{classIds.map((id) => <option key={id} value={id}>{getClass(db, id)?.name}</option>)}</Select></Field>
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => void changeSectionId(e.target.value)}>{sectionOptionsForClass.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Date" className="w-40"><TextInput type="date" value={date} onChange={(e) => void changeDate(e.target.value)} max={todayISO()} /></Field>
@@ -1940,7 +1941,7 @@ function AttendanceViewer() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHead kicker="Attendance" title={role === "guardian" ? "Attendance" : "My attendance"} sub="Present, late and absent counts across the academic year.">
+      <PageHead kicker="Attendance" title={role === "guardian" ? "Students attendance" : "My attendance"} sub="Present, late and absent counts across the academic year.">
         {role === "guardian" && kids.length > 1 && (
           <Field label="Child" className="w-48"><Select value={selId} onChange={(e) => setSelId(e.target.value)}>{kids.map((k) => <option key={k.id} value={k.id}>{shortName(k)}</option>)}</Select></Field>
         )}
@@ -3070,6 +3071,8 @@ export function FeesPage() {
   const [reviewRequest, setReviewRequest] = useState<PaymentRequest | null>(null);
   const [bankOpen, setBankOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [whitelistOpen, setWhitelistOpen] = useState(false);
   const [receiptPreview, setReceiptPreview] = useState<PaymentRequest | null>(null);
   const [receiptQuery, setReceiptQuery] = useState("");
   const [receiptFeeFilter, setReceiptFeeFilter] = useState("all");
@@ -3135,6 +3138,8 @@ export function FeesPage() {
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)} disabled={!classId}><option value="">All</option>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Search" className="w-44"><TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Student name…" /></Field>
         {canManage && <Btn variant="gold" onClick={() => setBulkOpen(true)}><Plus className="h-4 w-4" /> Bulk add fee item</Btn>}
+        {canManage && <Btn variant="soft" onClick={() => setGroupsOpen(true)}><Pencil className="h-4 w-4" /> Manage added fees</Btn>}
+        {canManage && <Btn variant="soft" onClick={() => setWhitelistOpen(true)}><ShieldCheck className="h-4 w-4" /> Whitelist</Btn>}
       </PageHead>
 
       {feeQuery.isPending ? (
@@ -3185,6 +3190,8 @@ export function FeesPage() {
       {reviewRequest && <ReviewPaymentRequestModal request={reviewRequest} onClose={() => { setReviewRequest(null); void pendingQuery.refetch(); void feeQuery.refetch(); }} />}
       {receiptPreview && <ReceiptPreviewModal request={receiptPreview} onClose={() => { setReceiptPreview(null); void receiptQueryResult.refetch(); }} />}
       {bulkOpen && <BulkFeeModal onClose={() => { setBulkOpen(false); void feeQuery.refetch(); }} />}
+      {groupsOpen && <FeeGroupsModal onClose={() => { setGroupsOpen(false); void feeQuery.refetch(); }} />}
+      {whitelistOpen && <FeeWhitelistModal onClose={() => { setWhitelistOpen(false); void feeQuery.refetch(); }} />}
     </div>
   );
 }
@@ -3234,7 +3241,7 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
       <div className="mt-4 rounded-xl border border-pine-200 bg-pine-50/60 p-4 text-[12.5px] text-soft">
         <p className="font-bold text-ink">Scope</p>
         <p className="mt-1">{classId ? `${cls?.name ?? classId}${sectionName ? ` · Section ${sectionName}` : " · all sections"}` : "All active students in the selected academic year"}</p>
-        <p className="mt-1 text-[11.5px]">The database performs the bulk insert directly, so this action does not download the whole student list into the browser.</p>
+        <p className="mt-1 text-[11.5px]">The database performs the bulk insert directly. Students on the billing whitelist are skipped automatically.</p>
       </div>
     </Modal>
   );
@@ -3388,6 +3395,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
   const [amount, setAmount] = useState(0);
   const [due, setDue] = useState(todayISO());
   const [historyItem, setHistoryItem] = useState<FeeItem | null>(null);
+  const [editItem, setEditItem] = useState<FeeItem | null>(null);
 
   const items: FeeItem[] = (ledgerQuery.data?.items ?? []).map((f) => ({
     id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date ?? "",
@@ -3469,6 +3477,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
             <span className="font-mono text-[12.5px]">Br {f.amount.toLocaleString()}</span>
             <Chip tone={f.paid >= f.amount ? "pine" : f.paid > 0 ? "gold" : "rust"}>{f.paid >= f.amount ? "Paid" : f.paid > 0 ? "Partial" : "Unpaid"}</Chip>
             <Btn size="sm" variant="ghost" onClick={() => setHistoryItem(f)}><Eye className="h-3.5 w-3.5" /> History</Btn>
+            {canManage && <Btn size="sm" variant="ghost" onClick={() => setEditItem(f)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
             {currentUser?.role === "admin" && <Btn size="sm" variant="ghost" onClick={() => printReceipt(f)}><Printer className="h-3.5 w-3.5" /> Receipt</Btn>}
             {canManage && <button onClick={() => removeItem(f)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>}
           </div>
@@ -3476,6 +3485,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
         {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-soft">No fee items yet.</p>}
       </div>
 
+      {editItem && <EditFeeItemModal item={editItem} studentName={fullName(student)} onClose={() => setEditItem(null)} onSaved={() => { void ledgerQuery.refetch(); }} />}
       {historyItem && (
         <Modal title={`Payment history — ${historyItem.label}`} onClose={() => setHistoryItem(null)} footer={<Btn variant="ghost" onClick={() => setHistoryItem(null)}>Close</Btn>}>
           <div className="space-y-2">

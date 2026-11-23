@@ -101,15 +101,11 @@ export async function shrinkPhoto(dataUrl: string, maxSide = 360): Promise<strin
 const COLS = 2, ROWS = 3, GAP_X = 4, GAP_Y = 6;
 export const CARDS_PER_SHEET = COLS * ROWS;
 
-function cropMarks(doc: jsPDF, x: number, y: number) {
-  const off = 0.6, len = 1.4;
-  doc.setDrawColor(150, 158, 152); doc.setLineWidth(0.15);
-  for (const [cx, dx] of [[x, -1], [x + CARD_W, 1]] as const) {
-    for (const [cy, dy] of [[y, -1], [y + CARD_H, 1]] as const) {
-      doc.line(cx + dx * off, cy, cx + dx * (off + len), cy);
-      doc.line(cx, cy + dy * off, cx, cy + dy * (off + len));
-    }
-  }
+/** Full cut line around the card, drawn 0.3 mm outside the edge so cutting on it leaves the card art intact. */
+function cutLine(doc: jsPDF, x: number, y: number) {
+  const o = 0.3;
+  doc.setDrawColor(110, 118, 112); doc.setLineWidth(0.25);
+  doc.rect(x - o, y - o, CARD_W + 2 * o, CARD_H + 2 * o, "S");
 }
 
 /**
@@ -130,7 +126,7 @@ export function buildCardSheets(cards: CardData[], side: "front" | "back", logo:
     const col = side === "back" ? COLS - 1 - (pos % COLS) : pos % COLS;
     const x = x0 + col * (CARD_W + GAP_X), y = y0 + row * (CARD_H + GAP_Y);
     (side === "front" ? drawCardFront : drawCardBack)(doc, x, y, c, logo);
-    cropMarks(doc, x, y);
+    cutLine(doc, x, y);
   });
   return doc;
 }

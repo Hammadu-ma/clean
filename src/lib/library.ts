@@ -197,3 +197,15 @@ export async function fileToThumbnail(file: File, maxSide = 280): Promise<string
     URL.revokeObjectURL(url);
   }
 }
+
+/** Fee totals split by source: library sales vs every other school fee (migration 0094). */
+export interface FeeTriple { billed: number; collected: number; outstanding: number }
+export interface FeeSourceStats { library: FeeTriple; school: FeeTriple; total: FeeTriple }
+
+export function useFeeSourceStats(yearId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["library", "fee-source-stats", yearId ?? ""],
+    enabled, staleTime: 20_000, refetchInterval: 60_000,
+    queryFn: () => rpc<FeeSourceStats>("fee_source_stats", { p_year_id: yearId ?? null }),
+  });
+}

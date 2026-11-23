@@ -29,6 +29,7 @@ import {
   Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm, Sheet,
 } from "../ui";
 import { AccessDenied } from "./Auth";
+import { FeeSourceDetails } from "./library";
 import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
 import { useT } from "../lib/i18n";
 
@@ -3145,6 +3146,7 @@ export function FeesPage() {
             <Stat label="Collected" value={`Br ${totals.paid.toLocaleString()}`} tone="pine" icon={<Wallet className="h-4.5 w-4.5" />} />
             <Stat label="Outstanding" value={`Br ${totals.outstanding.toLocaleString()}`} tone="rust" icon={<Receipt className="h-4.5 w-4.5" />} />
           </div>
+          {canView && <FeeSourceDetails yearId={yearId} />}
 
           {canManage && pendingRequests.length > 0 && (
             <Panel className="anim-rise mb-4 overflow-hidden border-gold-300">

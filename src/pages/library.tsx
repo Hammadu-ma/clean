@@ -8,7 +8,7 @@ import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { useStudents } from "../lib/api";
 import {
-  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryFamilies, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
+  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useFeeSourceStats, useLibraryFamilies, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
 } from "../lib/library";
 import type { Book, Family, LibKind, LibTx, StaffMember } from "../lib/library";
 import {
@@ -59,8 +59,52 @@ function Pager({ page: p, pageCount, setPage: sp }: { page: number; pageCount: n
   ) : null;
 }
 
+/**
+ * Collapsed by default. "Details" reveals billed / collected / outstanding for
+ * library fees, other school fees, and the grand total. Used on the Fees page
+ * and in the Library, so both show the same numbers.
+ */
+export function FeeSourceDetails({ yearId, only }: { yearId?: string | null; only?: "library" }) {
+  const [open, setOpen] = useState(false);
+  const q = useFeeSourceStats(yearId, open);
+  const rows: { key: "library" | "school" | "total"; label: string }[] = only === "library"
+    ? [{ key: "library", label: "Library fees" }]
+    : [{ key: "library", label: "Library fees" }, { key: "school", label: "Other school fees" }, { key: "total", label: "Total" }];
+  return (
+    <div className="mb-4">
+      <Btn size="sm" variant="soft" onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</Btn>
+      {open && (
+        <Panel className="anim-rise mt-2 overflow-x-auto p-3">
+          {q.isPending ? <SkeletonPanel rows={3} /> : q.isError || !q.data ? (
+            <p className="text-[12.5px] text-rust-600">{errMsg(q.error)}</p>
+          ) : (
+            <table className="w-full text-[13px]">
+              <thead><tr className="text-left text-[11px] font-bold uppercase tracking-[0.08em] text-soft">
+                <th className="py-1 pr-3"> </th><th className="px-3 py-1 text-right">Billed</th><th className="px-3 py-1 text-right">Collected</th><th className="pl-3 py-1 text-right">Outstanding</th>
+              </tr></thead>
+              <tbody>
+                {rows.map((r) => {
+                  const v = q.data![r.key];
+                  return (
+                    <tr key={r.key} className={`border-t border-mist ${r.key === "total" ? "font-extrabold" : ""}`}>
+                      <td className="py-1.5 pr-3 font-semibold text-ink">{r.label}</td>
+                      <td className="px-3 py-1.5 text-right font-mono">{money(v.billed)}</td>
+                      <td className="px-3 py-1.5 text-right font-mono text-pine-700">{money(v.collected)}</td>
+                      <td className={`pl-3 py-1.5 text-right font-mono ${v.outstanding > 0 ? "text-rust-600" : "text-soft"}`}>{money(v.outstanding)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
 export function LibraryPage() {
-  const { db, currentUser, toast } = useApp();
+  const { db, currentUser, toast, yearId } = useApp();
   const nav = useNavigate();
   const confirm = useConfirm();
   const actions = useLibraryActions();
@@ -202,6 +246,8 @@ export function LibraryPage() {
           </>)}
         </div>
       )}
+
+      {mgr && <FeeSourceDetails yearId={yearId} />}
 
       <div className="mb-4"><Tabs tabs={tabs} active={tab} onChange={setTab} /></div>
 

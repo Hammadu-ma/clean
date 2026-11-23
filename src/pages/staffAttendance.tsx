@@ -6,7 +6,7 @@ import jsQR from "jsqr";
 import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
-import { callRpc, callWrite } from "../lib/http";
+import { callRpc } from "../lib/http";
 import { useT } from "../lib/i18n";
 import { Btn, Chip, EmptyState, Modal, PageHead, Panel, Stat, Tabs, TextInput, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
@@ -212,7 +212,7 @@ export function StaffAttendancePage() {
 
   const setStatus = useMutation({
     mutationFn: (v: { profileId: string; status: Status }) =>
-      callWrite("set_staff_attendance", { p_profile_id: v.profileId, p_day: day, p_status: v.status }),
+      callRpc("set_staff_attendance", { p_profile_id: v.profileId, p_day: day, p_status: v.status }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["staff-att-day"] });
       void qc.invalidateQueries({ queryKey: ["staff-att-summary"] });
@@ -221,7 +221,7 @@ export function StaffAttendancePage() {
   });
 
   const regenerate = useMutation({
-    mutationFn: () => callWrite<TokenInfo>("regenerate_staff_checkin_token"),
+    mutationFn: () => callRpc<TokenInfo>("regenerate_staff_checkin_token"),
     onSuccess: (data) => { qc.setQueryData(["staff-att-token"], data); toast("A new QR code is now active. The old one no longer works.", "ok"); },
     onError: (e) => toast(errText(e), "warn"),
   });
@@ -576,7 +576,7 @@ export function StaffCheckInPage() {
   });
 
   const checkIn = useMutation({
-    mutationFn: (tok: string) => callWrite<CheckInResult>("staff_check_in", { p_token: tok }),
+    mutationFn: (tok: string) => callRpc<CheckInResult>("staff_check_in", { p_token: tok }),
     onSettled: () => {
       try { sessionStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
       if (params.has("t")) setParams({}, { replace: true });

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck, Baby, BookOpen, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
-  FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserPlus } from "lucide-react";
+  FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X,
+} from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
 import {
   assessmentCalc, attendanceStats, canSeeStudent, childrenOf, describeSyncErrors, feeStats, fmtDate, fullName, getClass, getSection,
@@ -23,7 +24,6 @@ import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, 
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { IDCardModal, RegistrationWizard } from "./registration";
 import { useT } from "../lib/i18n";
-import { AddLoginsModal } from "./addLogins";
 
 /* ================= students directory (role-scoped) ================= */
 export function StudentsPage({ scoped }: { scoped?: boolean }) {
@@ -2906,7 +2906,7 @@ function usePeopleGroup(): boolean {
  * number, falling back to guardian name). It exists whether or not the
  * guardian has a login. A login (guardian account) is optional and is linked
  * to the family through its children. */
-export type Family = {
+type Family = {
   key: string;
   name: string;
   relation: string;
@@ -3398,13 +3398,6 @@ export function UsersPage() {
   const [conflict, setConflict] =
     useState<User | null>(null);
 
-  const [addExisting, setAddExisting] = useState(false);
-  const existingFamilies = useMemo(
-    () => (addExisting ? buildFamilies(db) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [addExisting, db.students, db.users]
-  );
-
   const [tab, setTab] = useState<
     "all" |
     "teacher" |
@@ -3862,33 +3855,16 @@ export function UsersPage() {
         title="Users & roles"
         sub="Manage accounts, roles and access. Passwords are changed directly in authentication and are never stored in profile records."
       >
-        <div className="flex flex-wrap gap-2">
-          <Btn
-            variant="ghost"
-            disabled={!peopleLoaded}
-            onClick={() => setAddExisting(true)}
-          >
-            <UserPlus className="h-4 w-4" />
-            Existing people
-          </Btn>
-          <Btn
-            variant="gold"
-            onClick={() =>
-              setEdit("new")
-            }
-          >
-            <Plus className="h-4 w-4" />
-            New user
-          </Btn>
-        </div>
+        <Btn
+          variant="gold"
+          onClick={() =>
+            setEdit("new")
+          }
+        >
+          <Plus className="h-4 w-4" />
+          New user
+        </Btn>
       </PageHead>
-
-      {addExisting && (
-        <AddLoginsModal
-          families={existingFamilies}
-          onClose={() => setAddExisting(false)}
-        />
-      )}
 
       <div className="mb-4">
         <Tabs

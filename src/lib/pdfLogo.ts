@@ -63,3 +63,23 @@ export function drawLogoTile(doc: import("jspdf").jsPDF, logo: PdfLogo | null | 
   try { doc.addImage(logo.dataUrl, "PNG", x + (size - w) / 2, y + (size - h) / 2, w, h); } catch { return false; }
   return true;
 }
+
+/** Faint centred seal of the logo, once on every page of the document body. Call just before doc.save(). */
+export function drawSealWatermark(doc: import("jspdf").jsPDF, logo: PdfLogo | null | undefined, opacity = 0.09) {
+  if (!logo) return;
+  const pages = doc.getNumberOfPages();
+  const pw = doc.internal.pageSize.getWidth();
+  const ph = doc.internal.pageSize.getHeight();
+  const box = Math.min(pw, ph) * 0.55;
+  const w = logo.ratio >= 1 ? box : box * logo.ratio;
+  const h = logo.ratio >= 1 ? box / logo.ratio : box;
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    try {
+      doc.saveGraphicsState();
+      doc.setGState(new (doc as any).GState({ opacity }));
+      doc.addImage(logo.dataUrl, "PNG", (pw - w) / 2, (ph - h) / 2 + 6, w, h);
+      doc.restoreGraphicsState();
+    } catch { /* watermark is cosmetic; never block the export */ }
+  }
+}

@@ -22,7 +22,7 @@ import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rb
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
-import { loadSchoolLogo, drawLogoTile } from "../lib/pdfLogo";
+import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
 import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTermBanner, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
@@ -106,6 +106,7 @@ async function exportMarkSheetPdf(db: DB, structure: AssessmentStructure, roster
     ];
   });
   drawThemedTable(doc, y0 + 2, columns, rows);
+  drawSealWatermark(doc, logo);
   doc.save(`Marksheet-${getSubject(db, structure.subjectId)?.code ?? "subject"}-${structure.period}.pdf`.replace(/\s+/g, "-"));
 }
 
@@ -2776,6 +2777,7 @@ async function exportReportCardPdf(db: DB, student: Student, results: ReportResu
     }
     y += 4;
   }
+  drawSealWatermark(doc, logo);
   doc.save(reportFileName(student, termLabel, detail, "pdf"));
 }
 
@@ -3450,6 +3452,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
       if (last.reference) { doc.text(`Reference: ${last.reference}`, 12, y); y += 7; }
     }
     doc.text(`Date issued: ${fmtDate(todayISO())}`, 12, y);
+    drawSealWatermark(doc, logo);
     doc.save(`Receipt-${student.regId}-${f.label.replace(/\s+/g, "-")}.pdf`);
   };
 

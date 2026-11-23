@@ -451,6 +451,21 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 20,
     args: { p_year_id: ID, p_status: { type: "string", optional: true, maxLength: 20 } },
   },
+  drop_student: {
+    read: false,
+    rateLimit: 60,
+    args: { p_student_id: { type: "string", maxLength: 128 }, p_reason: { type: "string", optional: true, maxLength: 300 } },
+  },
+  reactivate_student: {
+    read: false,
+    rateLimit: 60,
+    args: { p_student_id: { type: "string", maxLength: 128 }, p_class_id: ID, p_section_id: ID },
+  },
+  list_dropped_students: {
+    read: true,
+    rateLimit: 60,
+    args: { p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET },
+  },
   set_student_status: {
     read: false,
     args: {

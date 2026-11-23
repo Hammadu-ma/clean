@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck, Baby, BookOpen, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
-  FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X,
+  FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
 } from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
 import {
@@ -13,7 +14,7 @@ import {
   fmtYear,
 } from "../store";
 import {
-  Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows,
+  Avatar, Btn, Chip, EmptyState, Field, Modal, TextArea, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows,
   Stat, Tabs, TextInput, UserAvatar, UsernameConflictModal, tdCls, thCls, useConfirm,
   checkboxCls,
 } from "../ui";
@@ -24,6 +25,7 @@ import { AddLoginsModal } from "./addLogins";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
 import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
+import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
 import { useT } from "../lib/i18n";
 
@@ -367,6 +369,9 @@ export function StudentProfilePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [idCardOpen, setIdCardOpen] = useState(false);
   const [payItem, setPayItem] = useState<FeeItem | null>(null);
+  const [dropOpen, setDropOpen] = useState(false);
+  const [reactOpen, setReactOpen] = useState(false);
+  const qcProfile = useQueryClient();
 
   const detailQuery = useStudentDetail(id ?? null);
   const s = detailQuery.data ? studentDetailToStudent(detailQuery.data) : undefined;
@@ -469,6 +474,13 @@ export function StudentProfilePage() {
 
   const isAdmin = currentUser?.role === "admin";
   const isGuardian = currentUser?.role === "guardian";
+  const canEditStudent = isAdmin && hasPermission(db, currentUser, "students.edit");
+  const isDropped = s.status === "dropped";
+  const afterStatusChange = () => {
+    setDropOpen(false);
+    setReactOpen(false);
+    void qcProfile.invalidateQueries();
+  };
   const enr = s.enrollment;
   const att = attendanceStats(db, s.id);
   const avg = studentAverage(db, s);
@@ -513,6 +525,8 @@ export function StudentProfilePage() {
                   {s.gender}
                 </Chip>
 
+                {isDropped && <Chip tone="rust">Dropped</Chip>}
+
                 {!isAdmin && (
                   <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">
                     <Lock className="h-3 w-3" />
@@ -542,6 +556,20 @@ export function StudentProfilePage() {
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit
+                </Btn>
+              )}
+
+              {canEditStudent && s.status === "active" && (
+                <Btn variant="soft" size="sm" onClick={() => setDropOpen(true)}>
+                  <UserMinus className="h-3.5 w-3.5" />
+                  Drop
+                </Btn>
+              )}
+
+              {canEditStudent && isDropped && (
+                <Btn variant="gold" size="sm" onClick={() => setReactOpen(true)}>
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Reactivate
                 </Btn>
               )}
             </div>
@@ -1371,6 +1399,18 @@ export function StudentProfilePage() {
         />
       )}
 
+      {dropOpen && <DropStudentModal student={s} onClose={() => setDropOpen(false)} onDone={afterStatusChange} />}
+      {reactOpen && (
+        <ReactivateStudentModal
+          studentId={s.id}
+          name={shortName(s)}
+          classId={enr?.classId}
+          sectionId={enr?.sectionId}
+          onClose={() => setReactOpen(false)}
+          onDone={afterStatusChange}
+        />
+      )}
+
       {payItem && (
         <PayFeeModal
           student={s}
@@ -1387,6 +1427,187 @@ export function StudentProfilePage() {
    never touches fee_items.paid until an admin reviews the receipt and
    approves it (guardians don't hold fees.manage, so they couldn't write
    fee_items directly even if this tried to). */
+/* ------------------------------------------------ dropped students */
+const rpcErr = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
+
+function DropStudentModal({ student, onClose, onDone }: { student: Student; onClose: () => void; onDone: () => void }) {
+  const { toast } = useApp();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await callRpc("drop_student", { p_student_id: student.id, p_reason: reason.trim() || null });
+      toast(`${shortName(student)} was dropped. Find them under Dropped students.`, "ok");
+      onDone();
+    } catch (e) {
+      toast(rpcErr(e), "warn");
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={`Drop ${shortName(student)}?`}
+      onClose={onClose}
+      footer={<>
+        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn variant="danger" busy={busy} onClick={submit}>Drop student</Btn>
+      </>}
+    >
+      <p className="text-[13px] leading-relaxed text-soft">
+        A dropped student is removed from attendance, marks, fees, homework and promotion, and is moved to the Dropped students page.
+        Their past records are kept, and you can reactivate them at any time.
+      </p>
+      <Field label="Reason (optional)" className="mt-3">
+        <TextArea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Moved away, stopped attending…" />
+      </Field>
+    </Modal>
+  );
+}
+
+function ReactivateStudentModal({ studentId, name, classId, sectionId, onClose, onDone }: {
+  studentId: string; name: string; classId?: string; sectionId?: string; onClose: () => void; onDone: () => void;
+}) {
+  const { db, toast } = useApp();
+  const [cls, setCls] = useState(classId ?? "");
+  const [sec, setSec] = useState(sectionId ?? "");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await callRpc("reactivate_student", { p_student_id: studentId, p_class_id: cls || null, p_section_id: sec || null });
+      toast(`${name} is active again.`, "ok");
+      onDone();
+    } catch (e) {
+      toast(rpcErr(e), "warn");
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={`Reactivate ${name}?`}
+      onClose={onClose}
+      footer={<>
+        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn variant="gold" busy={busy} disabled={!cls || !sec} onClick={submit}>Reactivate</Btn>
+      </>}
+    >
+      <p className="text-[13px] leading-relaxed text-soft">
+        The student returns to the current academic year and takes part in attendance, marks and fees again. Choose the class and section to place them in.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Field label="Grade">
+          <Select value={cls} onChange={(e) => { setCls(e.target.value); setSec(""); }}>
+            <option value="">Select…</option>
+            {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Section">
+          <Select value={sec} onChange={(e) => setSec(e.target.value)} disabled={!cls}>
+            <option value="">Select…</option>
+            {getClass(db, cls)?.sections.map((x) => <option key={x.id} value={x.id}>Section {x.name}</option>)}
+          </Select>
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+interface DroppedRow {
+  student_id: string; reg_no: string; full_name: string; gender: string; photo_path: string | null; guardian_phone: string | null;
+  class_id: string | null; section_id: string | null; dropped_at: string | null; dropped_reason: string | null; total_count: number;
+}
+
+export function DroppedStudentsPage() {
+  const { db, currentUser } = useApp();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [target, setTarget] = useState<DroppedRow | null>(null);
+  const PAGE = 50;
+  const canEdit = hasPermission(db, currentUser, "students.edit");
+
+  const query = useQuery({
+    queryKey: ["students-dropped", q.trim(), page],
+    queryFn: () => callRpc<DroppedRow[]>("list_dropped_students", { p_search: q.trim() || null, p_limit: PAGE, p_offset: page * PAGE }),
+    placeholderData: (prev) => prev,
+  });
+  const rows = query.data ?? [];
+  const total = rows[0]?.total_count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE));
+
+  if (!hasPermission(db, currentUser, "students.view")) {
+    return <AccessDenied required="students.view" reason="Your role doesn't include this permission. Ask an administrator to grant it." />;
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHead kicker="People" title="Dropped students" sub={`${total} dropped. They take part in no school activity until reactivated; their records are kept.`} />
+      <Panel className="anim-rise overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+            <TextInput value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search name or student ID…" className="!pl-9" />
+          </div>
+        </div>
+        {query.isPending && !rows.length ? (
+          <div className="p-3"><SkeletonPanel rows={5} /></div>
+        ) : rows.length === 0 ? (
+          <EmptyState icon={<UserMinus className="h-5 w-5" />} title="No dropped students" body="Students you drop appear here until you reactivate them." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px]">
+              <thead className="border-b border-mist bg-paper/60">
+                <tr>
+                  <th className={thCls()}>Student</th>
+                  <th className={thCls()}>Last class</th>
+                  <th className={`${thCls()} hidden sm:table-cell`}>Dropped on</th>
+                  <th className={`${thCls()} hidden md:table-cell`}>Reason</th>
+                  <th className={thCls()}></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-mist/70">
+                {rows.map((r) => (
+                  <tr key={r.student_id} onClick={() => nav(`/admin/students/${r.student_id}`)} className="cursor-pointer transition-colors hover:bg-pine-50/70">
+                    <td className={tdCls()}>
+                      <span className="block font-bold text-ink">{r.full_name}</span>
+                      <span className="font-mono text-[11px] text-soft">{r.reg_no}</span>
+                    </td>
+                    <td className={tdCls()}>{r.class_id && r.section_id ? <Chip tone="gray">{sectionShort(db, r.class_id, r.section_id)}</Chip> : <span className="text-soft">—</span>}</td>
+                    <td className={`${tdCls()} hidden text-soft sm:table-cell`}>{r.dropped_at ? fmtDate(r.dropped_at) : "—"}</td>
+                    <td className={`${tdCls()} hidden max-w-[240px] truncate text-soft md:table-cell`}>{r.dropped_reason || "—"}</td>
+                    <td className={`${tdCls()} text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
+                      {canEdit && <Btn size="sm" variant="gold" onClick={() => setTarget(r)}><UserCheck className="h-3.5 w-3.5" /> Reactivate</Btn>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rows.length > 0 && pageCount > 1 && (
+          <div className="flex items-center justify-end gap-2 border-t border-mist bg-paper/40 px-4 py-3">
+            <Btn size="sm" variant="ghost" disabled={page <= 0 || query.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+            <span className="min-w-[86px] text-center font-mono text-[11px] text-soft">Page {page + 1} / {pageCount}</span>
+            <Btn size="sm" variant="ghost" disabled={page + 1 >= pageCount || query.isFetching} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+          </div>
+        )}
+      </Panel>
+      {target && (
+        <ReactivateStudentModal
+          studentId={target.student_id}
+          name={target.full_name}
+          classId={target.class_id ?? undefined}
+          sectionId={target.section_id ?? undefined}
+          onClose={() => setTarget(null)}
+          onDone={() => { setTarget(null); void qc.invalidateQueries(); }}
+        />
+      )}
+    </div>
+  );
+}
+
 function PayFeeModal({
   student,
   item,

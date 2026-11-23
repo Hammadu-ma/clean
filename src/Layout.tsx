@@ -5,7 +5,7 @@ import {
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
-  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt,
+  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, UserMinus,
 } from "lucide-react";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
@@ -47,6 +47,7 @@ const NAV: Record<Role, NavGroup[]> = {
       group: "People",
       items: [
         { to: "/admin/students", label: "Students", icon: <Users className="h-4 w-4" />, perm: "students.view" },
+        { to: "/admin/students/dropped", label: "Dropped students", icon: <UserMinus className="h-4 w-4" />, perm: "students.view" },
         { to: "/admin/import-export", label: "Import & export", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "students.view" },
         { to: "/admin/teachers", label: "Teachers", icon: <Contact className="h-4 w-4" />, perm: "teachers.view" },
         { to: "/admin/families", label: "Families", icon: <HeartHandshake className="h-4 w-4" />, perm: "families.view" },

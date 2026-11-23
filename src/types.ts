@@ -104,7 +104,7 @@ export interface Enrollment {
   classId: ID;
   sectionId: ID;
   rollNumber?: number;
-  status: "active" | "transferred" | "withdrawn";
+  status: "active" | "transferred" | "withdrawn" | "dropped";
   enrolledOn?: string;
 }
 
@@ -120,7 +120,7 @@ export interface StudentDoc {
   dataUrl?: string;
 }
 
-export type StudentStatus = "active" | "transferred" | "withdrawn" | "graduated";
+export type StudentStatus = "active" | "transferred" | "withdrawn" | "graduated" | "dropped";
 
 export interface Student {
   id: ID;

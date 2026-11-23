@@ -634,6 +634,12 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_phone: { type: "string", optional: true, maxLength: 40 },
     },
   },
+  list_people_without_accounts: {
+    read: true,
+    rateLimit: 60,
+    args: { p_kind: { type: "string", maxLength: 12 }, p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET },
+  },
+  bulk_create_accounts: { read: false, rateLimit: 20, args: { p_payload: { type: "json", maxKeys: 2 } } },
   delete_user_account: { read: false, rateLimit: 20, args: { p_id: { type: "string", maxLength: 64 } } },
   delete_student: { read: false, rateLimit: 20, args: { p_student_id: { type: "string", maxLength: 128 } } },
   change_user_password: {

@@ -166,6 +166,27 @@ export async function createUserAccount(args: {
   });
 }
 
+export type PersonKind = "student" | "guardian" | "teacher";
+export interface PersonWithoutAccount {
+  key: string; kind: PersonKind; id: string | null; name: string;
+  ref: string | null; detail: string | null; phone: string | null; email: string | null;
+  student_ids?: string[];
+}
+export async function listPeopleWithoutAccounts(kind: PersonKind, search: string, limit: number, offset: number) {
+  return rpc<{ total: number; rows: PersonWithoutAccount[] }>("list_people_without_accounts", {
+    p_kind: kind, p_search: search.trim() || null, p_limit: limit, p_offset: offset,
+  });
+}
+export interface BulkAccountRow {
+  row_no: number; kind: PersonKind; full_name: string; username: string; password: string;
+  student_id?: string | null; teacher_id?: string | null; children?: string[]; phone?: string | null; email?: string | null;
+}
+export interface BulkAccountResult { row: number; ok: boolean; error?: string; username?: string; adjusted?: boolean; user_id?: string }
+/** Creates up to 50 accounts per call. Final usernames come back (a taken name gets a number). */
+export async function bulkCreateAccounts(rows: BulkAccountRow[]) {
+  return callWrite<BulkAccountResult[]>("bulk_create_accounts", { p_payload: { rows } });
+}
+
 export async function deleteUserAccount(userId: string): Promise<{ error: string | null }> {
   try {
     await callWrite("delete_user_account", { p_id: userId });

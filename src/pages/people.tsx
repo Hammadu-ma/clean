@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AddFromExistingModal } from "./addFromExisting";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck, Baby, BookOpen, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
@@ -3397,6 +3398,7 @@ export function UsersPage() {
 
   const [conflict, setConflict] =
     useState<User | null>(null);
+  const [fromExisting, setFromExisting] = useState(false);
 
   const [tab, setTab] = useState<
     "all" |
@@ -3855,16 +3857,23 @@ export function UsersPage() {
         title="Users & roles"
         sub="Manage accounts, roles and access. Passwords are changed directly in authentication and are never stored in profile records."
       >
-        <Btn
-          variant="gold"
-          onClick={() =>
-            setEdit("new")
-          }
-        >
-          <Plus className="h-4 w-4" />
-          New user
-        </Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="outline" onClick={() => setFromExisting(true)}>
+            <Users className="h-4 w-4" />
+            From existing people
+          </Btn>
+          <Btn
+            variant="gold"
+            onClick={() =>
+              setEdit("new")
+            }
+          >
+            <Plus className="h-4 w-4" />
+            New user
+          </Btn>
+        </div>
       </PageHead>
+      {fromExisting && <AddFromExistingModal onClose={() => setFromExisting(false)} onDone={() => void reconnect()} />}
 
       <div className="mb-4">
         <Tabs

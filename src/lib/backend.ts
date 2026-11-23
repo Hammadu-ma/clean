@@ -562,8 +562,8 @@ async function hydrateCoreViaBootstrap(seed: DB, yearId?: string): Promise<{ db:
       subjects: data.reference.subjects ?? [],
       teachers: data.teachers ?? [],
       assignments: data.teacher_assignments ?? [],
-      students: undefined,
-      enrollments: undefined,
+      students: undefined as any,
+      enrollments: undefined as any,
       documents: [],
       roleDefs: data.reference.roleDefs ?? data.reference.role_defs ?? [],
       rolePerms: data.role_permissions ?? [],
@@ -608,7 +608,7 @@ async function hydrateCoreViaBootstrap(seed: DB, yearId?: string): Promise<{ db:
       enrollment: enrollment ? { yearId: enrollment.year_id, classId: enrollment.class_id, sectionId: enrollment.section_id, rollNumber: enrollment.roll_number, status: enrollment.status, enrolledOn: enrollment.enrolled_on } : undefined,
       history: enrollment ? [{ yearId: enrollment.year_id, classId: enrollment.class_id, sectionId: enrollment.section_id, rollNumber: enrollment.roll_number, status: enrollment.status, enrolledOn: enrollment.enrolled_on }] : [],
       documents: [],
-    } as Student);
+    } as unknown as Student);
 
     if (scopeRole === "student" && data.current_student?.id) {
       db.students = [mapScopedStudent(data.current_student, data.current_student.enrollment)];
@@ -1721,7 +1721,7 @@ async function syncMessages(oldDB: DB, newDB: DB, errors: string[]) {
   // Keep the optimistic UI immediately responsive; the following refresh
   // reconciles against the server result.
   for (const m of del) {
-    const { error } = await sb()!.rpc("delete_message", { p_message_id: m.id });
+    const { error } = await sb()!.rpc("delete_message", { p_message_id: m });
     if (error) errors.push(`deleting message: ${error.message}`);
   }
 
@@ -1792,9 +1792,9 @@ async function syncNotifications(oldDB: DB, newDB: DB, errors: string[]) {
     if (error) errors.push(`clearing notifications: ${error.message}`);
   } else {
     for (const n of del) {
-      const { data, error } = await sb()!.rpc("delete_notification", { p_notification_id: n.id });
+      const { data, error } = await sb()!.rpc("delete_notification", { p_notification_id: n });
       if (error) errors.push(`deleting notification: ${error.message}`);
-      else if (data && typeof data === "object" && data.deleted === false) {
+      else if (data && typeof data === "object" && (data as any).deleted === false) {
         // Non-UUID legacy/offline notification IDs are safe no-ops on the live server.
         // The local optimistic state has already removed them.
       }
@@ -1942,6 +1942,6 @@ export async function loadProfileForSession(userId: string): Promise<User | null
     role: data.role, roleId: data.role_def_id, status: data.status,
     email: data.email, phone: data.phone, teacherId: data.teacher_id, studentId: data.student_id,
     childrenIds: data.role === "guardian" ? (gs ?? []).map((g: any) => g.student_id) : undefined,
-    createdAt: data.created_at ?? new Date().toISOString(),
+    createdAt: (data as any).created_at ?? new Date().toISOString(),
   } as User;
 }

@@ -450,7 +450,7 @@ export function MessagesPage() {
   const nav = useNavigate();
   const conversationsQuery = useConversations();
   const activeConversation = id ? (conversationsQuery.data ?? []).find((c: any) => c.id === id) as any : undefined;
-  const messagesQuery = useMessages(id);
+  const messagesQuery = useMessages(id ?? null);
   const [composeWith, setComposeWith] = useState<User | null>(null);
   const [reportMsg, setReportMsg] = useState<{ conv: Conversation; messageId: string } | null>(null);
   const [pressedMessageId, setPressedMessageId] = useState<string | null>(null);
@@ -1085,7 +1085,7 @@ function EventModal({ event, onClose, onSave }: { event?: SchoolEvent | null; on
           <Field label="Location"><TextInput value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Category"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{["Event", "Exams", "Academic", "General", "Urgent"].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+          <Field label="Category"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as import("../types").NoticeCategory })}>{["Event", "Exams", "Academic", "General", "Urgent"].map((c) => <option key={c}>{c}</option>)}</Select></Field>
         </div>
         <Field label="Description"><TextArea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <AudiencePicker value={audience} onChange={setAudience} />
@@ -1192,7 +1192,7 @@ export function ModerationPage() {
                   {reports.map((r) => {
                     const report = { id:r.id, messageId:r.message_id, conversationId:r.conversation_id, reporterId:r.reporter_id, reportedUserId:r.reported_user_id ?? undefined, reason:r.reason, detail:r.detail ?? undefined, at:r.created_at, status:r.status } as import("../types").MessageReport;
                     return <tr key={r.id} className="align-top">
-                      <td className={`${tdCls()} min-w-[160px]`}><div className="flex items-center gap-2"><UserAvatar name={r.reported_user_name ?? "Unknown user"} role={r.reported_user_role ?? "student"} size={30} /><div className="min-w-0"><div className="truncate font-bold text-ink">{r.reported_user_name ?? "Unknown user"}</div><div className="text-[10.5px] text-soft">{r.reported_user_role ?? "User"}</div></div></div></td>
+                      <td className={`${tdCls()} min-w-[160px]`}><div className="flex items-center gap-2"><UserAvatar name={r.reported_user_name ?? "Unknown user"} role={(r.reported_user_role ?? "student") as import("../types").Role} size={30} /><div className="min-w-0"><div className="truncate font-bold text-ink">{r.reported_user_name ?? "Unknown user"}</div><div className="text-[10.5px] text-soft">{r.reported_user_role ?? "User"}</div></div></div></td>
                       <td className={`${tdCls()} max-w-[260px]`}><button onClick={() => setOpenReport(report)} className="cursor-pointer text-left hover:underline" title="View full conversation"><span className="block line-clamp-2 text-[12px] font-semibold text-ink">{r.message_body ?? "(removed)"}</span><span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-steel-700">View conversation <Eye className="h-3 w-3" /></span></button></td>
                       <td className={tdCls()}><Chip tone={r.status === "open" ? "rust" : "gray"}>{r.reason}</Chip>{r.detail && <div className="mt-1 max-w-[180px] text-[10.5px] text-soft">{r.detail}</div>}</td>
                       <td className={`${tdCls()} text-soft`}>{r.reporter_name ?? "—"}<span className="block text-[10.5px]">{timeAgo(r.created_at)}</span></td>

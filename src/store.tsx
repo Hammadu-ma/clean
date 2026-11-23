@@ -494,7 +494,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const attempt = async (isRetry: boolean) => {
       if (!isRetry && isSupabaseConfigured && supabase) {
         const { data } = await supabase.auth.getSession();
-        const uid = data.session?.user?.id ?? null;
+        const uid = data?.session?.user?.id ?? null;
         uidForCache = uid;
         if (uid) {
           applySessionUserId(uid); setProfileId(uid);
@@ -821,12 +821,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .on("presence", { event: "sync" }, () => {
         setOnlineUserIds(new Set(Object.keys(channel.presenceState())));
       })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => mergeMessage(payload.new, false))
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload) => mergeMessage(payload.new, true))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload: any) => mergeMessage(payload.new, false))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload: any) => mergeMessage(payload.new, true))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "conversation_participants", filter: `profile_id=eq.${sessionUserId}` },
-        async (payload) => {
+        async (payload: any) => {
           const conversationId = (payload.new as any).conversation_id as string;
           if (dbRef.current.conversations.some((c) => c.id === conversationId)) return;
           const [{ data: convRow }, { data: partRows }] = await Promise.all([
@@ -842,7 +842,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setDb(next);
         }
       )
-      .subscribe((status) => {
+      .subscribe((status: string) => {
         if (status === "SUBSCRIBED") channel.track({ online_at: new Date().toISOString() });
       });
 

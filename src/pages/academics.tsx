@@ -103,7 +103,7 @@ async function exportMarkSheetPdf(db: DB, structure: AssessmentStructure, roster
       calc?.complete ? fmt1(calc.total) : "—",
       calc?.complete ? `${fmt1(calc.pct)}%` : "—",
       ...(showGrade ? [grade?.grade ?? "—"] : []),
-      calc?.complete && ranks[s.id] ? ordinal(ranks[s.id]) : "—",
+      calc?.complete && ranks[s.id] ? ordinal(ranks[s.id] as number) : "—",
     ];
   });
   drawThemedTable(doc, y0 + 2, columns, rows);
@@ -657,7 +657,7 @@ export function MarkEntryPage() {
                           <td className={`${tdCls()} text-center font-mono text-[13px] font-bold ${calc ? "text-ink" : "text-soft/50"}`}>{calc ? fmt1(calc.total) : "—"}</td>
                           <td className={`${tdCls()} tnum text-center font-mono text-[12.5px] font-semibold ${calc ? "text-pine-800" : "text-soft/50"}`}>{calc ? `${fmt1(calc.pct)}%` : "—"}</td>
                           {showGrade && <td className={`${tdCls()} text-center`}>{grade ? <Chip tone={calc!.pct >= 80 ? "pine" : calc!.pct >= 50 ? "gold" : "rust"}>{grade.grade}</Chip> : <span className="text-soft/40">—</span>}</td>}
-                          <td className={`${tdCls()} tnum text-center font-mono text-[12px] text-soft`}>{calc?.complete && ranks[s.id] ? ordinal(ranks[s.id]) : "—"}</td>
+                          <td className={`${tdCls()} tnum text-center font-mono text-[12px] text-soft`}>{calc?.complete && ranks[s.id] ? ordinal(ranks[s.id] as number) : "—"}</td>
                         </tr>
                       );
                     })}
@@ -3295,7 +3295,7 @@ function ReceiptPreviewModal({ request, onClose }: { request: PaymentRequest; on
   }, [request.receiptPath, request.receiptDataUrl]);
 
   const clear = async () => {
-    const ok = await confirm({ title: "Clear receipt?", body: "This permanently removes the uploaded receipt file. The payment record and audit history stay intact.", confirmLabel: "Clear receipt", danger: true });
+    const ok = await confirm({ title: "Clear receipt?", body: "This permanently removes the uploaded receipt file. The payment record and audit history stay intact.", confirmLabel: "Clear receipt", variant: "danger" });
     if (!ok) return;
     if (!request.receiptPath) {
       update((d) => { const r = d.paymentRequests.find((x) => x.id === request.id); if (r) { r.receiptDataUrl = undefined; r.receiptName = undefined; } });

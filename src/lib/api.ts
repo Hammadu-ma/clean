@@ -648,6 +648,7 @@ export interface AttendanceSummaryRow {
   late: number;
   total: number;
   pct: number;
+  total_count?: number;
 }
 
 export function useAttendanceSummary(classId?: string, sectionId?: string, from?: string, to?: string) {

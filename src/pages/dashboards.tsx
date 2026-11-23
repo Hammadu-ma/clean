@@ -165,7 +165,7 @@ export function AdminDashboard() {
                 id: s.student_id, regId: s.reg_no, firstName: s.first_name, middleName: s.middle_name ?? "", lastName: s.last_name, gender: s.gender as any, dob: s.dob, status: s.status,
                 guardian: { father: "", relation: "Guardian" }, admission: { number: "", date: s.admission_date ?? "" },
                 enrollment: { yearId, classId: s.class_id, sectionId: s.section_id, rollNumber: s.roll_number ?? undefined, status: s.status }, history: [], documents: [], photo: s.photo_path ?? undefined,
-              } as Student)).map((s) => (
+              } as unknown as Student)).map((s) => (
                 <li key={s.id}>
                   <button onClick={() => nav(`/admin/students/${s.id}`)} className="flex w-full cursor-pointer items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-pine-50/60">
                     <Avatar student={s} size={34} />

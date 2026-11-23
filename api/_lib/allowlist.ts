@@ -451,7 +451,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_payment_id: { type: "string", optional: true, maxLength: 128 },
     },
   },
-  bulk_create_fee_items: { write: true, args: { p_year_id: ID, p_class_id: ID, p_section_id: ID, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0 }, p_due_date: { type: "string", maxLength: 32 } } },
+  bulk_create_fee_items: { read: false, args: { p_year_id: ID, p_class_id: ID, p_section_id: ID, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0 }, p_due_date: { type: "string", maxLength: 32 } } },
   create_fee_item: {
     read: false,
     rateLimit: 60,

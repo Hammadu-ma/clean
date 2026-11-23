@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Download, Pencil, Plus, Receipt, Trash2, Wallet } from "lucide-react";
+import { Banknote, Check, Copy, Download, Pencil, Plus, Receipt, Trash2, Wallet } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -10,13 +10,14 @@ import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
 interface PayItem { id: string; kind: "allowance" | "deduction"; label: string; amount: number }
-interface StaffRow { profile_id: string; full_name: string; role: string; base_salary: number | null; items: PayItem[] }
+interface StaffRow { profile_id: string; full_name: string; role: string; base_salary: number | null; items: PayItem[]; bank_name: string | null; account_number: string | null; account_holder: string | null }
 interface RunRow { id: string; period: string; status: "draft" | "paid"; paid_at: string | null; staff_count: number; total_net: number }
 interface LineItem { kind: "allowance" | "deduction"; label: string; amount: number }
 interface LineRow {
   line_id: string; profile_id: string; full_name: string; role: string; period: string; status: "draft" | "paid";
   base_salary: number; allowances: number; deductions: number; extra_deduction: number; net: number;
   note: string | null; items: LineItem[];
+  bank_name: string | null; account_number: string | null; account_holder: string | null;
 }
 interface Payslip {
   period: string; paid_at: string | null; base_salary: number; allowances: number; deductions: number;
@@ -31,6 +32,62 @@ const monthLabel = (period: string) => {
   return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 };
 const thisMonth = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 7); // Ethiopia is UTC+3
+
+const BANKS = [
+  "Commercial Bank of Ethiopia", "Awash Bank", "Dashen Bank", "Bank of Abyssinia", "Wegagen Bank", "Abay Bank",
+  "Nib International Bank", "Cooperative Bank of Oromia", "Zemen Bank", "Hibret Bank", "Oromia Bank", "Berhan Bank",
+  "Bunna Bank", "Lion International Bank", "Enat Bank", "Telebirr",
+];
+
+/** Copies text to the clipboard (with a fallback for browsers/contexts that block the async API). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch { return false; }
+  }
+}
+
+/** Small copy button: copies `text`, flashes a tick, and tells the user what was copied. */
+function CopyBtn({ text, what, label }: { text: string; what: string; label?: string }) {
+  const { toast } = useApp();
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" aria-label={`Copy ${what}`} title={`Copy ${what}`}
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 py-1 text-[11.5px] font-semibold transition ${done ? "border-pine-400 bg-pine-100 text-pine-800" : "border-mist bg-card text-soft hover:border-pine-300 hover:text-ink"}`}
+      onClick={async (e) => {
+        e.stopPropagation();
+        if (await copyText(text)) { setDone(true); toast(`Copied ${what}`); setTimeout(() => setDone(false), 1500); }
+        else toast("Couldn't copy — select the text and copy it manually.", "warn");
+      }}>
+      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{label}
+    </button>
+  );
+}
+
+/** Bank + account number with a one-tap copy. */
+function BankCell({ bank, account, holder }: { bank: string | null; account: string | null; holder?: string | null }) {
+  if (!account && !bank) return <Chip tone="gold">Not set</Chip>;
+  return (
+    <div className="min-w-[170px]">
+      <p className="text-[11.5px] text-soft">{bank || "Bank not set"}{holder ? ` · ${holder}` : ""}</p>
+      {account ? (
+        <div className="mt-0.5 flex items-center gap-1.5">
+          <span className="font-mono text-[13px] font-semibold tracking-wide text-ink">{account}</span>
+          <CopyBtn text={account} what="account number" />
+        </div>
+      ) : <Chip tone="gold">No account number</Chip>}
+    </div>
+  );
+}
 
 function sumItems(items: PayItem[], kind: PayItem["kind"]) {
   return items.filter((i) => i.kind === kind).reduce((s, i) => s + n(i.amount), 0);
@@ -86,10 +143,10 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
         ) : rows.length === 0 ? (
           <EmptyState icon={<Wallet className="h-5 w-5" />} title="No staff yet" body="Active admin and teacher accounts appear here." />
         ) : (
-          <table className="w-full min-w-[640px]">
+          <table className="w-full min-w-[820px]">
             <thead>
               <tr>
-                <th className={thCls()}>Name</th><th className={thCls()}>Role</th><th className={thCls()}>Base salary</th>
+                <th className={thCls()}>Name</th><th className={thCls()}>Role</th><th className={thCls()}>Bank account</th><th className={thCls()}>Base salary</th>
                 <th className={thCls()}>Allowances</th><th className={thCls()}>Deductions</th><th className={thCls()}>Net</th><th className={thCls()} />
               </tr>
             </thead>
@@ -101,6 +158,7 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
                   <tr key={r.profile_id} className="border-t border-mist">
                     <td className={`${tdCls()} font-semibold`}>{r.full_name}</td>
                     <td className={tdCls()}><Chip>{r.role}</Chip></td>
+                    <td className={tdCls()}><BankCell bank={r.bank_name} account={r.account_number} holder={r.account_holder} /></td>
                     <td className={tdCls()}>{r.base_salary == null ? <Chip tone="gold">Not set</Chip> : money(r.base_salary)}</td>
                     <td className={tdCls()}>{money(a)}</td>
                     <td className={tdCls()}>{money(d)}</td>
@@ -129,6 +187,9 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
   const [kind, setKind] = useState<"allowance" | "deduction">("allowance");
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
+  const [bank, setBank] = useState<string | null>(null);
+  const [acct, setAcct] = useState<string | null>(null);
+  const [holder, setHolder] = useState<string | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["payroll-staff"] });
   const onError = (e: Error) => toast(e.message, "warn");
@@ -136,6 +197,16 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
   const saveSalary = useMutation({
     mutationFn: () => callRpc("set_staff_pay", { p_profile_id: profileId, p_base_salary: n(salary ?? row?.base_salary) }),
     onSuccess: () => { toast("Salary saved"); setSalary(null); refresh(); },
+    onError,
+  });
+  const saveBank = useMutation({
+    mutationFn: () => callRpc("set_staff_bank", {
+      p_profile_id: profileId,
+      p_bank_name: (bank ?? row?.bank_name ?? "").trim(),
+      p_account_number: (acct ?? row?.account_number ?? "").trim(),
+      p_account_holder: (holder ?? row?.account_holder ?? "").trim(),
+    }),
+    onSuccess: () => { toast("Bank account saved"); setBank(null); setAcct(null); setHolder(null); refresh(); },
     onError,
   });
   const addItem = useMutation({
@@ -151,15 +222,35 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
 
   if (!row) return null;
   const shown = salary ?? (row.base_salary == null ? "" : String(row.base_salary));
+  const bankShown = bank ?? row.bank_name ?? "";
+  const acctShown = acct ?? row.account_number ?? "";
+  const holderShown = holder ?? row.account_holder ?? "";
+  const bankDirty = bank !== null || acct !== null || holder !== null;
 
   return (
-    <Modal title={row.full_name} kicker="Salary & recurring items" onClose={onClose}>
+    <Modal title={row.full_name} kicker="Salary, bank account & recurring items" onClose={onClose}>
       <div className="space-y-5">
         <div className="flex items-end gap-2">
           <Field label="Monthly base salary (ETB)" className="flex-1">
             <TextInput type="number" inputMode="decimal" min={0} step="0.01" value={shown} onChange={(e) => setSalary(e.target.value)} placeholder="0.00" />
           </Field>
           <Btn busy={saveSalary.isPending} disabled={shown === "" || n(shown) < 0} onClick={() => saveSalary.mutate()}>Save</Btn>
+        </div>
+
+        <div className="rounded-lg border border-mist p-3">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] text-soft">Bank account (for paying salary)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="Bank">
+              <TextInput list="payroll-banks" value={bankShown} onChange={(e) => setBank(e.target.value)} placeholder="Choose or type a bank" maxLength={80} />
+              <datalist id="payroll-banks">{BANKS.map((b) => <option key={b} value={b} />)}</datalist>
+            </Field>
+            <Field label="Account holder"><TextInput value={holderShown} onChange={(e) => setHolder(e.target.value)} placeholder={row.full_name} maxLength={120} /></Field>
+          </div>
+          <div className="mt-2 flex items-end gap-2">
+            <Field label="Account number" className="flex-1"><TextInput inputMode="numeric" value={acctShown} onChange={(e) => setAcct(e.target.value)} placeholder="e.g. 1000123456789" maxLength={39} /></Field>
+            {acctShown && <CopyBtn text={acctShown} what="account number" label="Copy" />}
+            <Btn busy={saveBank.isPending} disabled={!bankDirty} onClick={() => saveBank.mutate()}>Save</Btn>
+          </div>
         </div>
 
         <div>
@@ -270,14 +361,20 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
   const exportXlsx = async () => {
     const blob = await buildXlsx([{
       name: period ?? "Payroll",
-      header: ["Name", "Role", "Base salary", "Allowances", "Deductions", "One-off deduction", "Net pay", "Note"],
+      header: ["Name", "Role", "Bank", "Account number", "Account holder", "Base salary", "Allowances", "Deductions", "One-off deduction", "Net pay", "Note"],
       rows: [
-        ...lines.map((l) => [l.full_name, l.role, n(l.base_salary), n(l.allowances), n(l.deductions), n(l.extra_deduction), n(l.net), l.note ?? ""]),
-        ["Total", "", totals.base, totals.a, lines.reduce((s, l) => s + n(l.deductions), 0), lines.reduce((s, l) => s + n(l.extra_deduction), 0), totals.net, ""],
+        ...lines.map((l) => [l.full_name, l.role, l.bank_name ?? "", l.account_number ?? "", l.account_holder ?? "", n(l.base_salary), n(l.allowances), n(l.deductions), n(l.extra_deduction), n(l.net), l.note ?? ""]),
+        ["Total", "", "", "", "", totals.base, totals.a, lines.reduce((s, l) => s + n(l.deductions), 0), lines.reduce((s, l) => s + n(l.extra_deduction), 0), totals.net, ""],
       ],
     }]);
     downloadBlob(`payroll-${period}.xlsx`, blob);
   };
+
+  /** Tab-separated list ready to paste into a spreadsheet or banking app. */
+  const paymentList = () => lines
+    .map((l) => [l.full_name, l.bank_name ?? "", l.account_number ?? "", n(l.net).toFixed(2)].join("\t"))
+    .join("\n");
+  const missingBank = lines.filter((l) => !l.account_number).length;
 
   const onPay = async () => {
     const ok = await confirm({
@@ -300,7 +397,10 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
       onClose={onClose}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <Btn variant="outline" onClick={exportXlsx} disabled={!lines.length}><Download className="h-4 w-4" /> Export Excel</Btn>
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn variant="outline" onClick={exportXlsx} disabled={!lines.length}><Download className="h-4 w-4" /> Export Excel</Btn>
+            {lines.length > 0 && <CopyBtn text={paymentList()} what="payment list (name, bank, account, amount)" label="Copy payment list" />}
+          </div>
           {draft && (
             <div className="flex gap-2">
               <Btn variant="ghost" onClick={onDelete} busy={del.isPending}><Trash2 className="h-4 w-4" /> Delete draft</Btn>
@@ -310,11 +410,12 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
         </div>
       }
     >
+      {missingBank > 0 && <p className="mb-2 rounded-lg bg-gold-100/60 px-3 py-2 text-[12px] text-gold-800">{missingBank} staff member{missingBank !== 1 ? "s have" : " has"} no bank account yet — add it from the Salaries tab (Edit).</p>}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px]">
+        <table className="w-full min-w-[820px]">
           <thead>
             <tr>
-              <th className={thCls()}>Name</th><th className={thCls()}>Base</th><th className={thCls()}>Allowances</th>
+              <th className={thCls()}>Name</th><th className={thCls()}>Bank account</th><th className={thCls()}>Base</th><th className={thCls()}>Allowances</th>
               <th className={thCls()}>Deductions</th><th className={thCls()}>Net pay</th><th className={thCls()} />
             </tr>
           </thead>
@@ -322,15 +423,16 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
             {lines.map((l) => (
               <tr key={l.line_id} className="border-t border-mist">
                 <td className={`${tdCls()} font-semibold`}>{l.full_name}{l.note ? <span className="block text-xs font-normal text-soft">{l.note}</span> : null}</td>
+                <td className={tdCls()}><BankCell bank={l.bank_name} account={l.account_number} holder={l.account_holder} /></td>
                 <td className={tdCls()}>{money(l.base_salary)}</td>
                 <td className={tdCls()}>{money(l.allowances)}</td>
                 <td className={tdCls()}>{money(n(l.deductions) + n(l.extra_deduction))}</td>
-                <td className={`${tdCls()} font-semibold`}>{money(l.net)}</td>
+                <td className={`${tdCls()} font-semibold`}><span className="inline-flex items-center gap-1.5">{money(l.net)}<CopyBtn text={n(l.net).toFixed(2)} what="amount" /></span></td>
                 <td className={`${tdCls()} text-right`}>{draft && <Btn size="sm" variant="ghost" onClick={() => setEditLine(l)}><Pencil className="h-3.5 w-3.5" /></Btn>}</td>
               </tr>
             ))}
             <tr className="border-t-2 border-mist font-bold">
-              <td className={tdCls()}>Total</td><td className={tdCls()}>{money(totals.base)}</td><td className={tdCls()}>{money(totals.a)}</td>
+              <td className={tdCls()}>Total</td><td className={tdCls()} /><td className={tdCls()}>{money(totals.base)}</td><td className={tdCls()}>{money(totals.a)}</td>
               <td className={tdCls()}>{money(totals.d)}</td><td className={tdCls()}>{money(totals.net)}</td><td className={tdCls()} />
             </tr>
           </tbody>

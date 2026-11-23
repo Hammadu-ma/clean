@@ -278,6 +278,16 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 60,
     args: { p_profile_id: { type: "string", maxLength: 64 }, p_base_salary: { type: "number", min: 0, max: 100_000_000 } },
   },
+  set_staff_bank: {
+    read: false,
+    rateLimit: 60,
+    args: {
+      p_profile_id: { type: "string", maxLength: 64 },
+      p_bank_name: { type: "string", optional: true, maxLength: 80 },
+      p_account_number: { type: "string", optional: true, maxLength: 60 },
+      p_account_holder: { type: "string", optional: true, maxLength: 120 },
+    },
+  },
   add_payroll_item: {
     read: false,
     rateLimit: 60,

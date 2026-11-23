@@ -132,10 +132,10 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="Staff" value={rows.length} icon={<Wallet className="h-4.5 w-4.5" />} />
-        <Stat label="Monthly net total" value={money(total)} icon={<Banknote className="h-4.5 w-4.5" />} />
-        <Stat label="No salary set" value={missing} tone={missing ? "gold" : "pine"} sub={missing ? "Skipped in payroll runs" : "All set"} />
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        <Stat relaxed label="Staff" value={rows.length} icon={<Wallet className="h-4.5 w-4.5" />} />
+        <Stat relaxed label="Monthly net total" value={money(total)} icon={<Banknote className="h-4.5 w-4.5" />} />
+        <Stat relaxed label="No salary set" value={missing} tone={missing ? "gold" : "pine"} sub={missing ? "Skipped in payroll runs" : "All set"} />
       </div>
       <Panel className="overflow-x-auto">
         {q.isLoading ? (

@@ -28,7 +28,7 @@ export function drawThemedHeader(doc: jsPDF, schoolName: string, title: string, 
   doc.rect(0, 0, w, 24, "F");
   doc.setFillColor(...rgb(HEX.gold400));
   doc.rect(0, 24, w, 1.2, "F");
-  const hasLogo = drawLogoTile(doc, logo, 8, 3, 18);
+  const hasLogo = drawLogoTile(doc, logo, 7, 3, 19);
   const tx = hasLogo ? 30 : 10;
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");

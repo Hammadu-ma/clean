@@ -581,7 +581,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
         <div>
           <div className="idcard flex flex-col bg-card">
             <div className="relative bg-pine-900 px-14 py-2 text-center">
-              <SchoolLogo settings={db.settings} size={34} className="absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <SchoolLogo settings={db.settings} size={34} className="absolute left-2.5 top-1/2 -translate-y-1/2 !bg-transparent !p-0 !ring-0 !rounded-none" />
               <p className="font-display text-[12px] font-extrabold uppercase tracking-wide text-white">{school}</p>
               <p className="text-[7.5px] font-semibold tracking-[0.2em] text-pine-300">STUDENT IDENTITY CARD</p>
             </div>
@@ -610,7 +610,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
         <div>
           <div className="idcard flex flex-col bg-card">
             <div className="relative bg-pine-900 px-12 py-1.5 text-center">
-              <SchoolLogo settings={db.settings} size={24} className="absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <SchoolLogo settings={db.settings} size={24} className="absolute left-2.5 top-1/2 -translate-y-1/2 !bg-transparent !p-0 !ring-0 !rounded-none" />
               <p className="font-display text-[10px] font-extrabold uppercase tracking-wide text-white">{school}</p>
             </div>
             <div className="flex-1 space-y-2 p-4">

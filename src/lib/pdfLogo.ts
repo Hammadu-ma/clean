@@ -10,6 +10,31 @@ interface LogoSettings {
   publicLogoUrl?: string;
 }
 
+/** If the picture has an opaque near-white background (e.g. a JPG), make the part connected to the edges transparent. */
+function knockOutWhiteBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const isBg = (i: number) => d[i + 3] > 200 && d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235;
+  const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + w - 1) * 4];
+  if (!corners.every(isBg)) return;
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const push = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const k = y * w + x;
+    if (seen[k] || !isBg(k * 4)) return;
+    seen[k] = 1; stack.push(k);
+  };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (stack.length) {
+    const k = stack.pop()!; d[k * 4 + 3] = 0;
+    const x = k % w, y = (k - x) / w;
+    push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 const cache = new Map<string, PdfLogo>();
 
 async function toPng(src: string): Promise<PdfLogo> {
@@ -26,6 +51,7 @@ async function toPng(src: string): Promise<PdfLogo> {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("no canvas");
   ctx.drawImage(bmp, 0, 0, w, h);
+  knockOutWhiteBackground(ctx, w, h);
   return { dataUrl: canvas.toDataURL("image/png"), ratio: w / h };
 }
 
@@ -51,15 +77,11 @@ export async function loadSchoolLogo(settings: LogoSettings): Promise<PdfLogo | 
   return null;
 }
 
-/** Draws the logo inside a white rounded tile at (x, y) with side `size` mm. Returns false if no logo. */
+/** Draws the logo (transparent PNG, no backing tile) fitted inside a size x size box at (x, y) mm. Returns false if no logo. */
 export function drawLogoTile(doc: import("jspdf").jsPDF, logo: PdfLogo | null | undefined, x: number, y: number, size: number): boolean {
   if (!logo) return false;
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(x, y, size, size, size * 0.12, size * 0.12, "F");
-  const pad = size * 0.08;
-  const box = size - pad * 2;
-  const w = logo.ratio >= 1 ? box : box * logo.ratio;
-  const h = logo.ratio >= 1 ? box / logo.ratio : box;
+  const w = logo.ratio >= 1 ? size : size * logo.ratio;
+  const h = logo.ratio >= 1 ? size / logo.ratio : size;
   try { doc.addImage(logo.dataUrl, "PNG", x + (size - w) / 2, y + (size - h) / 2, w, h); } catch { return false; }
   return true;
 }

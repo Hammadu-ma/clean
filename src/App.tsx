@@ -118,7 +118,7 @@ function NotFound() {
       reason={
         currentUser
           ? "That address doesn't exist in the system. If you followed a link, it may have pointed to a section your role can't reach."
-          : "Sign in to reach the school management system."
+          : "Sign in to reach MATIF Mati Academy."
       }
     />
   );

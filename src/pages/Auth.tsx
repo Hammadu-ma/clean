@@ -27,7 +27,7 @@ export function LoginPage() {
   const [shake, setShake] = useState(0);
 
   useEffect(() => {
-    document.title = db.settings.schoolName?.trim() || "School Management System";
+    document.title = db.settings.schoolName?.trim() || "MATIF Mati Academy";
   }, [db.settings.schoolName]);
 
   const doLogin = async (u: string, p: string) => {
@@ -79,7 +79,7 @@ export function LoginPage() {
         <div className="relative max-w-md">
           <span className="inline-flex items-center rounded-full border border-pine-700 bg-pine-900/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gold-300">{t("Secure school portal")}</span>
           <h1 className="font-display mt-4 text-[42px] font-extrabold leading-[1.05] tracking-tight text-white">
-            Welcome to<br />Matif Mati Academy.
+            Welcome to<br />MATIF Mati Academy.
           </h1>
           <p className="mt-4 max-w-md text-[14px] leading-relaxed text-pine-200">
             Sign in to continue to your school workspace. Your available pages and actions are loaded securely from your account.

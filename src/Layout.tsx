@@ -234,7 +234,7 @@ export function AppShell() {
   }, [loc.pathname]);
 
   useEffect(() => {
-    document.title = db.settings.schoolName?.trim() || "School Management System";
+    document.title = db.settings.schoolName?.trim() || "MATIF Mati Academy";
   }, [db.settings.schoolName]);
 
   const toastId = ui.toast?.id;

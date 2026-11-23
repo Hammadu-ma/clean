@@ -488,7 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       dbRef.current = next;
       setDb(next);
-      document.title = branding.schoolName.trim() || "School Management System";
+      document.title = branding.schoolName.trim() || "MATIF Mati Academy";
     });
 
     const attempt = async (isRetry: boolean) => {
@@ -1111,7 +1111,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen items-center justify-center bg-paper">
         <div className="anim-rise text-center">
           <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-pine-200 border-t-pine-700" />
-          <p className="font-display text-[15px] font-bold text-ink">{db.settings.schoolName || "School Management System"}</p>
+          <p className="font-display text-[15px] font-bold text-ink">{db.settings.schoolName || "MATIF Mati Academy"}</p>
           <p className="mt-1 text-[12px] text-soft">{"Connecting…"}</p>
         </div>
       </div>

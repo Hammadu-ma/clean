@@ -801,6 +801,15 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_offset: OFFSET,
     },
   },
+  admin_list_device_users: {
+    read: true,
+    args: {
+      p_status: { type: "string", optional: true, maxLength: 10 },
+      p_search: { type: "string", optional: true, maxLength: 100 },
+      p_limit: LIMIT,
+      p_offset: OFFSET,
+    },
+  },
   admin_terminate_device: { read: false, rateLimit: 60, args: { p_session_id: { type: "string", maxLength: 64 } } },
   admin_remove_device: { read: false, rateLimit: 60, args: { p_session_id: { type: "string", maxLength: 64 } } },
   admin_terminate_user_devices: { read: false, rateLimit: 20, args: { p_user_id: { type: "string", maxLength: 64 } } },

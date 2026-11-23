@@ -72,6 +72,9 @@ const { StaffAttendancePage, StaffCheckInPage } = staffAttendance;
 const communication = named(() => import("./pages/communication"));
 const { AnnouncementsPage, CommShell, EventsPage, MessagesPage, ModerationPage, NotificationsPage } = communication;
 
+const library = named(() => import("./pages/library"));
+const { LibraryPage } = library;
+
 const admin = named(() => import("./pages/admin"));
 const { AuditPage, RolesPage, SchoolSettingsPage } = admin;
 
@@ -201,6 +204,7 @@ export default function App() {
             <Route path="/admin/staff-attendance" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.manage permission"><StaffAttendancePage /></Guard>} />
             <Route path="/check-in" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.checkin permission"><StaffCheckInPage /></Guard>} />
             <Route path="/admin/attendance" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="attendance.view permission"><AttendancePage /></Guard>} />
+            <Route path="/library" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="library.view permission"><LibraryPage /></Guard>} />
             <Route path="/admin/fees" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view permission"><FeesPage /></Guard>} />
             <Route path="/admin/users" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="users.manage permission"><UsersPage /></Guard>} />
 

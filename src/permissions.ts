@@ -51,6 +51,9 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "fees.view", name: "View fees", description: "See fee ledgers.", category: "Fees" },
   { id: "fees.view_children", name: "View children's fees", description: "See and pay fees for registered children.", category: "Fees" },
   { id: "fees.manage", name: "Manage fees", description: "Record payments and adjust fees.", category: "Fees" },
+  { id: "library.view", name: "View library", description: "Browse the library catalog and own loans/purchases.", category: "Library" },
+  { id: "library.request", name: "Request books", description: "Ask to borrow or buy books for a child or yourself.", category: "Library" },
+  { id: "library.manage", name: "Manage library", description: "Add books, manage stock, lend, sell, transfer and take returns.", category: "Library" },
 
   { id: "communication.view", name: "View communication", description: "Read announcements, messages and notifications.", category: "Communication" },
   { id: "communication.send", name: "Send messages", description: "Send one-to-one messages (still relationship-checked).", category: "Communication" },
@@ -83,6 +86,7 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   superadmin: ["*"],
   admin: ALL_PERMISSION_IDS.filter((p) => p !== "roles.manage"),
   coordinator: [
+    "library.view",
     "students.view", "students.view_assigned", "students.edit",
     "teachers.view",
     "academics.view", "academics.manage", "assignments.view",
@@ -94,6 +98,7 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     "events.view", "events.manage",
   ],
   teacher: [
+    "library.view",
     "students.view_assigned", "teachers.view",
     "academics.view", "homework.manage", "homework.view", "assignments.view",
     "exams.view", "exams.enter_marks",
@@ -104,6 +109,7 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     "events.view",
   ],
   student: [
+    "library.view",
     "students.view_self",
     "academics.view", "homework.view", "assignments.view",
     "exams.view", "results.view_self", "attendance.view",
@@ -112,6 +118,7 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     "events.view",
   ],
   guardian: [
+    "library.view", "library.request",
     "students.view_children",
     "academics.view", "homework.view", "assignments.view",
     "results.view_children", "attendance.view_children", "fees.view_children",

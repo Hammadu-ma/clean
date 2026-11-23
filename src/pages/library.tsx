@@ -1,0 +1,497 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertTriangle, ArrowRightLeft, BookMarked, BookOpen, Check, ImagePlus, Library as LibraryIcon, Pencil, Plus,
+  Search, ShoppingCart, Trash2, Undo2, Wallet, X,
+} from "lucide-react";
+import { useApp } from "../store";
+import { hasPermission } from "../rbac";
+import { useStudents } from "../lib/api";
+import {
+  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryMyStudents, useLibrarySummary, useLibraryTransactions,
+} from "../lib/library";
+import type { Book, LibKind, LibTx } from "../lib/library";
+import {
+  Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
+} from "../ui";
+import { AccessDenied } from "./Auth";
+
+const money = (n: number) => `ETB ${Number(n || 0).toLocaleString()}`;
+const isoIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
+
+function useDebounced<T>(value: T, ms = 300) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
+function Cover({ src, title, className = "" }: { src: string | null; title: string; className?: string }) {
+  return src ? (
+    <img src={src} alt={title} loading="lazy" className={`object-cover ${className}`} />
+  ) : (
+    <div className={`flex items-center justify-center bg-pine-100 text-pine-700 ${className}`}><BookOpen className="h-6 w-6" /></div>
+  );
+}
+
+function StockChip({ book }: { book: Book }) {
+  if (book.copiesAvailable <= 0) return <Chip tone="rust">Out of stock</Chip>;
+  return <Chip tone={book.copiesAvailable <= 2 ? "gold" : "pine"}>{book.copiesAvailable} of {book.copiesTotal} available</Chip>;
+}
+
+const STATUS_TONE: Record<string, "pine" | "gold" | "rust" | "steel" | "gray"> = {
+  requested: "gold", borrowed: "steel", returned: "pine", lost: "rust", purchased: "pine", gifted: "pine", rejected: "rust", cancelled: "gray",
+};
+const STATUS_LABEL: Record<string, string> = {
+  requested: "Pending", borrowed: "On loan", returned: "Returned", lost: "Lost", purchased: "Purchased", gifted: "Given", rejected: "Declined", cancelled: "Cancelled",
+};
+
+/* ================================================================== */
+
+export function LibraryPage() {
+  const { db, currentUser, toast } = useApp();
+  const nav = useNavigate();
+  const confirm = useConfirm();
+  const actions = useLibraryActions();
+
+  const mgr = hasPermission(db, currentUser, "library.manage");
+  const canRequest = hasPermission(db, currentUser, "library.request");
+  const canView = hasPermission(db, currentUser, "library.view") || mgr;
+
+  const [tab, setTab] = useState("catalog");
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search);
+  const [grade, setGrade] = useState("");
+  const [page, setPage] = useState(0);
+  const [showArchived, setShowArchived] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [txPage, setTxPage] = useState(0);
+
+  const [editBook, setEditBook] = useState<Book | "new" | null>(null);
+  const [requestFor, setRequestFor] = useState<{ book: Book; kind: "borrow" | "purchase" } | null>(null);
+  const [transferBook, setTransferBook] = useState<Book | null>(null);
+  const [review, setReview] = useState<{ tx: LibTx; decision: "approve" | "reject" } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => { setPage(0); }, [q, grade, showArchived]);
+  useEffect(() => { setTxPage(0); }, [tab, overdueOnly]);
+
+  const books = useLibraryBooks({ search: q, grade, includeArchived: mgr && showArchived, page });
+  const summary = useLibrarySummary(mgr);
+  const txStatus = tab === "requests" ? "requested" : tab === "loans" ? (overdueOnly ? "overdue" : "borrowed") : "";
+  const txEnabled = tab !== "catalog";
+  const txs = useLibraryTransactions({ status: txStatus, page: txPage }, txEnabled);
+
+  if (!canView) return <AccessDenied required="library.view" />;
+
+  const tabs = mgr
+    ? [
+        { id: "catalog", label: "Catalog", icon: <LibraryIcon className="h-3.5 w-3.5" /> },
+        { id: "requests", label: <>Requests{(summary.data?.pending ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-gold-400 px-1.5 text-[10.5px] font-bold text-pine-950">{summary.data?.pending}</span>}</> },
+        { id: "loans", label: <>On loan{(summary.data?.overdue ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-rust-600 px-1.5 text-[10.5px] font-bold text-white">{summary.data?.overdue}</span>}</> },
+        { id: "history", label: "History" },
+      ]
+    : [
+        { id: "catalog", label: "Catalog", icon: <LibraryIcon className="h-3.5 w-3.5" /> },
+        { id: "mine", label: "My books", icon: <BookMarked className="h-3.5 w-3.5" /> },
+      ];
+
+  const run = async (id: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusyId(id);
+    try { await fn(); toast(ok, "ok"); } catch (e) { toast(errMsg(e), "warn"); } finally { setBusyId(null); }
+  };
+
+  const removeBook = async (b: Book) => {
+    const yes = await confirm({
+      title: `Remove “${b.title}”?`,
+      body: "Books with borrow/purchase history are archived instead of deleted. Copies currently out are unaffected.",
+      confirmLabel: "Remove book", variant: "danger",
+    });
+    if (!yes) return;
+    await run(b.id, async () => { const r = await actions.deleteBook(b.id); if (r?.archived) toast("Book has history — archived instead.", "ok"); }, "Book removed.");
+  };
+
+  const markReturned = (t: LibTx) => run(t.id, () => actions.giveBack(t.id, "returned"), "Returned — stock updated.");
+  const markLost = async (t: LibTx) => {
+    const yes = await confirm({
+      title: "Mark as lost?",
+      body: `${t.bookTitle} ×${t.qty} won't return to stock, and a fee of ${money(t.unitPrice * t.qty)} is added to ${t.studentName}'s Fees.`,
+      confirmLabel: "Mark lost & charge", variant: "danger",
+    });
+    if (yes) await run(t.id, () => actions.giveBack(t.id, "lost"), "Marked lost — fee added.");
+  };
+  const cancelReq = async (t: LibTx) => {
+    const yes = await confirm({ title: "Cancel this request?", body: t.bookTitle, confirmLabel: "Cancel request", variant: "danger" });
+    if (yes) await run(t.id, () => actions.cancel(t.id), "Request cancelled.");
+  };
+
+  /* ---------------- transaction row ---------------- */
+  const TxRow = ({ t }: { t: LibTx }) => (
+    <div className="flex flex-wrap items-center gap-3 border-b border-mist px-4 py-3 last:border-b-0">
+      <Cover src={t.thumbnail} title={t.bookTitle} className="h-14 w-11 shrink-0 rounded-md" />
+      <div className="min-w-[160px] flex-1">
+        <p className="text-[13.5px] font-bold text-ink">{t.bookTitle} <span className="font-semibold text-soft">×{t.qty}</span></p>
+        <p className="text-[12px] text-soft">
+          {t.studentName} · {t.kind === "borrow" ? "Borrow" : t.kind === "purchase" ? "Purchase" : "Gift"}
+          {t.kind === "purchase" && ` · ${money(t.total)}`} · {when(t.createdAt)}
+        </p>
+        {t.note && <p className="mt-0.5 text-[12px] italic text-soft">“{t.note}”</p>}
+        {t.adminNote && <p className="mt-0.5 text-[12px] text-soft">Librarian: {t.adminNote}</p>}
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <Chip tone={t.overdue ? "rust" : STATUS_TONE[t.status]}>{t.overdue ? "Overdue" : STATUS_LABEL[t.status]}</Chip>
+        {t.status === "borrowed" && t.dueDate && <span className="text-[11.5px] text-soft">Due {when(t.dueDate)}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {mgr && t.status === "requested" && (<>
+          <Btn size="sm" onClick={() => setReview({ tx: t, decision: "approve" })}><Check className="h-3.5 w-3.5" /> Approve</Btn>
+          <Btn size="sm" variant="dangerSoft" onClick={() => setReview({ tx: t, decision: "reject" })}><X className="h-3.5 w-3.5" /> Decline</Btn>
+        </>)}
+        {mgr && t.status === "borrowed" && (<>
+          <Btn size="sm" variant="soft" busy={busyId === t.id} onClick={() => markReturned(t)}><Undo2 className="h-3.5 w-3.5" /> Returned</Btn>
+          <Btn size="sm" variant="dangerSoft" onClick={() => markLost(t)}><AlertTriangle className="h-3.5 w-3.5" /> Lost</Btn>
+        </>)}
+        {!mgr && t.status === "requested" && <Btn size="sm" variant="ghost" busy={busyId === t.id} onClick={() => cancelReq(t)}>Cancel</Btn>}
+        {!mgr && currentUser?.role === "guardian" && t.feeItemId && (
+          <Btn size="sm" variant="gold" onClick={() => nav("/guardian/fees")}><Wallet className="h-3.5 w-3.5" /> Pay in Fees</Btn>
+        )}
+      </div>
+    </div>
+  );
+
+  /* ---------------- paging ---------------- */
+  const Pager = ({ page: p, pageCount, setPage: sp }: { page: number; pageCount: number; setPage: (n: number) => void }) =>
+    pageCount > 1 ? (
+      <div className="mt-4 flex items-center justify-center gap-3 text-[12.5px] text-soft">
+        <Btn size="sm" variant="outline" disabled={p === 0} onClick={() => sp(p - 1)}>Previous</Btn>
+        <span>Page {p + 1} of {pageCount}</span>
+        <Btn size="sm" variant="outline" disabled={p + 1 >= pageCount} onClick={() => sp(p + 1)}>Next</Btn>
+      </div>
+    ) : null;
+
+  const s = summary.data;
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHead kicker="School" title="Library" sub={mgr ? "Manage books and stock, lend, sell or give books to students and families." : "Browse the school library — borrow or buy books for your child."}>
+        {mgr && <Btn onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn>}
+      </PageHead>
+
+      {mgr && (
+        <div className="anim-rise mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {summary.isPending ? <div className="col-span-full"><SkeletonCards n={4} /></div> : (<>
+            <Stat label="Titles" value={s?.titles ?? 0} sub={`${s?.copies ?? 0} copies owned`} tone="steel" icon={<LibraryIcon className="h-4.5 w-4.5" />} />
+            <Stat label="On the shelf" value={s?.available ?? 0} sub={`${money(s?.stockValue ?? 0)} stock value`} tone="pine" icon={<BookOpen className="h-4.5 w-4.5" />} />
+            <Stat label="On loan" value={s?.onLoan ?? 0} sub={`${s?.overdue ?? 0} overdue`} tone={(s?.overdue ?? 0) > 0 ? "rust" : "gold"} icon={<BookMarked className="h-4.5 w-4.5" />} />
+            <Stat label="Pending requests" value={s?.pending ?? 0} tone="gold" icon={<ShoppingCart className="h-4.5 w-4.5" />} onClick={() => setTab("requests")} />
+          </>)}
+        </div>
+      )}
+
+      <div className="mb-4"><Tabs tabs={tabs} active={tab} onChange={setTab} /></div>
+
+      {tab === "catalog" && (<>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+            <TextInput className="pl-9" placeholder="Search title, author or ISBN…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <Select className="w-auto" value={grade} onChange={(e) => setGrade(e.target.value)}>
+            <option value="">All grades</option>
+            {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
+          </Select>
+          {mgr && <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold text-soft"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>}
+        </div>
+
+        {books.isPending ? <SkeletonPanel rows={4} /> : books.isError ? (
+          <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load the library" body={errMsg(books.error)} action={<Btn onClick={() => books.refetch()}>Try again</Btn>} /></Panel>
+        ) : books.rows.length === 0 ? (
+          <Panel><EmptyState icon={<LibraryIcon className="h-5 w-5" />} title="No books found" body={mgr ? "Add your first book to start building the catalog." : "Nothing matches your search."} action={mgr ? <Btn onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn> : undefined} /></Panel>
+        ) : (
+          <div className="anim-rise grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {books.rows.map((b) => (
+              <Panel key={b.id} className={`flex gap-3 p-3 ${b.status === "archived" ? "opacity-60" : ""}`}>
+                <Cover src={b.thumbnail} title={b.title} className="h-32 w-24 shrink-0 rounded-lg" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <p className="line-clamp-2 text-[14px] font-bold leading-snug text-ink">{b.title}</p>
+                  {b.author && <p className="truncate text-[12px] text-soft">{b.author}</p>}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {b.grade && <Chip tone="steel">{b.grade}</Chip>}
+                    {b.status === "archived" && <Chip>Archived</Chip>}
+                  </div>
+                  <p className="mt-1.5 text-[14px] font-extrabold text-pine-800">{money(b.price)}</p>
+                  <div className="mt-1"><StockChip book={b} /></div>
+                  <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
+                    {canRequest && !mgr && b.status === "active" && (<>
+                      <Btn size="sm" variant="soft" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "borrow" })}>Borrow</Btn>
+                      <Btn size="sm" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "purchase" })}>Buy</Btn>
+                    </>)}
+                    {mgr && (<>
+                      <Btn size="sm" disabled={b.copiesAvailable < 1 || b.status !== "active"} onClick={() => setTransferBook(b)}><ArrowRightLeft className="h-3.5 w-3.5" /> Transfer</Btn>
+                      <Btn size="sm" variant="outline" onClick={() => setEditBook(b)}><Pencil className="h-3.5 w-3.5" /></Btn>
+                      <Btn size="sm" variant="dangerSoft" busy={busyId === b.id} onClick={() => removeBook(b)}><Trash2 className="h-3.5 w-3.5" /></Btn>
+                    </>)}
+                  </div>
+                </div>
+              </Panel>
+            ))}
+          </div>
+        )}
+        <Pager page={books.page} pageCount={books.pageCount} setPage={setPage} />
+      </>)}
+
+      {tab !== "catalog" && (<>
+        {tab === "loans" && (
+          <div className="mb-3 flex items-center gap-2 text-[12.5px]">
+            <Btn size="sm" variant={overdueOnly ? "outline" : "soft"} onClick={() => setOverdueOnly(false)}>All on loan</Btn>
+            <Btn size="sm" variant={overdueOnly ? "soft" : "outline"} onClick={() => setOverdueOnly(true)}>Overdue only</Btn>
+          </div>
+        )}
+        <Panel>
+          {txs.isPending ? <div className="p-4"><SkeletonPanel rows={4} /></div> : txs.isError ? (
+            <EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load" body={errMsg(txs.error)} action={<Btn onClick={() => txs.refetch()}>Try again</Btn>} />
+          ) : txs.rows.length === 0 ? (
+            <EmptyState icon={<BookMarked className="h-5 w-5" />} title={tab === "requests" ? "No pending requests" : tab === "loans" ? "Nothing on loan" : "No activity yet"} body={tab === "mine" ? "Books you borrow or buy for your children appear here." : "Activity will show up here."} />
+          ) : txs.rows.map((t) => <TxRow key={t.id} t={t} />)}
+        </Panel>
+        <Pager page={txs.page} pageCount={txs.pageCount} setPage={setTxPage} />
+      </>)}
+
+      {editBook && <BookModal book={editBook === "new" ? null : editBook} onClose={() => setEditBook(null)} />}
+      {requestFor && <RequestModal book={requestFor.book} kind={requestFor.kind} onClose={() => setRequestFor(null)} />}
+      {transferBook && <TransferModal book={transferBook} onClose={() => setTransferBook(null)} />}
+      {review && <ReviewModal tx={review.tx} decision={review.decision} onClose={() => setReview(null)} />}
+    </div>
+  );
+}
+
+/* ================= Add / edit book ================= */
+function BookModal({ book, onClose }: { book: Book | null; onClose: () => void }) {
+  const { toast } = useApp();
+  const actions = useLibraryActions();
+  const [f, setF] = useState({
+    title: book?.title ?? "", author: book?.author ?? "", isbn: book?.isbn ?? "", grade: book?.grade ?? "", subject: book?.subject ?? "",
+    description: book?.description ?? "", price: String(book?.price ?? ""), copies: String(book?.copiesTotal ?? 1), status: book?.status ?? "active",
+  });
+  const [thumb, setThumb] = useState<string | null>(book?.thumbnail ?? null);
+  const [thumbTouched, setThumbTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const out = book ? book.copiesTotal - book.copiesAvailable : 0;
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
+
+  const pick = async (file?: File) => {
+    if (!file) return;
+    try { setThumb(await fileToThumbnail(file)); setThumbTouched(true); } catch (e) { toast(errMsg(e), "warn"); }
+  };
+
+  const save = async () => {
+    if (!f.title.trim()) { toast("Title is required.", "warn"); return; }
+    const copies = Math.floor(Number(f.copies));
+    const price = Number(f.price || 0);
+    if (!Number.isFinite(copies) || copies < 0) { toast("Copies must be 0 or more.", "warn"); return; }
+    if (copies < out) { toast(`${out} cop${out === 1 ? "y is" : "ies are"} out — total can't be below that.`, "warn"); return; }
+    if (!Number.isFinite(price) || price < 0) { toast("Enter a valid price.", "warn"); return; }
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        id: book?.id ?? null, title: f.title, author: f.author, isbn: f.isbn, grade: f.grade, subject: f.subject,
+        description: f.description, price, copiesTotal: copies, status: f.status,
+      };
+      if (!book || thumbTouched) payload.thumbnail = thumb ?? "";
+      await actions.saveBook(payload);
+      toast(book ? "Book updated." : "Book added.", "ok");
+      onClose();
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal title={book ? "Edit book" : "Add book"} kicker="Library" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} onClick={save}>{book ? "Save changes" : "Add book"}</Btn></>}>
+      <div className="space-y-3">
+        <div className="flex items-start gap-3">
+          <Cover src={thumb} title="Cover" className="h-28 w-20 shrink-0 rounded-lg" />
+          <div className="flex-1">
+            <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Thumbnail</p>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-mist bg-card px-3 py-2 text-[12.5px] font-semibold text-ink hover:border-pine-400">
+              <ImagePlus className="h-4 w-4" /> {thumb ? "Change image" : "Upload image"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            {thumb && <Btn size="sm" variant="ghost" className="ml-2" onClick={() => { setThumb(null); setThumbTouched(true); }}>Remove</Btn>}
+            <p className="mt-1.5 text-[11.5px] text-soft">Resized automatically to a small thumbnail.</p>
+          </div>
+        </div>
+        <Field label="Title" required><TextInput value={f.title} onChange={set("title")} maxLength={200} /></Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Author"><TextInput value={f.author} onChange={set("author")} maxLength={200} /></Field>
+          <Field label="ISBN"><TextInput value={f.isbn} onChange={set("isbn")} maxLength={40} /></Field>
+          <Field label="Grade">
+            <Select value={f.grade} onChange={set("grade")}><option value="">Not set</option>{GRADES.map((g) => <option key={g} value={g}>{g}</option>)}</Select>
+          </Field>
+          <Field label="Subject"><TextInput value={f.subject} onChange={set("subject")} maxLength={80} /></Field>
+          <Field label="Price (ETB)"><TextInput type="number" min={0} step="0.01" value={f.price} onChange={set("price")} /></Field>
+          <Field label="Copies owned" hint={out > 0 ? `${out} currently out` : undefined}><TextInput type="number" min={out} step={1} value={f.copies} onChange={set("copies")} /></Field>
+        </div>
+        <Field label="Description"><TextArea rows={3} value={f.description} onChange={set("description")} maxLength={1000} /></Field>
+        {book && (
+          <Field label="Status">
+            <Select value={f.status} onChange={set("status")}><option value="active">Active — visible to families</option><option value="archived">Archived — hidden</option></Select>
+          </Field>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ================= Guardian: request borrow / buy ================= */
+function RequestModal({ book, kind, onClose }: { book: Book; kind: "borrow" | "purchase"; onClose: () => void }) {
+  const { toast } = useApp();
+  const actions = useLibraryActions();
+  const kids = useLibraryMyStudents(true);
+  const [studentId, setStudentId] = useState("");
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const list = kids.data ?? [];
+  const sid = studentId || list[0]?.id || "";
+  const maxQty = Math.max(1, Math.min(5, book.copiesAvailable));
+
+  const submit = async () => {
+    if (!sid) { toast("Choose who the book is for.", "warn"); return; }
+    setSaving(true);
+    try {
+      await actions.request({ bookId: book.id, studentId: sid, kind, qty, note });
+      toast("Request sent. You'll be notified when it's approved.", "ok");
+      onClose();
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal title={kind === "borrow" ? "Borrow this book" : "Buy this book"} kicker={book.title} onClose={onClose}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!sid} onClick={submit}>{kind === "borrow" ? "Request to borrow" : `Request to buy · ${money(book.price * qty)}`}</Btn></>}>
+      <div className="space-y-3">
+        <div className="flex gap-3">
+          <Cover src={book.thumbnail} title={book.title} className="h-24 w-[68px] shrink-0 rounded-lg" />
+          <div><p className="text-[13.5px] font-bold text-ink">{book.title}</p><p className="text-[12px] text-soft">{book.author}</p><div className="mt-1"><StockChip book={book} /></div></div>
+        </div>
+        <Field label="For">
+          {kids.isPending ? <p className="text-[12.5px] text-soft">Loading…</p> : list.length === 0 ? <p className="text-[12.5px] text-rust-700">No linked student found on your account.</p> : (
+            <Select value={sid} onChange={(e) => setStudentId(e.target.value)}>{list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</Select>
+          )}
+        </Field>
+        <Field label="Copies"><Select value={qty} onChange={(e) => setQty(Number(e.target.value))}>{Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
+        <Field label="Note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
+        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800">
+          {kind === "borrow" ? "The library will confirm your request and set a return date." : "When approved, the price is added to your child’s Fees — you can pay it from the Fees page."}
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+/* ================= Admin: transfer / lend / sell / give ================= */
+function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
+  const { toast } = useApp();
+  const actions = useLibraryActions();
+  const [kind, setKind] = useState<LibKind>("borrow");
+  const [qty, setQty] = useState(1);
+  const [due, setDue] = useState(isoIn(14));
+  const [note, setNote] = useState("");
+  const [find, setFind] = useState("");
+  const term = useDebounced(find);
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const students = useStudents({ search: term, pageSize: 6 });
+  const after = Math.max(0, book.copiesAvailable - qty);
+
+  const submit = async () => {
+    if (!picked) { toast("Choose a student.", "warn"); return; }
+    if (qty < 1 || qty > book.copiesAvailable) { toast(`Only ${book.copiesAvailable} available.`, "warn"); return; }
+    setSaving(true);
+    try {
+      const r = await actions.transfer({ bookId: book.id, studentId: picked.id, kind, qty, dueDate: kind === "borrow" ? due : null, note });
+      toast(`Done — ${r?.copiesAvailable ?? after} left on the shelf.`, "ok");
+      onClose();
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
+  };
+
+  const KINDS: { id: LibKind; label: string; hint: string }[] = [
+    { id: "borrow", label: "Lend", hint: "Returns to stock when handed back" },
+    { id: "purchase", label: "Sell", hint: `Adds ${money(book.price * qty)} to the student's Fees` },
+    { id: "gift", label: "Give", hint: "Free, permanent transfer" },
+  ];
+
+  return (
+    <Modal title="Transfer book" kicker={book.title} onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!picked} onClick={submit}>Transfer {qty} cop{qty === 1 ? "y" : "ies"}</Btn></>}>
+      <div className="space-y-3">
+        <div className="flex items-center gap-3 rounded-lg bg-pine-50 px-3 py-2">
+          <Cover src={book.thumbnail} title={book.title} className="h-12 w-9 shrink-0 rounded" />
+          <div className="flex-1 text-[12.5px]"><p className="font-bold text-ink">{book.title}</p><p className="text-soft">{book.copiesAvailable} on the shelf → <b className="text-pine-800">{after}</b> after this transfer</p></div>
+        </div>
+        <Field label="To (student / family)" required>
+          {picked ? (
+            <div className="flex items-center justify-between rounded-lg border border-pine-300 bg-pine-50 px-3 py-2 text-[13px] font-semibold text-pine-900">
+              {picked.name}<Btn size="sm" variant="ghost" onClick={() => setPicked(null)}>Change</Btn>
+            </div>
+          ) : (<>
+            <TextInput placeholder="Search student name or reg. no…" value={find} onChange={(e) => setFind(e.target.value)} />
+            <div className="mt-1.5 max-h-44 overflow-auto rounded-lg border border-mist">
+              {students.isPending ? <p className="p-3 text-[12.5px] text-soft">Searching…</p> : students.rows.length === 0 ? <p className="p-3 text-[12.5px] text-soft">No students found.</p> : students.rows.map((s) => (
+                <button key={s.student_id} type="button" onClick={() => setPicked({ id: s.student_id, name: s.full_name })}
+                  className="flex w-full cursor-pointer items-center justify-between border-b border-mist px-3 py-2 text-left text-[13px] last:border-b-0 hover:bg-pine-50">
+                  <span className="font-semibold text-ink">{s.full_name}</span><span className="text-[11.5px] text-soft">{s.reg_no}</span>
+                </button>
+              ))}
+            </div>
+          </>)}
+        </Field>
+        <Field label="Type">
+          <div className="grid grid-cols-3 gap-2">
+            {KINDS.map((k) => (
+              <button key={k.id} type="button" onClick={() => setKind(k.id)}
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${kind === k.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{k.label}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11.5px] text-soft">{KINDS.find((k) => k.id === kind)?.hint}</p>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Copies"><TextInput type="number" min={1} max={book.copiesAvailable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(book.copiesAvailable, Math.floor(Number(e.target.value) || 1))))} /></Field>
+          {kind === "borrow" && <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
+        </div>
+        <Field label="Note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+/* ================= Admin: approve / decline a request ================= */
+function ReviewModal({ tx, decision, onClose }: { tx: LibTx; decision: "approve" | "reject"; onClose: () => void }) {
+  const { toast } = useApp();
+  const actions = useLibraryActions();
+  const [note, setNote] = useState("");
+  const [due, setDue] = useState(isoIn(14));
+  const [saving, setSaving] = useState(false);
+  const approve = decision === "approve";
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await actions.review({ id: tx.id, decision, note, dueDate: approve && tx.kind === "borrow" ? due : null });
+      toast(approve ? "Approved — stock updated." : "Request declined.", "ok");
+      onClose();
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal title={approve ? "Approve request" : "Decline request"} kicker={tx.bookTitle} onClose={onClose}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant={approve ? "solid" : "danger"} busy={saving} onClick={submit}>{approve ? "Approve" : "Decline"}</Btn></>}>
+      <div className="space-y-3">
+        <p className="text-[13px] text-ink"><b>{tx.studentName}</b> — {tx.kind === "borrow" ? "borrow" : "buy"} ×{tx.qty}{tx.kind === "purchase" && ` (${money(tx.total)})`}</p>
+        {approve && tx.kind === "borrow" && <Field label="Return by"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
+        {approve && tx.kind === "purchase" && <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800">{money(tx.total)} will be added to the student’s Fees for the family to pay.</p>}
+        <Field label={approve ? "Note (optional)" : "Reason (shown to the family)"}><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
+      </div>
+    </Modal>
+  );
+}

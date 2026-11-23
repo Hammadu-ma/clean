@@ -877,6 +877,8 @@ export function notificationDestination(
     }
   }
 
+  if (notification.type === "library") return "/library";
+
   switch (notification.type) {
     case "message": {
       // Strongest link: the notification explicitly identifies the conversation.

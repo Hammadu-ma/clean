@@ -5,7 +5,7 @@ import {
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, Smartphone, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
-  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, UserMinus,
+  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, Coins, UserMinus,
 } from "lucide-react";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
@@ -76,6 +76,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/payroll", label: "Payroll", icon: <Wallet className="h-4 w-4" />, perm: "payroll.manage" },
         { to: "/my-payslips", label: "My payslips", icon: <Receipt className="h-4 w-4" />, perm: "payroll.view_self" },
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
+        { to: "/admin/expenses", label: "Expenses", icon: <Coins className="h-4 w-4" />, perm: "expenses.view" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },
         { to: "/admin/users", label: "Users & roles", icon: <ShieldCheck className="h-4 w-4" />, perm: "users.manage" },
         { to: "/admin/roles", label: "Roles & permissions", icon: <KeyRound className="h-4 w-4" />, perm: "roles.manage" },

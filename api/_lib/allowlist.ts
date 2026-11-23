@@ -269,6 +269,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     read: true,
     args: { p_from: { type: "date", optional: true }, p_to: { type: "date", optional: true } },
   },
+  get_staff_attendance_settings: { read: true, args: {} },
+  set_staff_attendance_settings: { read: false, rateLimit: 20, args: { p_reset_time: { type: "string", maxLength: 8 } } },
   mark_notifications_read: {
     read: false,
     args: { p_ids: { type: "string[]", optional: true } },

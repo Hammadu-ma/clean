@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
-import { Camera, CalendarCheck2, CheckCircle2, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
+import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -24,11 +24,56 @@ interface SummaryRow {
 interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_in_at: string | null }
 interface TokenInfo { day: string; token: string }
 interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
+/** The admin-set daily reset: when each attendance day starts, and which day that makes "today". */
+interface ResetSettings { reset_time: string; timezone: string; today: string; next_reset_at: string; now: string }
 
 const PENDING_KEY = "pending_checkin";
 
-/** Today's date at the school (Ethiopia is UTC+3 all year, no daylight saving). */
-const schoolToday = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+/** Midnight-based fallback (Ethiopia is UTC+3, no DST) — only used until the server has answered. */
+const midnightToday = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * The school day is decided by the SERVER from the admin's daily reset time, never from the
+ * device clock — otherwise a screen could think it is still yesterday (or already tomorrow).
+ * When the reset time passes this refetches on its own, so the screen starts fresh without a
+ * manual refresh: new day, new QR code, everyone back to "not scanned".
+ */
+function useSchoolDay(enabled: boolean) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["staff-att-settings"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: () => callRpc<ResetSettings>("get_staff_attendance_settings"),
+  });
+  const s = q.data;
+  const fetchedAt = q.dataUpdatedAt;
+  // server clock minus device clock, so a wrong phone clock can't shift the countdown
+  const skew = s ? Date.parse(s.now) - fetchedAt : 0;
+  const msUntilReset = () => (s ? Date.parse(s.next_reset_at) - (Date.now() + skew) : null);
+
+  useEffect(() => {
+    if (!s) return;
+    const wait = Math.max((Date.parse(s.next_reset_at) - (Date.now() + skew)), 0) + 1500;
+    const id = window.setTimeout(() => {
+      for (const k of ["staff-att-settings", "staff-att-token", "staff-att-day", "staff-att-summary", "staff-att-mine"]) {
+        void qc.invalidateQueries({ queryKey: [k] });
+      }
+    }, wait);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.next_reset_at, fetchedAt]);
+
+  return { settings: s, today: s?.today ?? midnightToday(), msUntilReset, settingsUnavailable: q.isError };
+}
+
+/** "3 h 12 min" / "45 min" */
+function fmtLeft(ms: number): string {
+  const mins = Math.max(Math.ceil(ms / 60_000), 0);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+}
 const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
 
@@ -45,6 +90,84 @@ function QrCanvas({ value, size }: { value: string; size: number }) {
   return <canvas ref={ref} width={size} height={size} className="rounded-lg border border-mist bg-white" style={{ width: size, height: size, maxWidth: "100%" }} />;
 }
 
+/* ------------------------------------------------ daily reset time (admin) */
+const RESET_PRESETS: [string, string][] = [["00:00", "Midnight"], ["04:00", "4:00 AM"], ["06:00", "6:00 AM"]];
+
+function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: ResetSettings | undefined; msUntilReset: () => number | null; unavailable: boolean }) {
+  const { toast } = useApp();
+  const { t } = useT();
+  const qc = useQueryClient();
+  const saved = settings?.reset_time ?? "00:00";
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => tick((n) => n + 1), 30_000); // keep the countdown fresh
+    return () => window.clearInterval(id);
+  }, []);
+
+  const save = useMutation({
+    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value }),
+    onSuccess: (data) => {
+      qc.setQueryData(["staff-att-settings"], data);
+      for (const k of ["staff-att-token", "staff-att-day", "staff-att-summary"]) void qc.invalidateQueries({ queryKey: [k] });
+      toast(`Attendance will now reset every day at ${data.reset_time}.`, "ok");
+    },
+    onError: (e) => toast(errText(e), "warn"),
+  });
+
+  const valid = /^([01]?\d|2[0-3]):[0-5]\d$/.test(value);
+  const dirty = valid && value !== saved && !unavailable;
+  const left = msUntilReset();
+
+  return (
+    <Panel className="p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700"><Clock className="h-4 w-4" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold text-ink">{t("Daily reset time")}</p>
+          <p className="text-[12.5px] leading-snug text-soft">{t("Attendance starts fresh at this time every day: a new QR code is issued and everyone shows as not scanned. Past days stay in the register.")}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <div className="w-36">
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Resets at")}</label>
+          <TextInput type="time" value={value} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        <Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn>
+        <div className="flex flex-wrap gap-1.5 sm:ml-2">
+          {RESET_PRESETS.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setValue(v)}
+              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${value === v ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-400"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {unavailable && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold-300 bg-gold-100/50 px-3 py-2 text-[12px] text-gold-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t("The daily reset needs the latest database update (0088). Until it is applied, attendance keeps resetting at midnight.")}</span>
+        </p>
+      )}
+
+      {settings && (
+        <p className="mt-3 text-[12px] text-soft">
+          {t("Current school day")}: <b className="text-ink">{fmtDate(settings.today)}</b>
+          {left != null && <> · {t("next reset in")} <b className="text-ink">{fmtLeft(left)}</b></>}
+          <span className="text-soft/80"> ({saved}, {settings.timezone})</span>
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 /* ------------------------------------------------------------ admin page */
 export function StaffAttendancePage() {
   const { db, currentUser, toast } = useApp();
@@ -53,9 +176,14 @@ export function StaffAttendancePage() {
   const confirm = useConfirm();
   const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
   const [tab, setTab] = useState<"qr" | "register" | "summary">("qr");
-  const [day, setDay] = useState(schoolToday());
-  const [from, setFrom] = useState(() => schoolToday().slice(0, 8) + "01");
-  const [to, setTo] = useState(schoolToday());
+  const { settings, today: schoolDay, msUntilReset, settingsUnavailable } = useSchoolDay(allowed);
+  // A date the admin picked by hand wins; otherwise follow the school day (so it flips at the reset).
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [pickedFrom, setPickedFrom] = useState<string | null>(null);
+  const [pickedTo, setPickedTo] = useState<string | null>(null);
+  const day = pickedDay ?? schoolDay;
+  const from = pickedFrom ?? schoolDay.slice(0, 8) + "01";
+  const to = pickedTo ?? schoolDay;
   const [full, setFull] = useState(false);
 
   const tokenQ = useQuery({
@@ -67,14 +195,14 @@ export function StaffAttendancePage() {
   const dayQ = useQuery({
     queryKey: ["staff-att-day", day],
     enabled: allowed,
-    refetchInterval: tab === "qr" || day === schoolToday() ? 15_000 : false,
+    refetchInterval: tab === "qr" || day === schoolDay ? 15_000 : false,
     queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: day }),
   });
   const todayQ = useQuery({
-    queryKey: ["staff-att-day", schoolToday()],
+    queryKey: ["staff-att-day", schoolDay],
     enabled: allowed && tab === "qr",
     refetchInterval: 15_000,
-    queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: schoolToday() }),
+    queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: schoolDay }),
   });
   const summaryQ = useQuery({
     queryKey: ["staff-att-summary", from, to],
@@ -174,6 +302,7 @@ export function StaffAttendancePage() {
               <Stat label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
               <Stat label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
             </div>
+            <ResetTimeCard settings={settings} msUntilReset={msUntilReset} unavailable={settingsUnavailable} />
             <Panel className="p-4 text-[13px] leading-relaxed text-soft">
               <p className="font-semibold text-ink">{t("How it works")}</p>
               <ol className="mt-2 list-decimal space-y-1 pl-5">
@@ -191,7 +320,7 @@ export function StaffAttendancePage() {
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-mist p-4">
             <div className="w-44">
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Date")}</label>
-              <TextInput type="date" value={day} max={schoolToday()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+              <TextInput type="date" value={day} max={schoolDay} onChange={(e) => e.target.value && setPickedDay(e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(["present", "late", "excused", "absent"] as Status[]).map((s) => (
@@ -224,7 +353,7 @@ export function StaffAttendancePage() {
                         <p className="text-[11px] capitalize text-soft">{r.role}</p>
                       </td>
                       <td className={tdCls()}>
-                        <Chip tone={STATUS_TONE[r.status]}>{!r.recorded ? (day === schoolToday() ? "Not scanned" : "Absent") : STATUS_LABEL[r.status]}</Chip>
+                        <Chip tone={STATUS_TONE[r.status]}>{!r.recorded ? (day === schoolDay ? "Not scanned" : "Absent") : STATUS_LABEL[r.status]}</Chip>
                       </td>
                       <td className={`${tdCls()} text-soft`}>
                         {r.recorded ? (r.method === "qr" ? `QR ${timeOf(r.checked_in_at)}` : `${t("Manual")}${r.checked_in_at ? " " + timeOf(r.checked_in_at) : ""}`) : "—"}
@@ -264,11 +393,11 @@ export function StaffAttendancePage() {
           <div className="flex flex-wrap items-end gap-3 border-b border-mist p-4">
             <div className="w-40">
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("From")}</label>
-              <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+              <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setPickedFrom(e.target.value)} />
             </div>
             <div className="w-40">
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("To")}</label>
-              <TextInput type="date" value={to} min={from} max={schoolToday()} onChange={(e) => e.target.value && setTo(e.target.value)} />
+              <TextInput type="date" value={to} min={from} max={schoolDay} onChange={(e) => e.target.value && setPickedTo(e.target.value)} />
             </div>
             <p className="pb-2 text-[11.5px] text-soft">{t("Only days when the QR was opened or attendance was recorded count as school days.")}</p>
           </div>
@@ -438,6 +567,8 @@ export function StaffCheckInPage() {
   const urlToken = params.get("t");
   const [token] = useState<string | null>(() => urlToken || (typeof sessionStorage !== "undefined" ? sessionStorage.getItem(PENDING_KEY) : null));
 
+  const { settings: resetSettings, today: schoolDay } = useSchoolDay(allowed);
+
   const mine = useQuery({
     queryKey: ["staff-att-mine"],
     enabled: allowed,
@@ -463,7 +594,7 @@ export function StaffCheckInPage() {
     return <AccessDenied required="staff_attendance.checkin" reason="Your account isn't set up for staff check-in. Ask an administrator." />;
   }
 
-  const todayRow = (mine.data ?? []).find((r) => r.day === schoolToday());
+  const todayRow = (mine.data ?? []).find((r) => r.day === schoolDay);
   const result = checkIn.data;
   const shownStatus: Status | null = result?.status ?? todayRow?.status ?? null;
   const shownTime = result?.checked_in_at ?? todayRow?.checked_in_at ?? null;
@@ -488,7 +619,7 @@ export function StaffCheckInPage() {
               {result && !result.already ? t("You're checked in") : t("You're already checked in today")}
             </p>
             <p className="mt-1 text-[13px] text-soft">
-              {t(STATUS_LABEL[shownStatus])}{shownTime ? ` · ${timeOf(shownTime)}` : ""} · {fmtDate(schoolToday())}
+              {t(STATUS_LABEL[shownStatus])}{shownTime ? ` · ${timeOf(shownTime)}` : ""} · {fmtDate(schoolDay)}
             </p>
           </>
         ) : (
@@ -499,6 +630,10 @@ export function StaffCheckInPage() {
           </>
         )}
       </Panel>
+
+      {resetSettings && (
+        <p className="mb-4 text-center text-[12px] text-soft">{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.</p>
+      )}
 
       {!(shownStatus && shownStatus !== "absent") && (
         <div className="mb-4 flex justify-center">

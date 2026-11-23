@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Paperclip, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet,
@@ -11,7 +11,7 @@ import {
 } from "../rbac";
 import type { Announcement, Audience, Conversation, SchoolEvent, User } from "../types";
 import { useDevicePush } from "../lib/push";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, ROLE_META, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 import { fileMessageReport, markConversationRead, sendMessage, useConversations, useMessages, useUsers, useMessageReports, reviewMessageReport, setConversationStatus, } from "../lib/api";
 import { formatCalendarDate } from "../lib/calendar";
@@ -425,6 +425,22 @@ function dateDividerLabel(day: string): string {
   if (d.getTime() === yest.getTime()) return tr("Yesterday");
   return formatCalendarDate(d, { day: true, month: "long", year: d.getFullYear() !== today.getFullYear() }, getLang());
 }
+const roleLabel = (role: string | undefined) => (role ? (ROLE_META as Record<string, { label: string } | undefined>)[role]?.label ?? role : "");
+const ROLE_ORDER = ["admin", "teacher", "guardian", "student"];
+const roleRank = (r: string) => { const i = ROLE_ORDER.indexOf(r); return i < 0 ? ROLE_ORDER.length : i; };
+/** Date bucket for the inbox: Today / Yesterday / This week / Earlier. */
+function inboxBucket(iso: string | undefined): string {
+  if (!iso) return "No messages yet";
+  const day = (d: Date) => d.toLocaleDateString("en-CA");
+  const now = new Date();
+  const d = new Date(iso);
+  if (day(d) === day(now)) return "Today";
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  if (day(d) === day(y)) return "Yesterday";
+  if (now.getTime() - d.getTime() < 7 * 86400_000) return "This week";
+  return "Earlier";
+}
+const BUCKET_ORDER = ["Today", "Yesterday", "This week", "Earlier", "No messages yet"];
 const fmtClock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 export function MessagesPage() {
@@ -441,6 +457,7 @@ export function MessagesPage() {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draft, setDraft] = useState("");
   const [inboxQuery, setInboxQuery] = useState("");
+  const [folder, setFolder] = useState<string>("all"); // all | unread | role:<role>
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const cancelLongPress = () => {
@@ -519,11 +536,28 @@ export function MessagesPage() {
   const relatedStudentName = activeConversation?.related_student_name ?? undefined;
   const totalUnread = rawConvs.reduce((n, c) => n + Number(c.unread ?? 0), 0);
 
-  const filteredConvs = convs.filter((c) => {
-    if (!inboxQuery.trim()) return true;
-    const raw = rawConvs.find((x) => x.id === c.id);
-    return String(raw?.peer?.name ?? "").toLowerCase().includes(inboxQuery.trim().toLowerCase());
-  });
+  const rawOf = (cid: string) => rawConvs.find((x) => x.id === cid);
+  const peerRoleOf = (c: Conversation): string => rawOf(c.id)?.peer?.role ?? "other";
+  const unreadCountOf = (c: Conversation) => Number(rawOf(c.id)?.unread ?? 0);
+  const folderCounts = {
+    unread: convs.filter((c) => unreadCountOf(c) > 0).length,
+    roles: Array.from(new Set(convs.map(peerRoleOf))).sort((a, b) => roleRank(a) - roleRank(b)),
+  };
+  const lastAt = (c: Conversation): string | undefined => rawOf(c.id)?.last_message?.at;
+
+  const filteredConvs = convs
+    .filter((c) => {
+      if (folder === "unread" && unreadCountOf(c) === 0) return false;
+      if (folder.startsWith("role:") && peerRoleOf(c) !== folder.slice(5)) return false;
+      if (!inboxQuery.trim()) return true;
+      const raw = rawOf(c.id);
+      const needle = inboxQuery.trim().toLowerCase();
+      return String(raw?.peer?.name ?? "").toLowerCase().includes(needle) || String(raw?.last_message?.body ?? "").toLowerCase().includes(needle) || String(raw?.related_student_name ?? "").toLowerCase().includes(needle);
+    })
+    .sort((a, b) => (lastAt(b) ?? "").localeCompare(lastAt(a) ?? ""));
+  const groups = BUCKET_ORDER
+    .map((label) => ({ label, items: filteredConvs.filter((c) => inboxBucket(lastAt(c)) === label) }))
+    .filter((g) => g.items.length);
 
   const openDirect = async (target: User) => {
     if (!currentUser || target.id === currentUser.id) return;
@@ -566,6 +600,15 @@ export function MessagesPage() {
     threadRows.push({ kind: "msg", key: m.id, m, grouped: m.senderId === lastSender });
     lastSender = m.senderId;
   }
+
+  const renderConv = (c: Conversation) => {
+              const raw = rawConvs.find((x) => x.id === c.id); const peer = peerToUser(raw?.peer); const last = raw?.last_message; const un = Number(raw?.unread ?? 0); const peerOnline = peer ? onlineUserIds.has(peer.id) : false;
+              return <li key={c.id}><button onClick={() => nav(`/messages/${c.id}`)} className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-pine-50/60 ${active?.id === c.id ? "bg-pine-50" : ""}`}>
+                <span className="relative shrink-0"><UserAvatar name={peer?.name ?? "?"} role={peer?.role ?? "admin"} size={40} />{peerOnline && <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-pine-500" />}</span>
+                <span className="min-w-0 flex-1"><span className="flex items-center justify-between"><span className={`truncate text-[13.5px] ${un ? "font-bold text-ink" : "font-semibold text-ink"}`}>{peer?.name ?? "—"}</span>{last?.at && <span className="ml-2 shrink-0 tnum text-[10.5px] text-soft">{timeAgo(last.at)}</span>}</span><span className={`block truncate text-[11.5px] ${un ? "font-semibold text-pine-800" : "text-soft"}`}>{last?.body ?? "No messages yet"}</span><span className="mt-0.5 block truncate text-[10.5px] text-soft/80">{roleLabel(peer?.role)}{raw?.related_student_name ? ` · about ${raw.related_student_name}` : ""}</span></span>
+                {un > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-pine-700 px-1.5 font-mono text-[10px] font-bold text-white">{un}</span>}
+              </button></li>;
+            };
 
   const threadHeader = active && (
     <div className="flex shrink-0 items-center gap-3 border-b border-mist bg-card/95 px-4 py-3 backdrop-blur-sm">
@@ -616,17 +659,23 @@ export function MessagesPage() {
     <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
       <Panel className={`anim-rise h-fit overflow-hidden ${active ? "hidden lg:block" : ""}`}>
         <div className="border-b border-mist bg-paper/60 px-4 py-3"><p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-soft">Inbox</p><div className="relative"><Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" /><input value={inboxQuery} onChange={(e) => setInboxQuery(e.target.value)} placeholder="Search chats…" className="w-full rounded-full border border-mist bg-card py-1.5 pl-8 pr-3 text-[12.5px] text-ink outline-none transition-shadow placeholder:text-soft/60 focus:border-pine-500 focus:ring-2 focus:ring-pine-500/20" /></div></div>
+        <div className="flex gap-1.5 overflow-x-auto border-b border-mist px-3 py-2" role="tablist" aria-label="Inbox folders">
+          {([["all", "All", convs.length], ["unread", "Unread", folderCounts.unread], ...folderCounts.roles.map((r) => [`role:${r}`, roleLabel(r), convs.filter((c) => peerRoleOf(c) === r).length])] as [string, string, number][]).map(([key, label, n]) => (
+            <button key={key} type="button" role="tab" aria-selected={folder === key} onClick={() => setFolder(key)}
+              className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${folder === key ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-300"}`}>
+              {label}<span className={`ml-1 font-mono text-[10px] ${key === "unread" && n > 0 ? "text-pine-700" : "text-soft/70"}`}>{n}</span>
+            </button>
+          ))}
+        </div>
         <ul className="max-h-[600px] divide-y divide-mist/70 overflow-y-auto">
           {conversationsQuery.isPending ? <li className="p-3"><SkeletonPanel rows={4} /></li> : <>
-            {filteredConvs.map((c) => {
-              const raw = rawConvs.find((x) => x.id === c.id); const peer = peerToUser(raw?.peer); const last = raw?.last_message; const un = Number(raw?.unread ?? 0); const peerOnline = peer ? onlineUserIds.has(peer.id) : false;
-              return <li key={c.id}><button onClick={() => nav(`/messages/${c.id}`)} className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-pine-50/60 ${active?.id === c.id ? "bg-pine-50" : ""}`}>
-                <span className="relative shrink-0"><UserAvatar name={peer?.name ?? "?"} role={peer?.role ?? "admin"} size={40} />{peerOnline && <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-pine-500" />}</span>
-                <span className="min-w-0 flex-1"><span className="flex items-center justify-between"><span className={`truncate text-[13.5px] ${un ? "font-bold text-ink" : "font-semibold text-ink"}`}>{peer?.name ?? "—"}</span>{last?.at && <span className="ml-2 shrink-0 tnum text-[10.5px] text-soft">{timeAgo(last.at)}</span>}</span><span className={`block truncate text-[11.5px] ${un ? "font-semibold text-pine-800" : "text-soft"}`}>{last?.body ?? "No messages yet"}</span></span>
-                {un > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-pine-700 px-1.5 font-mono text-[10px] font-bold text-white">{un}</span>}
-              </button></li>;
-            })}
-            {filteredConvs.length === 0 && <li className="px-4 py-10 text-center text-[12.5px] text-soft">{convs.length === 0 ? "No conversations yet." : "No chats match your search."}</li>}
+            {groups.map((g) => (
+              <Fragment key={g.label}>
+                <li className="sticky top-0 z-[1] bg-paper/95 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft backdrop-blur-sm">{g.label}<span className="ml-1.5 font-mono text-soft/70">{g.items.length}</span></li>
+                {g.items.map(renderConv)}
+              </Fragment>
+            ))}
+            {filteredConvs.length === 0 && <li className="px-4 py-10 text-center text-[12.5px] text-soft">{convs.length === 0 ? "No conversations yet." : folder === "unread" && !inboxQuery.trim() ? "You're all caught up." : "No chats match."}</li>}
           </>}
         </ul>
       </Panel>
@@ -641,16 +690,23 @@ function ContactPicker({ onClose, onPick }: { onClose: () => void; onPick: (u: U
   const { currentUser } = useApp();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
   useEffect(() => { const t = window.setTimeout(() => setDebouncedQ(q.trim()), 250); return () => window.clearTimeout(t); }, [q]);
   const query = useUsers({ search: debouncedQ || undefined, page: 0, pageSize: 100, anyYear: true });
   const users = useMemo(() => query.rows.filter((u) => u.id !== currentUser?.id).map((u: any) => ({
     id: u.id, name: u.full_name ?? u.username ?? "Unknown user", username: u.username ?? "", password: "", role: u.role ?? "student", roleId: u.role_def_id ?? u.role ?? "student", status: u.status ?? "active", email: u.email ?? undefined, phone: u.phone ?? undefined, createdAt: "",
   } as User)), [query.rows, currentUser?.id]);
+  const shownUsers = roleFilter ? users.filter((u) => u.role === roleFilter) : users;
+  const rolesPresent = Array.from(new Set(users.map((u) => u.role as string))).sort((x, y) => roleRank(x) - roleRank(y));
+  const groupedUsers = rolesPresent
+    .map((role) => ({ role, items: shownUsers.filter((u) => u.role === role).sort((x, y) => x.name.localeCompare(y.name)) }))
+    .filter((g) => g.items.length);
   return <Modal title="New message" kicker="Choose a connected person" onClose={onClose} wide footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
     <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" /><TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or username…" className="pl-9" /></div>
+    {rolesPresent.length > 1 && <div className="mt-3 flex flex-wrap gap-1.5">{([["", "Everyone", users.length], ...rolesPresent.map((r) => [r, roleLabel(r), users.filter((u) => u.role === r).length])] as [string, string, number][]).map(([key, label, n]) => <button key={key || "all"} type="button" onClick={() => setRoleFilter(key)} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${roleFilter === key ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-300"}`}>{label}<span className="ml-1 font-mono text-[10px] text-soft/70">{n}</span></button>)}</div>}
     <div className="mt-4 max-h-[420px] overflow-y-auto rounded-xl border border-mist"><ul className="divide-y divide-mist/70">
-      {query.isError ? <li className="p-8 text-center text-[12.5px] text-rust-800">Couldn't load contacts: {(query.error as Error)?.message || "please try again."}</li> : query.isPending ? <li className="p-5"><SkeletonRows rows={6} /></li> : users.map((u) => <li key={u.id}><button onClick={() => onPick(u)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-pine-50"><UserAvatar name={u.name} role={u.role} size={38} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-ink">{u.name}</span><span className="text-[11px] text-soft">@{u.username} · {u.role}</span></span><RoleBadge role={u.role} /></button></li>)}
-      {!query.isPending && !query.isError && users.length===0 && <li className="p-8 text-center text-[12.5px] text-soft">No people found in your permitted contact directory.</li>}
+      {query.isError ? <li className="p-8 text-center text-[12.5px] text-rust-800">Couldn't load contacts: {(query.error as Error)?.message || "please try again."}</li> : query.isPending ? <li className="p-5"><SkeletonRows rows={6} /></li> : shownUsers.length === 0 ? null : groupedUsers.map((g) => <Fragment key={g.role}><li className="sticky top-0 z-[1] bg-paper/95 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft backdrop-blur-sm">{roleLabel(g.role)}<span className="ml-1.5 font-mono text-soft/70">{g.items.length}</span></li>{g.items.map((u) => <li key={u.id}><button onClick={() => onPick(u)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-pine-50"><UserAvatar name={u.name} role={u.role} size={38} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-ink">{u.name}</span><span className="text-[11px] text-soft">@{u.username} · {u.role}</span></span><RoleBadge role={u.role} /></button></li>)}</Fragment>)}
+      {!query.isPending && !query.isError && shownUsers.length===0 && <li className="p-8 text-center text-[12.5px] text-soft">No people found in your permitted contact directory.</li>}
     </ul></div>
   </Modal>;
 }

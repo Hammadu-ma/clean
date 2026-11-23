@@ -33,7 +33,8 @@ export interface LibTx {
   bookTitle: string;
   thumbnail: string | null;
   grade: string | null;
-  studentId: string;
+  studentId: string | null;
+  staffId?: string | null;
   studentName: string;
   kind: LibKind;
   status: LibStatus;
@@ -56,6 +57,8 @@ export interface LibSummary {
 
 export interface FamilyChild { id: string; name: string; onLoan: number; owned: number }
 export interface Family { id: string; name: string; phone: string | null; children: FamilyChild[] }
+
+export interface StaffMember { id: string; name: string; role: string; phone: string | null; onLoan: number }
 
 interface Paged<T> { total: number; rows: T[] }
 
@@ -115,6 +118,17 @@ export function useLibraryFamilies(f: { search?: string; page?: number; pageSize
   return { ...q, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil((q.data?.total ?? 0) / pageSize)) };
 }
 
+export function useLibraryStaff(f: { search?: string; page?: number; pageSize?: number } = {}, enabled = true) {
+  const pageSize = f.pageSize ?? 30;
+  const page = f.page ?? 0;
+  const q = useQuery({
+    queryKey: ["library", "staff", f.search ?? "", page, pageSize],
+    enabled, staleTime: 30_000, placeholderData: keepPreviousData,
+    queryFn: () => rpc<Paged<StaffMember>>("library_list_staff", { p_search: f.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize }),
+  });
+  return { ...q, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil((q.data?.total ?? 0) / pageSize)) };
+}
+
 export function useLibraryMyStudents(enabled: boolean) {
   return useQuery({
     queryKey: ["library", "my-students"], enabled, staleTime: 5 * 60_000,
@@ -144,6 +158,9 @@ export function useLibraryActions() {
     },
     transferMany: async (a: { studentId: string; kind: LibKind; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string }) => {
       const r = await write<{ books: number; fees: number }>("library_transfer_many", { p_student_id: a.studentId, p_kind: a.kind, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(true); return r;
+    },
+    lendStaff: async (a: { staffId: string; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string }) => {
+      const r = await write<{ books: number }>("library_lend_staff", { p_staff_id: a.staffId, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(); return r;
     },
     giveBack: async (id: string, outcome: "returned" | "lost", note?: string) => {
       const r = await write("library_return", { p_id: id, p_outcome: outcome, p_note: note ?? null }); refresh(outcome === "lost"); return r;

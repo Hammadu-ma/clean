@@ -8,9 +8,9 @@ import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { useStudents } from "../lib/api";
 import {
-  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryFamilies, useLibraryMyStudents, useLibrarySummary, useLibraryTransactions,
+  GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useLibraryFamilies, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
 } from "../lib/library";
-import type { Book, Family, LibKind, LibTx } from "../lib/library";
+import type { Book, Family, LibKind, LibTx, StaffMember } from "../lib/library";
 import {
   Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
 } from "../ui";
@@ -81,6 +81,10 @@ export function LibraryPage() {
   const famQ = useDebounced(famSearch);
   const [famPage, setFamPage] = useState(0);
   const [giveFamily, setGiveFamily] = useState<Family | null>(null);
+  const [staffSearch, setStaffSearch] = useState("");
+  const staffQ = useDebounced(staffSearch);
+  const [staffPage, setStaffPage] = useState(0);
+  const [lendTo, setLendTo] = useState<StaffMember | null>(null);
 
   const [editBook, setEditBook] = useState<Book | "new" | null>(null);
   const [requestFor, setRequestFor] = useState<{ book: Book; kind: "borrow" | "purchase" } | null>(null);
@@ -90,12 +94,14 @@ export function LibraryPage() {
 
   useEffect(() => { setPage(0); }, [q, grade, showArchived]);
   useEffect(() => { setFamPage(0); }, [famQ]);
+  useEffect(() => { setStaffPage(0); }, [staffQ]);
   useEffect(() => { setTxPage(0); }, [tab, overdueOnly]);
 
   const books = useLibraryBooks({ search: q, grade, includeArchived: mgr && showArchived, page });
   const summary = useLibrarySummary(mgr);
   const txStatus = tab === "requests" ? "requested" : tab === "loans" ? (overdueOnly ? "overdue" : "borrowed") : "";
-  const txEnabled = tab !== "catalog" && tab !== "families";
+  const txEnabled = tab !== "catalog" && tab !== "families" && tab !== "staff";
+  const staffList = useLibraryStaff({ search: staffQ, page: staffPage }, mgr && tab === "staff");
   const families = useLibraryFamilies({ search: famQ, page: famPage }, mgr && tab === "families");
   const txs = useLibraryTransactions({ status: txStatus, page: txPage }, txEnabled);
 
@@ -105,6 +111,7 @@ export function LibraryPage() {
     ? [
         { id: "catalog", label: "Catalog", icon: <LibraryIcon className="h-3.5 w-3.5" /> },
         { id: "families", label: "Families", icon: <Users className="h-3.5 w-3.5" /> },
+        { id: "staff", label: "Staff" },
         { id: "requests", label: <>Requests{(summary.data?.pending ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-gold-400 px-1.5 text-[10.5px] font-bold text-pine-950">{summary.data?.pending}</span>}</> },
         { id: "loans", label: <>On loan{(summary.data?.overdue ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-rust-600 px-1.5 text-[10.5px] font-bold text-white">{summary.data?.overdue}</span>}</> },
         { id: "history", label: "History" },
@@ -235,7 +242,7 @@ export function LibraryPage() {
                       <Btn size="sm" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "purchase" })}>Buy</Btn>
                     </>)}
                     {mgr && (<>
-                      <Btn size="sm" disabled={b.copiesAvailable < 1 || b.status !== "active"} onClick={() => setTransferBook(b)}><ArrowRightLeft className="h-3.5 w-3.5" /> Transfer</Btn>
+                      <Btn size="sm" disabled={b.copiesAvailable < 1 || b.status !== "active"} onClick={() => setTransferBook(b)}><ArrowRightLeft className="h-3.5 w-3.5" /> Sell</Btn>
                       <Btn size="sm" variant="outline" onClick={() => setEditBook(b)}><Pencil className="h-3.5 w-3.5" /></Btn>
                       <Btn size="sm" variant="dangerSoft" busy={busyId === b.id} onClick={() => removeBook(b)}><Trash2 className="h-3.5 w-3.5" /></Btn>
                     </>)}
@@ -266,7 +273,7 @@ export function LibraryPage() {
                     <p className="truncate text-[14px] font-bold text-ink">{f.name}</p>
                     {f.phone && <p className="text-[12px] text-soft">{f.phone}</p>}
                   </div>
-                  <Btn size="sm" disabled={f.children.length === 0} onClick={() => setGiveFamily(f)}><Plus className="h-3.5 w-3.5" /> Add books</Btn>
+                  <Btn size="sm" disabled={f.children.length === 0} onClick={() => setGiveFamily(f)}><Plus className="h-3.5 w-3.5" /> Sell books</Btn>
                 </div>
                 <ul className="mt-2 space-y-1">
                   {f.children.map((c) => (
@@ -283,7 +290,32 @@ export function LibraryPage() {
         <Pager page={families.page} pageCount={families.pageCount} setPage={setFamPage} />
       </>)}
 
-      {tab !== "catalog" && tab !== "families" && (<>
+      {tab === "staff" && mgr && (<>
+        <div className="relative mb-4">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+          <TextInput className="pl-9" placeholder="Search a teacher or staff member…" value={staffSearch} onChange={(e) => setStaffSearch(e.target.value)} />
+        </div>
+        {staffList.isPending ? <SkeletonPanel rows={4} /> : staffList.isError ? (
+          <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load staff" body={errMsg(staffList.error)} action={<Btn onClick={() => staffList.refetch()}>Try again</Btn>} /></Panel>
+        ) : staffList.rows.length === 0 ? (
+          <Panel><EmptyState icon={<Users className="h-5 w-5" />} title="No staff found" body="Teachers and admins appear here." /></Panel>
+        ) : (
+          <div className="anim-rise grid grid-cols-1 gap-3 md:grid-cols-2">
+            {staffList.rows.map((m) => (
+              <Panel key={m.id} className="flex items-center justify-between gap-2 p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-bold text-ink">{m.name}</p>
+                  <p className="text-[12px] capitalize text-soft">{m.role} · {m.onLoan} on loan</p>
+                </div>
+                <Btn size="sm" onClick={() => setLendTo(m)}><Plus className="h-3.5 w-3.5" /> Lend books</Btn>
+              </Panel>
+            ))}
+          </div>
+        )}
+        <Pager page={staffList.page} pageCount={staffList.pageCount} setPage={setStaffPage} />
+      </>)}
+
+      {tab !== "catalog" && tab !== "families" && tab !== "staff" && (<>
         {tab === "loans" && (
           <div className="mb-3 flex items-center gap-2 text-[12.5px]">
             <Btn size="sm" variant={overdueOnly ? "outline" : "soft"} onClick={() => setOverdueOnly(false)}>All on loan</Btn>
@@ -301,6 +333,7 @@ export function LibraryPage() {
       </>)}
 
       {giveFamily && <FamilyBooksModal family={giveFamily} onClose={() => setGiveFamily(null)} />}
+      {lendTo && <FamilyBooksModal staff={lendTo} onClose={() => setLendTo(null)} />}
       {editBook && <BookModal book={editBook === "new" ? null : editBook} onClose={() => setEditBook(null)} />}
       {requestFor && <RequestModal book={requestFor.book} kind={requestFor.kind} onClose={() => setRequestFor(null)} />}
       {transferBook && <TransferModal book={transferBook} onClose={() => setTransferBook(null)} />}
@@ -459,9 +492,8 @@ function RequestModal({ book, kind, onClose }: { book: Book; kind: "borrow" | "p
 function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
   const { toast } = useApp();
   const actions = useLibraryActions();
-  const [kind, setKind] = useState<LibKind>("borrow");
+  const kind: LibKind = "purchase";
   const [qty, setQty] = useState(1);
-  const [due, setDue] = useState(isoIn(14));
   const [note, setNote] = useState("");
   const [find, setFind] = useState("");
   const term = useDebounced(find);
@@ -475,21 +507,17 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
     if (qty < 1 || qty > book.copiesAvailable) { toast(`Only ${book.copiesAvailable} available.`, "warn"); return; }
     setSaving(true);
     try {
-      const r = await actions.transfer({ bookId: book.id, studentId: picked.id, kind, qty, dueDate: kind === "borrow" ? due : null, note });
+      const r = await actions.transfer({ bookId: book.id, studentId: picked.id, kind, qty, dueDate: null, note });
       toast(`Done — ${r?.copiesAvailable ?? after} left on the shelf.`, "ok");
       onClose();
     } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
   };
 
-  const KINDS: { id: LibKind; label: string; hint: string }[] = [
-    { id: "borrow", label: "Lend", hint: "Returns to stock when handed back" },
-    { id: "purchase", label: "Sell", hint: `Adds ${money(book.price * qty)} to the student's Fees` },
-    { id: "gift", label: "Give", hint: "Free, permanent transfer" },
-  ];
+
 
   return (
-    <Modal title="Transfer book" kicker={book.title} onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!picked} onClick={submit}>Transfer {qty} cop{qty === 1 ? "y" : "ies"}</Btn></>}>
+    <Modal title="Sell book" kicker={book.title} onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!picked} onClick={submit}>Sell {qty} cop{qty === 1 ? "y" : "ies"}</Btn></>}>
       <div className="space-y-3">
         <div className="flex items-center gap-3 rounded-lg bg-pine-50 px-3 py-2">
           <Cover src={book.thumbnail} title={book.title} className="h-12 w-9 shrink-0 rounded" />
@@ -512,18 +540,9 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
             </div>
           </>)}
         </Field>
-        <Field label="Type">
-          <div className="grid grid-cols-3 gap-2">
-            {KINDS.map((k) => (
-              <button key={k.id} type="button" onClick={() => setKind(k.id)}
-                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${kind === k.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{k.label}</button>
-            ))}
-          </div>
-          <p className="mt-1 text-[11.5px] text-soft">{KINDS.find((k) => k.id === kind)?.hint}</p>
-        </Field>
+        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12.5px] text-soft">Sale — adds <b className="text-pine-800">{money(book.price * qty)}</b> to the student's Fees.</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Copies"><TextInput type="number" min={1} max={book.copiesAvailable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(book.copiesAvailable, Math.floor(Number(e.target.value) || 1))))} /></Field>
-          {kind === "borrow" && <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
         </div>
         <Field label="Note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
       </div>
@@ -564,11 +583,11 @@ function ReviewModal({ tx, decision, onClose }: { tx: LibTx; decision: "approve"
 
 
 /* ================= Add several books to one family ================= */
-function FamilyBooksModal({ family, onClose }: { family: Family; onClose: () => void }) {
+function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?: StaffMember; onClose: () => void }) {
   const { toast } = useApp();
   const actions = useLibraryActions();
-  const [childId, setChildId] = useState(family.children[0]?.id ?? "");
-  const [kind, setKind] = useState<LibKind>("gift");
+  const isStaff = !!staff;
+  const [childId, setChildId] = useState(family?.children[0]?.id ?? "");
   const [due, setDue] = useState(isoIn(14));
   const [note, setNote] = useState("");
   const [find, setFind] = useState("");
@@ -585,41 +604,36 @@ function FamilyBooksModal({ family, onClose }: { family: Family; onClose: () => 
   const setQty = (b: Book, qty: number) => setSel((p) => ({ ...p, [b.id]: { book: b, qty: Math.max(1, Math.min(b.copiesAvailable, qty || 1)) } }));
 
   const submit = async () => {
-    if (!childId) { toast("Choose a child.", "warn"); return; }
+    if (!isStaff && !childId) { toast("Choose a child.", "warn"); return; }
     if (chosen.length === 0) { toast("Choose at least one book.", "warn"); return; }
     setSaving(true);
     try {
-      const r = await actions.transferMany({ studentId: childId, kind, items: chosen.map((x) => ({ bookId: x.book.id, qty: x.qty })), dueDate: kind === "borrow" ? due : null, note });
-      toast(`${r?.books ?? chosen.length} book${chosen.length === 1 ? "" : "s"} added.`, "ok");
+      const items = chosen.map((x) => ({ bookId: x.book.id, qty: x.qty }));
+      const r = staff
+        ? await actions.lendStaff({ staffId: staff.id, items, dueDate: due, note })
+        : await actions.transferMany({ studentId: childId, kind: "purchase", items, dueDate: null, note });
+      toast(`${r?.books ?? chosen.length} book${chosen.length === 1 ? "" : "s"} ${isStaff ? "lent" : "sold"}.`, "ok");
       onClose();
     } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
   };
 
-  const KINDS: { id: LibKind; label: string }[] = [{ id: "gift", label: "Give" }, { id: "purchase", label: "Sell" }, { id: "borrow", label: "Lend" }];
-
   return (
-    <Modal title="Add books to family" kicker={family.name} onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={chosen.length === 0} onClick={submit}>Add {chosen.length || ""} book{chosen.length === 1 ? "" : "s"}</Btn></>}>
+    <Modal title={isStaff ? "Lend books to staff" : "Sell books to family"} kicker={staff?.name ?? family?.name} onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={chosen.length === 0} onClick={submit}>{isStaff ? "Lend" : "Sell"} {chosen.length || ""} book{chosen.length === 1 ? "" : "s"}</Btn></>}>
       <div className="space-y-3">
-        <Field label="For which child?" required>
-          <div className="flex flex-wrap gap-2">
-            {family.children.map((c) => (
-              <button key={c.id} type="button" onClick={() => setChildId(c.id)}
-                className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
-            ))}
-          </div>
-        </Field>
-        <Field label="Type">
-          <div className="grid grid-cols-3 gap-2">
-            {KINDS.map((k) => (
-              <button key={k.id} type="button" onClick={() => setKind(k.id)}
-                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${kind === k.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{k.label}</button>
-            ))}
-          </div>
-          {kind === "purchase" && <p className="mt-1 text-[11.5px] text-soft">A fee for each book is added to the family's Fees.</p>}
-        </Field>
-        {kind === "borrow" && <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
-        <Field label={`Books${chosen.length ? ` — ${chosen.length} selected${kind === "purchase" ? ` · ${money(total)}` : ""}` : ""}`}>
+        {family && (
+          <Field label="For which child?" required>
+            <div className="flex flex-wrap gap-2">
+              {family.children.map((c) => (
+                <button key={c.id} type="button" onClick={() => setChildId(c.id)}
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11.5px] text-soft">Sale only — a fee for each book is added to the family's Fees.</p>
+          </Field>
+        )}
+        {isStaff && <Field label="Return by"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
+        <Field label={`Books${chosen.length ? ` — ${chosen.length} selected${isStaff ? "" : ` · ${money(total)}`}` : ""}`}>
           <TextInput placeholder="Search books…" value={find} onChange={(e) => setFind(e.target.value)} />
           <div className="mt-1.5 max-h-64 overflow-auto rounded-lg border border-mist">
             {books.isPending ? <p className="p-3 text-[12.5px] text-soft">Loading…</p> : books.rows.length === 0 ? <p className="p-3 text-[12.5px] text-soft">No books found.</p> : books.rows.map((b) => {

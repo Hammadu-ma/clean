@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { jsPDF } from "jspdf";
 import { loadSchoolLogo, drawLogoTile } from "../lib/pdfLogo";
+import { printPdf } from "../lib/printPdf";
 import {
   Camera, Check, ChevronLeft, ChevronRight, CreditCard, Download, FileText, GraduationCap, ImagePlus,
   Printer, Trash2, Upload, User, Users, X,
@@ -491,80 +492,113 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
   const guardian = student.guardian;
   const photoUrl = useSignedUrl("student_photo", student.id, student.photo);
 
-  const downloadPdf = async () => {
-    let photoDataUrl: string | undefined;
-    if (student.photo) {
-      try {
-        photoDataUrl = student.photo.startsWith("data:")
-          ? student.photo
-          : await getDownloadDataUrl("student_photo", student.id, student.photo);
-      } catch {
-        toast("Couldn't load the student's photo — printing the card without it.", "warn");
-      }
+  type CardLogo = Awaited<ReturnType<typeof loadSchoolLogo>>;
+  const PINE: [number, number, number] = [22, 53, 42];
+  const GOLD: [number, number, number] = [226, 162, 29];
+  const INK: [number, number, number] = [27, 38, 32];
+  const CW = 85.6, CH = 54; // CR80 card, mm
+
+  const loadPhoto = async () => {
+    if (!student.photo) return undefined;
+    try {
+      return student.photo.startsWith("data:") ? student.photo : await getDownloadDataUrl("student_photo", student.id, student.photo);
+    } catch {
+      toast("Couldn't load the student's photo — printing the card without it.", "warn");
+      return undefined;
     }
+  };
 
-    const logo = await loadSchoolLogo(db.settings);
-    const W = 85.6, H = 54;
-    const doc = new jsPDF({ unit: "mm", format: [W, H], orientation: "landscape" });
-    const PINE: [number, number, number] = [22, 53, 42];
-    const GOLD: [number, number, number] = [226, 162, 29];
-    const INK: [number, number, number] = [27, 38, 32];
-
-    /* front */
-    doc.setFillColor(...PINE); doc.rect(0, 0, W, 15, "F");
-    doc.setFillColor(...GOLD); doc.rect(0, 15, W, 1.2, "F");
-    const frontLogo = drawLogoTile(doc, logo, 3, 2, 11);
-    const fcx = frontLogo ? (W + 14) / 2 : W / 2;
+  /** One card face drawn with its top-left corner at (ox, oy) mm. */
+  const drawFront = (doc: jsPDF, ox: number, oy: number, photoDataUrl: string | undefined, logo: CardLogo) => {
+    const W = CW;
+    doc.setFillColor(...PINE); doc.rect(ox, oy, W, 15, "F");
+    doc.setFillColor(...GOLD); doc.rect(ox, oy + 15, W, 1.2, "F");
+    const frontLogo = drawLogoTile(doc, logo, ox + 3, oy + 2, 11);
+    const fcx = ox + (frontLogo ? (W + 14) / 2 : W / 2);
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
     let fs = 9.5; doc.setFontSize(fs);
     while (fs > 6 && doc.getTextWidth(school.toUpperCase()) > W - 20) { fs -= 0.5; doc.setFontSize(fs); }
-    doc.text(school.toUpperCase(), fcx, 6.5, { align: "center" });
+    doc.text(school.toUpperCase(), fcx, oy + 6.5, { align: "center" });
     doc.setFont("helvetica", "normal"); doc.setFontSize(6);
-    doc.text("STUDENT IDENTITY CARD", fcx, 11, { align: "center" });
+    doc.text("STUDENT IDENTITY CARD", fcx, oy + 11, { align: "center" });
 
     if (photoDataUrl) {
       const fmt = photoDataUrl.includes("image/png") ? "PNG" : "JPEG";
-      try { doc.addImage(photoDataUrl, fmt, 6, 20, 21, 26); } catch { /* unsupported image */ }
+      try { doc.addImage(photoDataUrl, fmt, ox + 6, oy + 20, 21, 26); } catch { /* unsupported image */ }
     } else {
-      doc.setDrawColor(180, 190, 182); doc.setLineWidth(0.4); doc.rect(6, 20, 21, 26);
+      doc.setDrawColor(180, 190, 182); doc.setLineWidth(0.4); doc.rect(ox + 6, oy + 20, 21, 26);
       doc.setFontSize(7); doc.setTextColor(140, 150, 142);
-      doc.text("PHOTO", 16.5, 34, { align: "center" });
+      doc.text("PHOTO", ox + 16.5, oy + 34, { align: "center" });
     }
 
     doc.setTextColor(...INK);
     doc.setFont("helvetica", "bold"); doc.setFontSize(11);
-    doc.text(`${student.firstName} ${student.middleName} ${student.lastName}`, 31, 24);
+    doc.text(`${student.firstName} ${student.middleName} ${student.lastName}`, ox + 31, oy + 24);
     doc.setFont("courier", "bold"); doc.setFontSize(8); doc.setTextColor(...PINE);
-    doc.text(student.regId, 31, 29);
+    doc.text(student.regId, ox + 31, oy + 29);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...INK);
-    doc.text(placement, 31, 34);
-    doc.text(`Academic Year ${activeYear?.name ?? ""}`, 31, 38);
-    doc.text(student.gender, 31, 42);
+    doc.text(placement, ox + 31, oy + 34);
+    doc.text(`Academic Year ${activeYear?.name ?? ""}`, ox + 31, oy + 38);
+    doc.text(student.gender, ox + 31, oy + 42);
     doc.setFontSize(6); doc.setTextColor(120, 130, 122);
-    doc.text(`Valid thru ${activeYear?.end ?? ""}`, 31, 47);
+    doc.text(`Valid thru ${activeYear?.end ?? ""}`, ox + 31, oy + 47);
     doc.setFontSize(5.5);
-    doc.text(db.settings.motto, W / 2, 51.5, { align: "center" });
+    doc.text(db.settings.motto, ox + W / 2, oy + 51.5, { align: "center" });
+  };
 
-    /* back */
-    doc.addPage([W, H], "landscape");
-    doc.setFillColor(...PINE); doc.rect(0, 0, W, 8, "F");
-    const backLogo = drawLogoTile(doc, logo, 2, 1, 6);
+  const drawBack = (doc: jsPDF, ox: number, oy: number, logo: CardLogo) => {
+    const W = CW;
+    doc.setFillColor(...PINE); doc.rect(ox, oy, W, 8, "F");
+    const backLogo = drawLogoTile(doc, logo, ox + 2, oy + 1, 6);
     doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(7);
-    doc.text(school.toUpperCase(), backLogo ? (W + 8) / 2 : W / 2, 5, { align: "center" });
+    doc.text(school.toUpperCase(), ox + (backLogo ? (W + 8) / 2 : W / 2), oy + 5, { align: "center" });
     doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
-    doc.text("Guardian / Emergency Contact", 6, 14);
+    doc.text("Guardian / Emergency Contact", ox + 6, oy + 14);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7);
-    doc.text(`${guardian.relation}: ${guardian.father}`, 6, 19);
-    doc.text(`Phone: ${guardian.phone ?? "—"}`, 6, 23.5);
-    doc.text(`Address: ${(guardian.address || student.address || "—").slice(0, 60)}`, 6, 28);
-    doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(50, 44, 80, 44);
+    doc.text(`${guardian.relation}: ${guardian.father}`, ox + 6, oy + 19);
+    doc.text(`Phone: ${guardian.phone ?? "—"}`, ox + 6, oy + 23.5);
+    doc.text(`Address: ${(guardian.address || student.address || "—").slice(0, 60)}`, ox + 6, oy + 28);
+    doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
     doc.setFontSize(5.5); doc.setTextColor(120, 130, 122);
-    doc.text("Registrar signature", 65, 46.5, { align: "center" });
-    doc.text("If found, please return to the school office.", 6, 50);
+    doc.text("Registrar signature", ox + 65, oy + 46.5, { align: "center" });
+    doc.text("If found, please return to the school office.", ox + 6, oy + 50);
+  };
 
+  /** Card-sized PDF (page 1 front, page 2 back) — for card printers. */
+  const buildCardPdf = async () => {
+    const [photo, logo] = await Promise.all([loadPhoto(), loadSchoolLogo(db.settings)]);
+    const doc = new jsPDF({ unit: "mm", format: [CW, CH], orientation: "landscape" });
+    drawFront(doc, 0, 0, photo, logo);
+    doc.addPage([CW, CH], "landscape");
+    drawBack(doc, 0, 0, logo);
+    return doc;
+  };
+
+  /** A4 sheet with both faces at true CR80 size, ready to print on office paper and cut out. */
+  const buildSheetPdf = async () => {
+    const [photo, logo] = await Promise.all([loadPhoto(), loadSchoolLogo(db.settings)]);
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    const ox = (210 - CW) / 2, y1 = 28, y2 = y1 + CH + 16;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(120, 130, 122);
+    doc.text("Student ID card — print at 100% (actual size), then cut along the grey outline", 105, 16, { align: "center" });
+    doc.text("FRONT", ox, y1 - 2.5); doc.text("BACK", ox, y2 - 2.5);
+    drawFront(doc, ox, y1, photo, logo);
+    drawBack(doc, ox, y2, logo);
+    doc.setDrawColor(170, 178, 172); doc.setLineWidth(0.2);
+    doc.rect(ox, y1, CW, CH, "S"); doc.rect(ox, y2, CW, CH, "S");
+    return doc;
+  };
+
+  const downloadPdf = async () => {
+    const doc = await buildCardPdf();
     doc.save(`id-card-${student.regId}.pdf`);
     toast("ID card PDF downloaded.");
+  };
+
+  const printCard = async () => {
+    try { printPdf(await buildSheetPdf(), `id-card-${student.regId}.pdf`); }
+    catch { toast("Couldn't prepare the card for printing.", "warn"); }
   };
 
   return (
@@ -572,7 +606,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
       footer={
         <>
           <Btn variant="ghost" onClick={onClose}>Close</Btn>
-          {canExport && <Btn variant="soft" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Btn>}
+          {canExport && <Btn variant="soft" onClick={() => void printCard()}><Printer className="h-4 w-4" /> Print</Btn>}
           {canExport && <Btn variant="gold" onClick={downloadPdf}><Download className="h-4 w-4" /> Download PDF</Btn>}
         </>
       }>
@@ -634,7 +668,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
       </div>
       <p className="no-print mt-4 text-center text-[11px] text-soft">
         {!student.photo && <Chip tone="gold" className="mr-2"><Camera className="h-3 w-3" /> No photo on file — upload one in Edit</Chip>}
-        Use Download PDF for a print-ready CR80 card.
+        Print gives an A4 sheet with both sides at true card size; Download PDF gives card-size pages for a card printer.
       </p>
     </Modal>
   );

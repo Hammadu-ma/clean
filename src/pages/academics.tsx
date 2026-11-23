@@ -23,6 +23,7 @@ import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
 import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
+import { printPdf } from "../lib/printPdf";
 import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTermBanner, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
 import {
@@ -2644,7 +2645,7 @@ function ReportCardModal({ student, onClose, adminView }: { student: Student; on
   const canExport = currentUser?.role === "admin";
   return (
     <Modal title={fullName(student)} kicker="Report card" onClose={onClose} wide
-      footer={<><Btn variant="ghost" onClick={onClose}>Close</Btn>{canExport && <Btn onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Btn>}</>}>
+      footer={<><Btn variant="ghost" onClick={onClose}>Close</Btn></>}>
       <ReportCardBody student={student} publishedOnly={!adminView} />
     </Modal>
   );
@@ -2744,7 +2745,7 @@ async function exportReportCardXlsx(db: DB, student: Student, results: ReportRes
   downloadBlob(reportFileName(student, termLabel, detail, "xlsx"), blob);
 }
 
-async function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+async function buildReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
   const logo = await loadSchoolLogo(db.settings);
   const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
   const doc = newThemedDoc("portrait");
@@ -2778,7 +2779,18 @@ async function exportReportCardPdf(db: DB, student: Student, results: ReportResu
     y += 4;
   }
   drawSealWatermark(doc, logo);
-  doc.save(reportFileName(student, termLabel, detail, "pdf"));
+  return { doc, fileName: reportFileName(student, termLabel, detail, "pdf") };
+}
+
+async function exportReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+  const { doc, fileName } = await buildReportCardPdf(db, student, results, detail, termLabel);
+  doc.save(fileName);
+}
+
+/** Prints the exact PDF that Download produces. */
+async function printReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+  const { doc, fileName } = await buildReportCardPdf(db, student, results, detail, termLabel);
+  printPdf(doc, fileName);
 }
 
 const DETAIL_OPTIONS: { id: ReportDetail; label: string; hint: string; icon: ReactNode }[] = [
@@ -2810,6 +2822,14 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
   const termLabel = period || "All terms";
   const detailHint = DETAIL_OPTIONS.find((o) => o.id === detail)?.hint;
 
+  const print = async () => {
+    if (chosen.length === 0) return;
+    setBusy(true);
+    try { await printReportCardPdf(db, student, chosen, detail, termLabel); onClose(); }
+    catch { toast("Could not prepare the report for printing.", "warn"); }
+    finally { setBusy(false); }
+  };
+
   const download = async () => {
     if (chosen.length === 0) return;
     setBusy(true);
@@ -2834,6 +2854,7 @@ function ReportDownloadDialog({ db, student, results, periods, initialPeriod, in
       footer={<>
         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
         <span className="flex-1" />
+        {format === "pdf" && <Btn variant="soft" onClick={() => void print()} disabled={busy || chosen.length === 0}><Printer className="h-4 w-4" /> Print</Btn>}
         <Btn onClick={() => void download()} disabled={busy || chosen.length === 0}><FileDown className="h-4 w-4" /> {busy ? "Preparing…" : "Download"}</Btn>
       </>}
     >
@@ -2966,7 +2987,10 @@ function ReportCardBody({ student, publishedOnly }: { student: Student; publishe
         <Avatar student={student} size={40} />
         <div><p className="font-display font-bold text-ink">{fullName(student)}</p><p className="text-[11.5px] text-soft">{student.enrollment ? sectionShort(db, student.enrollment.classId, student.enrollment.sectionId) : "—"} · Reg. {student.regId}</p></div>
         {avg != null && <span className="text-right"><span className="block font-mono text-[20px] font-extrabold text-pine-800">{avg}%</span><span className="block text-[10.5px] font-semibold text-soft">{periodFilter ? `${periodFilter} average` : "overall average"}</span></span>}
-        {canExport && <div className="ml-auto"><Btn size="sm" variant="soft" onClick={() => setDownloadOpen(true)} disabled={results.length === 0}><FileDown className="h-3.5 w-3.5" /> Download</Btn></div>}
+        {canExport && <div className="ml-auto flex gap-2">
+          <Btn size="sm" variant="soft" onClick={() => { void printReportCardPdf(db, student, filteredResults, tab === "summary" ? "summary" : "detailed", periodFilter || "All terms").catch(() => {}); }} disabled={results.length === 0}><Printer className="h-3.5 w-3.5" /> Print</Btn>
+          <Btn size="sm" variant="soft" onClick={() => setDownloadOpen(true)} disabled={results.length === 0}><FileDown className="h-3.5 w-3.5" /> Download</Btn>
+        </div>}
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={[{ id: "summary", label: "Summary", icon: <FileBarChart2 className="h-3.5 w-3.5" /> }, { id: "detailed", label: "Detailed", icon: <Table2 className="h-3.5 w-3.5" /> }]} active={tab} onChange={(id) => setTab(id as any)} />

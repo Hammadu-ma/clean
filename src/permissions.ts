@@ -73,6 +73,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "events.manage", name: "Manage events", description: "Create and edit calendar events.", category: "Events" },
 
   { id: "users.manage", name: "Manage users", description: "Create accounts and assign roles.", category: "System" },
+  { id: "devices.manage", name: "Manage devices", description: "See every signed-in device, sign devices out and remove them from the list.", category: "System" },
   { id: "roles.manage", name: "Manage roles & permissions", description: "Create roles and change permission sets.", category: "System" },
   { id: "audit.view", name: "View audit log", description: "Read the security/activity audit trail.", category: "System" },
   { id: "settings.manage", name: "Manage settings", description: "Change school settings.", category: "System" },

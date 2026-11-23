@@ -728,6 +728,24 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_phone: { type: "string", optional: true, maxLength: 40 },
     },
   },
+  /* ---------- devices ---------- */
+  list_my_devices: { read: true, args: {} },
+  terminate_my_device: { read: false, rateLimit: 30, args: { p_session_id: { type: "string", maxLength: 64 } } },
+  terminate_other_devices: { read: false, rateLimit: 10, args: {} },
+  admin_list_devices: {
+    read: true,
+    args: {
+      p_user_id: { type: "string", optional: true, maxLength: 64 },
+      p_status: { type: "string", optional: true, maxLength: 10 },
+      p_search: { type: "string", optional: true, maxLength: 100 },
+      p_limit: LIMIT,
+      p_offset: OFFSET,
+    },
+  },
+  admin_terminate_device: { read: false, rateLimit: 60, args: { p_session_id: { type: "string", maxLength: 64 } } },
+  admin_remove_device: { read: false, rateLimit: 60, args: { p_session_id: { type: "string", maxLength: 64 } } },
+  admin_terminate_user_devices: { read: false, rateLimit: 20, args: { p_user_id: { type: "string", maxLength: 64 } } },
+  bulk_create_user_accounts: { read: false, rateLimit: 20, args: { p_payload: { type: "json", maxKeys: 2 } } },
   delete_user_account: { read: false, rateLimit: 20, args: { p_id: { type: "string", maxLength: 64 } } },
   delete_student: { read: false, rateLimit: 20, args: { p_student_id: { type: "string", maxLength: 128 } } },
   change_user_password: {

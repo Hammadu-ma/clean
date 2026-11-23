@@ -1,9 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { env, originAllowed } from "../_lib/env";
-import { adminClient } from "../_lib/supabase";
+import { adminClient, userClient } from "../_lib/supabase";
 import { clientIp, fail, json, methodGuard, readJson } from "../_lib/http";
 import { newCsrfToken, sessionCookies, withCookies } from "../_lib/cookies";
 import { hasSharedLimiter, rateLimit } from "../_lib/ratelimit";
+import { parseDevice } from "../_lib/device";
 
 export const config = { runtime: "edge" };
 
@@ -123,6 +124,14 @@ export default async function handler(req: Request): Promise<Response> {
     if (!me || me.status !== "active") {
       await auth.auth.signOut();
       return fail("unauthenticated", GENERIC);
+    }
+
+    // Tell the Devices screen which device this is. Runs as the user (no
+    // service role) and must never get in the way of signing in.
+    try {
+      await userClient(data.session.access_token).rpc("register_device_session", { p_info: parseDevice(req) });
+    } catch (e) {
+      console.warn("[login] device registration failed:", e instanceof Error ? e.message : e);
     }
 
     const csrf = newCsrfToken();

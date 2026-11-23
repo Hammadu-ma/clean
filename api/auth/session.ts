@@ -1,6 +1,12 @@
 import { fail, json, methodGuard } from "../_lib/http";
 import { newCsrfToken, readTokens, sessionCookies, withCookies } from "../_lib/cookies";
 import { authenticate, refreshSession, userClient } from "../_lib/supabase";
+import { parseDevice } from "../_lib/device";
+
+/** Best effort: record this device as active. Never blocks or fails the request. */
+async function reportDevice(db: ReturnType<typeof userClient>, req: Request) {
+  try { await db.rpc("register_device_session", { p_info: parseDevice(req) }); } catch { /* ignore */ }
+}
 
 export const config = { runtime: "edge" };
 
@@ -47,6 +53,7 @@ export default async function handler(req: Request): Promise<Response> {
             .maybeSingle();
 
           if (me?.status === "active") {
+            await reportDevice(ctx.db, req);
             const csrf = newCsrfToken();
             return withCookies(
               json({ ok: true, profile: me, csrfToken: csrf }),
@@ -73,6 +80,7 @@ export default async function handler(req: Request): Promise<Response> {
     if (error || !data) return json({ ok: true, profile: null });
     if (data.status !== "active") return fail("forbidden", "This account has been disabled.");
 
+    await reportDevice(ctx.db, req);
     return json({ ok: true, profile: data });
   }
 
@@ -93,6 +101,8 @@ export default async function handler(req: Request): Promise<Response> {
   if (!me || me.status !== "active") {
     return fail("forbidden", "This account has been disabled.");
   }
+
+  await reportDevice(db, req);
 
   // The CSRF token is rotated with the session, so a token captured from an
   // earlier session can't be replayed against a new one.

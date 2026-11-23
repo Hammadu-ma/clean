@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Banknote, Bell, CalendarCheck2, QrCode, ScanLine, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
+  Banknote, Bell, CalendarCheck2, QrCode, ScanLine, Smartphone, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
   AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, UserMinus,
@@ -84,7 +84,7 @@ const NAV: Record<Role, NavGroup[]> = {
       ],
     },
     { group: "Communication", items: [...COMM_ITEMS, { to: "/moderation", label: "Moderation", icon: <ShieldAlert className="h-4 w-4" />, perm: "communication.moderate" }] },
-    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }] },
+    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }, { to: "/devices", label: "Devices", icon: <Smartphone className="h-4 w-4" /> }] },
   ],
   teacher: [
     { group: "Overview", items: [{ to: "/teacher/dashboard", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> }] },
@@ -105,7 +105,7 @@ const NAV: Record<Role, NavGroup[]> = {
       ],
     },
     { group: "Communication", items: COMM_ITEMS },
-    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }] },
+    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }, { to: "/devices", label: "Devices", icon: <Smartphone className="h-4 w-4" /> }] },
   ],
   student: [
     { group: "Overview", items: [{ to: "/student/dashboard", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> }] },
@@ -122,7 +122,7 @@ const NAV: Record<Role, NavGroup[]> = {
       ],
     },
     { group: "Communication", items: COMM_ITEMS },
-    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }] },
+    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }, { to: "/devices", label: "Devices", icon: <Smartphone className="h-4 w-4" /> }] },
   ],
   guardian: [
     { group: "Overview", items: [{ to: "/guardian/dashboard", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> }] },
@@ -140,7 +140,7 @@ const NAV: Record<Role, NavGroup[]> = {
       ],
     },
     { group: "Communication", items: COMM_ITEMS },
-    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }] },
+    { group: "Account", items: [{ to: "/profile", label: "My profile", icon: <User className="h-4 w-4" /> }, { to: "/devices", label: "Devices", icon: <Smartphone className="h-4 w-4" /> }] },
   ],
 };
 

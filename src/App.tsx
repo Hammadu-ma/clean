@@ -58,6 +58,8 @@ const { StaffAttendancePage, StaffCheckInPage, StaffQrFullscreenPage } = staffAt
 
 const payroll = named(() => import("./pages/payroll"));
 const { PayrollPage, MyPayslipsPage } = payroll;
+const devices = named(() => import("./pages/devices"));
+const { DevicesPage } = devices;
 
 const communication = named(() => import("./pages/communication"));
 const { AnnouncementsPage, CommShell, EventsPage, MessagesPage, ModerationPage, NotificationsPage } = communication;
@@ -147,6 +149,7 @@ export default function App() {
             <Route path="/notifications" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="Any signed-in user"><CommShell tab="notifications"><NotificationsPage /></CommShell></Guard>} />
             <Route path="/events" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="Any signed-in user"><CommShell tab="events"><EventsPage /></CommShell></Guard>} />
             <Route path="/moderation" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="communication.moderate permission"><ModerationPage /></Guard>} />
+            <Route path="/devices" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="Any signed-in user"><DevicesPage /></Guard>} />
             <Route path="/profile" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="Any signed-in user"><ProfilePage /></Guard>} />
 
             {/*

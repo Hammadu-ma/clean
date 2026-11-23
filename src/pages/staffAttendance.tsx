@@ -25,7 +25,7 @@ interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_
 interface TokenInfo { day: string; token: string }
 interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
 /** The admin-set daily reset: when each attendance day starts, and which day that makes "today". */
-interface ResetSettings { reset_time: string; timezone: string; today: string; next_reset_at: string; now: string }
+interface ResetSettings { reset_time: string; checkin_end?: string | null; checkin_open?: boolean; timezone: string; today: string; next_reset_at: string; now: string }
 
 const PENDING_KEY = "pending_checkin";
 
@@ -100,6 +100,9 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
   const saved = settings?.reset_time ?? "00:00";
   const [value, setValue] = useState(saved);
   useEffect(() => setValue(saved), [saved]);
+  const savedEnd = settings?.checkin_end ?? "";
+  const [endValue, setEndValue] = useState(savedEnd);
+  useEffect(() => setEndValue(savedEnd), [savedEnd]);
   const [, tick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => tick((n) => n + 1), 30_000); // keep the countdown fresh
@@ -107,17 +110,20 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
   }, []);
 
   const save = useMutation({
-    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value }),
+    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value, p_checkin_end: endValue }),
     onSuccess: (data) => {
       qc.setQueryData(["staff-att-settings"], data);
       for (const k of ["staff-att-token", "staff-att-day", "staff-att-summary"]) void qc.invalidateQueries({ queryKey: [k] });
-      toast(`Attendance will now reset every day at ${data.reset_time}.`, "ok");
+      toast(data.checkin_end
+        ? `Attendance runs ${data.reset_time} to ${data.checkin_end} every day.`
+        : `Attendance will now start every day at ${data.reset_time}.`, "ok");
     },
     onError: (e) => toast(errText(e), "warn"),
   });
 
   const valid = /^([01]?\d|2[0-3]):[0-5]\d$/.test(value);
-  const dirty = valid && value !== saved && !unavailable;
+  const endValid = endValue === "" || (/^([01]?\d|2[0-3]):[0-5]\d$/.test(endValue) && endValue !== value);
+  const dirty = valid && endValid && (value !== saved || endValue !== savedEnd) && !unavailable;
   const left = msUntilReset();
 
   return (
@@ -125,15 +131,19 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700"><Clock className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-ink">{t("Daily reset time")}</p>
-          <p className="text-[12.5px] leading-snug text-soft">{t("Attendance starts fresh at this time every day: a new QR code is issued and everyone shows as not scanned. Past days stay in the register.")}</p>
+          <p className="text-[13px] font-semibold text-ink">{t("Attendance hours")}</p>
+          <p className="text-[12.5px] leading-snug text-soft">{t("Attendance starts fresh at the start time every day: a new QR code is issued and everyone shows as not scanned. Check-in closes at the end time, after which scanning is refused (admins can still mark staff manually). Leave the end empty to keep check-in open all day.")}</p>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div className="w-36">
-          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Resets at")}</label>
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Starts at")}</label>
           <TextInput type="time" value={value} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        <div className="w-36">
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Ends at")}</label>
+          <TextInput type="time" value={endValue} onChange={(e) => setEndValue(e.target.value)} />
         </div>
         <Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn>
         <div className="flex flex-wrap gap-1.5 sm:ml-2">
@@ -161,7 +171,8 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
         <p className="mt-3 text-[12px] text-soft">
           {t("Current school day")}: <b className="text-ink">{fmtDate(settings.today)}</b>
           {left != null && <> · {t("next reset in")} <b className="text-ink">{fmtLeft(left)}</b></>}
-          <span className="text-soft/80"> ({saved}, {settings.timezone})</span>
+          <span className="text-soft/80"> ({saved}{savedEnd ? ` – ${savedEnd}` : ""}, {settings.timezone})</span>
+          {savedEnd && settings.checkin_open === false && <> · <b className="text-rust">{t("check-in is closed now")}</b></>}
         </p>
       )}
     </Panel>
@@ -633,7 +644,12 @@ export function StaffCheckInPage() {
       </Panel>
 
       {resetSettings && (
-        <p className="mb-4 text-center text-[12px] text-soft">{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.</p>
+        <p className="mb-4 text-center text-[12px] text-soft">
+          {resetSettings.checkin_end
+            ? <>{t("Check-in is open every day from")} <b className="text-ink">{resetSettings.reset_time}</b> {t("to")} <b className="text-ink">{resetSettings.checkin_end}</b>.</>
+            : <>{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.</>}
+          {resetSettings.checkin_end && resetSettings.checkin_open === false && <> <b className="text-rust">{t("Check-in is closed right now.")}</b></>}
+        </p>
       )}
 
       {!(shownStatus && shownStatus !== "absent") && (

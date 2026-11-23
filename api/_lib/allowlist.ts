@@ -270,7 +270,11 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     args: { p_from: { type: "date", optional: true }, p_to: { type: "date", optional: true } },
   },
   get_staff_attendance_settings: { read: true, args: {} },
-  set_staff_attendance_settings: { read: false, rateLimit: 20, args: { p_reset_time: { type: "string", maxLength: 8 } } },
+  set_staff_attendance_settings: {
+    read: false,
+    rateLimit: 20,
+    args: { p_reset_time: { type: "string", maxLength: 8 }, p_checkin_end: { type: "string", optional: true, maxLength: 8 } },
+  },
   /* Library inventory (0090) */
   library_list_books: { read: true, rateLimit: 240, args: { p_search: SEARCH, p_grade: { type: "string", optional: true, maxLength: 40 }, p_include_archived: { type: "boolean", optional: true }, p_limit: LIMIT, p_offset: OFFSET } },
   library_list_transactions: { read: true, rateLimit: 240, args: { p_status: { type: "string", optional: true, maxLength: 20 }, p_student_id: { type: "string", optional: true, maxLength: 128 }, p_book_id: { type: "string", optional: true, maxLength: 64 }, p_limit: LIMIT, p_offset: OFFSET } },

@@ -270,7 +270,13 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     args: { p_from: { type: "date", optional: true }, p_to: { type: "date", optional: true } },
   },
   get_staff_attendance_settings: { read: true, args: {} },
-  set_staff_attendance_settings: { read: false, rateLimit: 20, args: { p_reset_time: { type: "string", maxLength: 8 } } },
+  set_staff_attendance_settings: { read: false, rateLimit: 20, args: {
+      p_reset_time: { type: "string", maxLength: 8 },
+      p_scan_start: { type: "string", optional: true, maxLength: 8 },
+      p_scan_end: { type: "string", optional: true, maxLength: 8 },
+      p_late_end: { type: "string", optional: true, maxLength: 8 },
+    },
+  },
   /* Staff payroll (0097) */
   get_payroll_staff: { read: true, args: {} },
   set_staff_pay: {

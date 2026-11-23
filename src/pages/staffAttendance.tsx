@@ -25,7 +25,7 @@ interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_
 interface TokenInfo { day: string; token: string }
 interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
 /** The admin-set daily reset: when each attendance day starts, and which day that makes "today". */
-interface ResetSettings { reset_time: string; timezone: string; today: string; next_reset_at: string; now: string }
+interface ResetSettings { reset_time: string; scan_start: string | null; scan_end: string | null; late_end: string | null; timezone: string; today: string; next_reset_at: string; now: string }
 
 const PENDING_KEY = "pending_checkin";
 
@@ -100,6 +100,11 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
   const saved = settings?.reset_time ?? "00:00";
   const [value, setValue] = useState(saved);
   useEffect(() => setValue(saved), [saved]);
+  const sStart = settings?.scan_start ?? "", sEnd = settings?.scan_end ?? "", sLate = settings?.late_end ?? "";
+  const [start, setStart] = useState(sStart);
+  const [end, setEnd] = useState(sEnd);
+  const [late, setLate] = useState(sLate);
+  useEffect(() => { setStart(sStart); setEnd(sEnd); setLate(sLate); }, [sStart, sEnd, sLate]);
   const [, tick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => tick((n) => n + 1), 30_000); // keep the countdown fresh
@@ -107,17 +112,18 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
   }, []);
 
   const save = useMutation({
-    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value }),
+    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value, p_scan_start: start, p_scan_end: end, p_late_end: late }),
     onSuccess: (data) => {
       qc.setQueryData(["staff-att-settings"], data);
       for (const k of ["staff-att-token", "staff-att-day", "staff-att-summary"]) void qc.invalidateQueries({ queryKey: [k] });
-      toast(`Attendance will now reset every day at ${data.reset_time}.`, "ok");
+      toast(`Saved. Attendance resets daily at ${data.reset_time}.`, "ok");
     },
     onError: (e) => toast(errText(e), "warn"),
   });
 
-  const valid = /^([01]?\d|2[0-3]):[0-5]\d$/.test(value);
-  const dirty = valid && value !== saved && !unavailable;
+  const re = /^([01]?\d|2[0-3]):[0-5]\d$/;
+  const valid = re.test(value) && [start, end, late].every((x) => x === "" || re.test(x));
+  const dirty = valid && (value !== saved || start !== sStart || end !== sEnd || late !== sLate) && !unavailable;
   const left = msUntilReset();
 
   return (
@@ -135,7 +141,6 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
           <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Resets at")}</label>
           <TextInput type="time" value={value} onChange={(e) => setValue(e.target.value)} />
         </div>
-        <Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn>
         <div className="flex flex-wrap gap-1.5 sm:ml-2">
           {RESET_PRESETS.map(([v, label]) => (
             <button
@@ -148,6 +153,26 @@ function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: Rese
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="mt-4 border-t border-mist pt-3">
+        <p className="text-[13px] font-semibold text-ink">{t("Check-in times")}</p>
+        <p className="text-[12.5px] leading-snug text-soft">{t("Staff can scan from the start time. Scans up to the on-time end are Present; scans in the late range are marked Late; outside these times scanning is rejected. Leave a field empty for no limit.")}</p>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Check-in starts")}</label>
+            <TextInput type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("On-time ends")}</label>
+            <TextInput type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Late ends")}</label>
+            <TextInput type="time" value={late} onChange={(e) => setLate(e.target.value)} disabled={!end} />
+          </div>
+        </div>
+        <div className="mt-3"><Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn></div>
       </div>
 
       {unavailable && (
@@ -633,7 +658,8 @@ export function StaffCheckInPage() {
       </Panel>
 
       {resetSettings && (
-        <p className="mb-4 text-center text-[12px] text-soft">{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.</p>
+        <p className="mb-4 text-center text-[12px] text-soft">{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.
+          {resetSettings.scan_start || resetSettings.scan_end ? <> {t("Check-in")}: <b className="text-ink">{resetSettings.scan_start ?? "—"}–{resetSettings.scan_end ?? "—"}</b>{resetSettings.late_end ? <> · {t("late until")} <b className="text-ink">{resetSettings.late_end}</b></> : null}.</> : null}</p>
       )}
 
       {!(shownStatus && shownStatus !== "absent") && (

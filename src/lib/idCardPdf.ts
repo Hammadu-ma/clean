@@ -1,0 +1,136 @@
+import { jsPDF } from "jspdf";
+import type { Student } from "../types";
+import { drawLogoTile, type PdfLogo } from "./pdfLogo";
+
+/** ISO/IEC 7810 ID-1 (CR80) card, mm. */
+export const CARD_W = 85.6;
+export const CARD_H = 53.98;
+
+export interface CardData {
+  student: Student;
+  school: string;
+  motto: string;
+  placement: string;
+  yearName: string;
+  validThru: string;
+  /** Photo as a JPEG/PNG data URL (already downsized). */
+  photo?: string;
+}
+
+const PINE: [number, number, number] = [22, 53, 42];
+const GOLD: [number, number, number] = [226, 162, 29];
+const INK: [number, number, number] = [27, 38, 32];
+const GREY: [number, number, number] = [120, 130, 122];
+
+/** Front face with its top-left corner at (ox, oy) mm. */
+export function drawCardFront(doc: jsPDF, ox: number, oy: number, d: CardData, logo: PdfLogo | null) {
+  const W = CARD_W, s = d.student;
+  doc.setFillColor(255, 255, 255); doc.rect(ox, oy, W, CARD_H, "F");
+  doc.setFillColor(...PINE); doc.rect(ox, oy, W, 15, "F");
+  doc.setFillColor(...GOLD); doc.rect(ox, oy + 15, W, 1.2, "F");
+  const hasLogo = drawLogoTile(doc, logo, ox + 3, oy + 2, 11);
+  const cx = ox + (hasLogo ? (W + 14) / 2 : W / 2);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  let fs = 9.5; doc.setFontSize(fs);
+  while (fs > 6 && doc.getTextWidth(d.school.toUpperCase()) > W - 20) { fs -= 0.5; doc.setFontSize(fs); }
+  doc.text(d.school.toUpperCase(), cx, oy + 6.5, { align: "center" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(6);
+  doc.text("STUDENT IDENTITY CARD", cx, oy + 11, { align: "center" });
+
+  if (d.photo) {
+    const fmt = d.photo.includes("image/png") ? "PNG" : "JPEG";
+    try { doc.addImage(d.photo, fmt, ox + 6, oy + 20, 21, 26); } catch { /* unsupported image */ }
+  } else {
+    doc.setDrawColor(180, 190, 182); doc.setLineWidth(0.4); doc.rect(ox + 6, oy + 20, 21, 26);
+    doc.setFontSize(7); doc.setTextColor(140, 150, 142);
+    doc.text("PHOTO", ox + 16.5, oy + 34, { align: "center" });
+  }
+
+  doc.setTextColor(...INK);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+  doc.text(`${s.firstName} ${s.middleName} ${s.lastName}`.replace(/\s+/g, " ").trim(), ox + 31, oy + 24, { maxWidth: W - 34 });
+  doc.setFont("courier", "bold"); doc.setFontSize(8); doc.setTextColor(...PINE);
+  doc.text(s.regId, ox + 31, oy + 29);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...INK);
+  doc.text(d.placement, ox + 31, oy + 34);
+  doc.text(`Academic Year ${d.yearName}`, ox + 31, oy + 38);
+  doc.text(s.gender, ox + 31, oy + 42);
+  doc.setFontSize(6); doc.setTextColor(...GREY);
+  doc.text(`Valid thru ${d.validThru}`, ox + 31, oy + 47);
+  doc.setFontSize(5.5);
+  doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
+}
+
+/** Back face with its top-left corner at (ox, oy) mm. */
+export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, logo: PdfLogo | null) {
+  const W = CARD_W, s = d.student, g = s.guardian;
+  doc.setFillColor(255, 255, 255); doc.rect(ox, oy, W, CARD_H, "F");
+  doc.setFillColor(...PINE); doc.rect(ox, oy, W, 8, "F");
+  const hasLogo = drawLogoTile(doc, logo, ox + 2, oy + 1, 6);
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(7);
+  doc.text(d.school.toUpperCase(), ox + (hasLogo ? (W + 8) / 2 : W / 2), oy + 5, { align: "center" });
+  doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+  doc.text("Guardian / Emergency Contact", ox + 6, oy + 14);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7);
+  doc.text(`${g.relation}: ${g.father}`, ox + 6, oy + 19, { maxWidth: W - 12 });
+  doc.text(`Phone: ${g.phone ?? "—"}`, ox + 6, oy + 23.5);
+  doc.text(`Address: ${(g.address || s.address || "—").slice(0, 60)}`, ox + 6, oy + 28, { maxWidth: W - 12 });
+  doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
+  doc.setFontSize(5.5); doc.setTextColor(...GREY);
+  doc.text("Registrar signature", ox + 65, oy + 46.5, { align: "center" });
+  doc.text("If found, please return to the school office.", ox + 6, oy + 50);
+}
+
+/** Shrinks a photo data URL to a small JPEG so a 100-card PDF stays light. */
+export async function shrinkPhoto(dataUrl: string, maxSide = 360): Promise<string> {
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("img")); i.src = dataUrl;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d"); if (!ctx) return dataUrl;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.85);
+  } catch { return dataUrl; }
+}
+
+/* ---- A4 sheets: 2 columns x 3 rows of true-size cards ---------------------- */
+const COLS = 2, ROWS = 3, GAP_X = 4, GAP_Y = 6;
+export const CARDS_PER_SHEET = COLS * ROWS;
+
+function cropMarks(doc: jsPDF, x: number, y: number) {
+  const off = 0.6, len = 1.4;
+  doc.setDrawColor(150, 158, 152); doc.setLineWidth(0.15);
+  for (const [cx, dx] of [[x, -1], [x + CARD_W, 1]] as const) {
+    for (const [cy, dy] of [[y, -1], [y + CARD_H, 1]] as const) {
+      doc.line(cx + dx * off, cy, cx + dx * (off + len), cy);
+      doc.line(cx, cy + dy * off, cx, cy + dy * (off + len));
+    }
+  }
+}
+
+/**
+ * All cards of one side on A4 pages, 6 per page. Student n sits in the same cell
+ * on the fronts file and on the backs file; on the backs the two columns are
+ * mirrored so that, printed double-sided (flip on the long edge), every back
+ * lands exactly behind its front.
+ */
+export function buildCardSheets(cards: CardData[], side: "front" | "back", logo: PdfLogo | null): jsPDF {
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const gridW = COLS * CARD_W + (COLS - 1) * GAP_X;
+  const gridH = ROWS * CARD_H + (ROWS - 1) * GAP_Y;
+  const x0 = (210 - gridW) / 2, y0 = (297 - gridH) / 2;
+  cards.forEach((c, i) => {
+    const pos = i % CARDS_PER_SHEET;
+    if (i > 0 && pos === 0) doc.addPage("a4", "portrait");
+    const row = Math.floor(pos / COLS);
+    const col = side === "back" ? COLS - 1 - (pos % COLS) : pos % COLS;
+    const x = x0 + col * (CARD_W + GAP_X), y = y0 + row * (CARD_H + GAP_Y);
+    (side === "front" ? drawCardFront : drawCardBack)(doc, x, y, c, logo);
+    cropMarks(doc, x, y);
+  });
+  return doc;
+}

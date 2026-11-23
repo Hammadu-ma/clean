@@ -396,6 +396,26 @@ export function useStudentDetail(studentId: string | null) {
   });
 }
 
+/** Every active student matching the filters (pages through list_students, 200 per call, capped at 1,000). */
+export async function listStudentRowsAll(yearId: string, f: { classId?: string; sectionId?: string; search?: string }): Promise<StudentRow[]> {
+  const out: StudentRow[] = [];
+  for (let offset = 0; offset < 1000; offset += 200) {
+    const rows = await rpc<StudentRow[]>("list_students", {
+      p_year_id: yearId, p_class_id: f.classId ?? null, p_section_id: f.sectionId ?? null, p_status: "active",
+      p_search: f.search?.trim() || null, p_sort: "name", p_limit: 200, p_offset: offset,
+    });
+    out.push(...rows);
+    if (rows.length < 200) break;
+  }
+  return out;
+}
+
+/** One student's full record (guardian, photo, enrollment) as the UI's Student shape. */
+export async function fetchStudentFull(yearId: string, studentId: string): Promise<Student | null> {
+  const detail = await rpc<Record<string, any>>("get_student_detail", { p_student_id: studentId, p_year_id: yearId });
+  return studentDetailToStudent(detail);
+}
+
 /** Maps a `list_students` row (a directory/search-result row) into the
  *  Student shape the rest of the UI expects. Deliberately thin — this row
  *  doesn't carry guardian name, documents, or full admission detail, only

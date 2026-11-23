@@ -27,6 +27,7 @@ import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, 
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
+import { BulkIdCardsModal } from "./idCardsBulk";
 import { useT } from "../lib/i18n";
 
 /* ================= students directory (role-scoped) ================= */
@@ -40,6 +41,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
   const [sec, setSec] = useState("");
   const [page, setPage] = useState(0);
   const [regOpen, setRegOpen] = useState(false);
+  const [bulkIdOpen, setBulkIdOpen] = useState(false);
 
   const isAdmin = currentUser?.role === "admin";
   const canRegister = hasPermission(db, currentUser, "students.create");
@@ -95,10 +97,14 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead {...head}>
+        {isAdmin && !scoped && (
+          <Btn variant="soft" onClick={() => setBulkIdOpen(true)}><CreditCard className="h-4 w-4" /> ID cards</Btn>
+        )}
         {canRegister && (
           <Btn variant="gold" onClick={() => setRegOpen(true)}><Plus className="h-4 w-4" /> Register student</Btn>
         )}
       </PageHead>
+      {bulkIdOpen && <BulkIdCardsModal onClose={() => setBulkIdOpen(false)} />}
 
       <Panel className="anim-rise overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">

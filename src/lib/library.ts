@@ -153,11 +153,11 @@ export function useLibraryActions() {
     review: async (a: { id: string; decision: "approve" | "reject"; note?: string; dueDate?: string | null }) => {
       const r = await write<{ feeItemId?: string | null }>("library_review", { p_id: a.id, p_decision: a.decision, p_note: a.note ?? null, p_due_date: a.dueDate ?? null }); refresh(true); return r;
     },
-    transfer: async (a: { bookId: string; studentId: string; kind: LibKind; qty: number; dueDate?: string | null; note?: string }) => {
-      const r = await write<{ copiesAvailable: number }>("library_transfer", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(true); return r;
+    transfer: async (a: { bookId: string; studentId: string; kind: LibKind; qty: number; dueDate?: string | null; note?: string; paid?: boolean }) => {
+      const r = await write<{ copiesAvailable: number }>("library_transfer", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_due_date: a.dueDate ?? null, p_note: a.note ?? null, p_paid: !!a.paid }); refresh(true); return r;
     },
-    transferMany: async (a: { studentId: string; kind: LibKind; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string }) => {
-      const r = await write<{ books: number; fees: number }>("library_transfer_many", { p_student_id: a.studentId, p_kind: a.kind, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(true); return r;
+    transferMany: async (a: { studentId: string; kind: LibKind; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string; paid?: boolean }) => {
+      const r = await write<{ books: number; fees: number }>("library_transfer_many", { p_student_id: a.studentId, p_kind: a.kind, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null, p_paid: !!a.paid }); refresh(true); return r;
     },
     lendStaff: async (a: { staffId: string; items: { bookId: string; qty: number }[]; dueDate?: string | null; note?: string }) => {
       const r = await write<{ books: number }>("library_lend_staff", { p_staff_id: a.staffId, p_payload: { items: a.items }, p_due_date: a.dueDate ?? null, p_note: a.note ?? null }); refresh(); return r;

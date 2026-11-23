@@ -493,6 +493,7 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
   const { toast } = useApp();
   const actions = useLibraryActions();
   const kind: LibKind = "purchase";
+  const [paid, setPaid] = useState(false);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const [find, setFind] = useState("");
@@ -507,7 +508,7 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
     if (qty < 1 || qty > book.copiesAvailable) { toast(`Only ${book.copiesAvailable} available.`, "warn"); return; }
     setSaving(true);
     try {
-      const r = await actions.transfer({ bookId: book.id, studentId: picked.id, kind, qty, dueDate: null, note });
+      const r = await actions.transfer({ bookId: book.id, studentId: picked.id, kind, qty, dueDate: null, note, paid });
       toast(`Done — ${r?.copiesAvailable ?? after} left on the shelf.`, "ok");
       onClose();
     } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
@@ -540,7 +541,16 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
             </div>
           </>)}
         </Field>
-        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12.5px] text-soft">Sale — adds <b className="text-pine-800">{money(book.price * qty)}</b> to the student's Fees.</p>
+        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12.5px] text-soft">Sale — total <b className="text-pine-800">{money(book.price * qty)}</b>.</p>
+        <Field label="Payment">
+          <div className="grid grid-cols-2 gap-2">
+            {([[true, "Cash paid"], [false, "Loan"]] as const).map(([v, label]) => (
+              <button key={label} type="button" onClick={() => setPaid(v)}
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11.5px] text-soft">{paid ? "Cash received — recorded as already paid." : "Added to the family's Fees to be paid later."}</p>
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Copies"><TextInput type="number" min={1} max={book.copiesAvailable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(book.copiesAvailable, Math.floor(Number(e.target.value) || 1))))} /></Field>
         </div>
@@ -587,6 +597,7 @@ function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?:
   const { toast } = useApp();
   const actions = useLibraryActions();
   const isStaff = !!staff;
+  const [paid, setPaid] = useState(false);
   const [childId, setChildId] = useState(family?.children[0]?.id ?? "");
   const [due, setDue] = useState(isoIn(14));
   const [note, setNote] = useState("");
@@ -611,8 +622,8 @@ function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?:
       const items = chosen.map((x) => ({ bookId: x.book.id, qty: x.qty }));
       const r = staff
         ? await actions.lendStaff({ staffId: staff.id, items, dueDate: due, note })
-        : await actions.transferMany({ studentId: childId, kind: "purchase", items, dueDate: null, note });
-      toast(`${r?.books ?? chosen.length} book${chosen.length === 1 ? "" : "s"} ${isStaff ? "lent" : "sold"}.`, "ok");
+        : await actions.transferMany({ studentId: childId, kind: "purchase", items, dueDate: null, note, paid });
+      toast(`${r?.books ?? chosen.length} book${chosen.length === 1 ? "" : "s"} ${isStaff ? "lent" : paid ? "sold — cash paid" : "sold — added to Fees"}.`, "ok");
       onClose();
     } catch (e) { toast(errMsg(e), "warn"); } finally { setSaving(false); }
   };
@@ -629,9 +640,18 @@ function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?:
                   className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
               ))}
             </div>
-            <p className="mt-1 text-[11.5px] text-soft">Sale only — a fee for each book is added to the family's Fees.</p>
+            <p className="mt-1 text-[11.5px] text-soft">Sale only.</p>
           </Field>
         )}
+        {!isStaff && <Field label="Payment">
+          <div className="grid grid-cols-2 gap-2">
+            {([[true, "Cash paid"], [false, "Loan"]] as const).map(([v, label]) => (
+              <button key={label} type="button" onClick={() => setPaid(v)}
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11.5px] text-soft">{paid ? "Cash received — recorded as already paid." : "Added to the family's Fees to be paid later."}</p>
+        </Field>}
         {isStaff && <Field label="Return by"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
         <Field label={`Books${chosen.length ? ` — ${chosen.length} selected${isStaff ? "" : ` · ${money(total)}`}` : ""}`}>
           <TextInput placeholder="Search books…" value={find} onChange={(e) => setFind(e.target.value)} />

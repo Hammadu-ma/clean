@@ -5,7 +5,7 @@ import {
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
-  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine,
+  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt,
 } from "lucide-react";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
@@ -72,6 +72,8 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/attendance", label: "Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
         { to: "/admin/staff-attendance", label: "Staff attendance", icon: <QrCode className="h-4 w-4" />, perm: "staff_attendance.manage" },
         { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
+        { to: "/admin/payroll", label: "Payroll", icon: <Wallet className="h-4 w-4" />, perm: "payroll.manage" },
+        { to: "/my-payslips", label: "My payslips", icon: <Receipt className="h-4 w-4" />, perm: "payroll.view_self" },
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },
         { to: "/admin/users", label: "Users & roles", icon: <ShieldCheck className="h-4 w-4" />, perm: "users.manage" },
@@ -93,6 +95,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/teacher/students", label: "My students", icon: <Users className="h-4 w-4" />, perm: "students.view_assigned" },
         { to: "/teacher/attendance", label: "Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
         { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
+        { to: "/my-payslips", label: "My payslips", icon: <Receipt className="h-4 w-4" />, perm: "payroll.view_self" },
         { to: "/teacher/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
         { to: "/teacher/marks-import", label: "Marks import", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "exams.view" },
         { to: "/teacher/assignments", label: "Assignments", icon: <ClipboardList className="h-4 w-4" />, perm: "assignments.view" },

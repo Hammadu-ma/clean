@@ -22,10 +22,10 @@ interface SummaryRow {
   excused: number; absent: number; total_days: number; pct: number;
 }
 interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_in_at: string | null }
-interface TokenInfo { day: string; token: string }
+interface TokenInfo { day: string; token: string | null; state?: "open" | "before" | "closed"; opens_at?: string | null; closes_at?: string | null }
 interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
 /** The admin-set daily reset: when each attendance day starts, and which day that makes "today". */
-interface ResetSettings { reset_time: string; scan_start: string | null; scan_end: string | null; late_end: string | null; timezone: string; today: string; next_reset_at: string; now: string }
+interface ResetSettings { reset_time: string; scan_start: string | null; scan_end: string | null; late_end: string | null; checkin_state?: "open" | "before" | "closed"; opens_at?: string | null; closes_at?: string | null; timezone: string; today: string; next_reset_at: string; now: string }
 
 const PENDING_KEY = "pending_checkin";
 
@@ -90,103 +90,71 @@ function QrCanvas({ value, size }: { value: string; size: number }) {
   return <canvas ref={ref} width={size} height={size} className="rounded-lg border border-mist bg-white" style={{ width: size, height: size, maxWidth: "100%" }} />;
 }
 
-/* ------------------------------------------------ daily reset time (admin) */
-const RESET_PRESETS: [string, string][] = [["00:00", "Midnight"], ["04:00", "4:00 AM"], ["06:00", "6:00 AM"]];
+/* ------------------------------------------------ check-in times (admin) */
+const closedText = (state: string | undefined, opens?: string | null, closes?: string | null) =>
+  state === "before" ? `Check-in opens at ${opens ?? "the set time"}.` : `Check-in is closed${closes ? ` (it ended at ${closes})` : ""}. The QR code is hidden until check-in opens again.`;
 
-function ResetTimeCard({ settings, msUntilReset, unavailable }: { settings: ResetSettings | undefined; msUntilReset: () => number | null; unavailable: boolean }) {
+function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings | undefined; unavailable: boolean }) {
   const { toast } = useApp();
   const { t } = useT();
   const qc = useQueryClient();
-  const saved = settings?.reset_time ?? "00:00";
-  const [value, setValue] = useState(saved);
-  useEffect(() => setValue(saved), [saved]);
   const sStart = settings?.scan_start ?? "", sEnd = settings?.scan_end ?? "", sLate = settings?.late_end ?? "";
   const [start, setStart] = useState(sStart);
   const [end, setEnd] = useState(sEnd);
   const [late, setLate] = useState(sLate);
   useEffect(() => { setStart(sStart); setEnd(sEnd); setLate(sLate); }, [sStart, sEnd, sLate]);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => tick((n) => n + 1), 30_000); // keep the countdown fresh
-    return () => window.clearInterval(id);
-  }, []);
 
   const save = useMutation({
-    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_reset_time: value, p_scan_start: start, p_scan_end: end, p_late_end: late }),
+    mutationFn: () => callRpc<ResetSettings>("set_staff_attendance_settings", { p_scan_start: start, p_scan_end: end, p_late_end: late }),
     onSuccess: (data) => {
       qc.setQueryData(["staff-att-settings"], data);
       for (const k of ["staff-att-token", "staff-att-day", "staff-att-summary"]) void qc.invalidateQueries({ queryKey: [k] });
-      toast(`Saved. Attendance resets daily at ${data.reset_time}.`, "ok");
+      toast("Check-in times saved.", "ok");
     },
     onError: (e) => toast(errText(e), "warn"),
   });
 
   const re = /^([01]?\d|2[0-3]):[0-5]\d$/;
-  const valid = re.test(value) && [start, end, late].every((x) => x === "" || re.test(x));
-  const dirty = valid && (value !== saved || start !== sStart || end !== sEnd || late !== sLate) && !unavailable;
-  const left = msUntilReset();
+  const valid = [start, end, late].every((x) => x === "" || re.test(x));
+  const dirty = valid && (start !== sStart || end !== sEnd || late !== sLate) && !unavailable;
 
   return (
     <Panel className="p-4">
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700"><Clock className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-ink">{t("Daily reset time")}</p>
-          <p className="text-[12.5px] leading-snug text-soft">{t("Attendance starts fresh at this time every day: a new QR code is issued and everyone shows as not scanned. Past days stay in the register.")}</p>
+          <p className="text-[13px] font-semibold text-ink">{t("Check-in times")}</p>
+          <p className="text-[12.5px] leading-snug text-soft">{t("Staff can scan from the start time. Scans up to the on-time end are Present; scans in the late range are marked Late. Outside these times scanning is rejected and the QR code is hidden. Leave all empty for no limit. Each day starts fresh at midnight.")}</p>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <div className="w-36">
-          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Resets at")}</label>
-          <TextInput type="time" value={value} onChange={(e) => setValue(e.target.value)} />
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div>
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Check-in starts")}</label>
+          <TextInput type="time" value={start} onChange={(e) => setStart(e.target.value)} />
         </div>
-        <div className="flex flex-wrap gap-1.5 sm:ml-2">
-          {RESET_PRESETS.map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setValue(v)}
-              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${value === v ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-400"}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div>
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("On-time ends")}</label>
+          <TextInput type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Late ends")}</label>
+          <TextInput type="time" value={late} onChange={(e) => setLate(e.target.value)} disabled={!end} />
         </div>
       </div>
-
-      <div className="mt-4 border-t border-mist pt-3">
-        <p className="text-[13px] font-semibold text-ink">{t("Check-in times")}</p>
-        <p className="text-[12.5px] leading-snug text-soft">{t("Staff can scan from the start time. Scans up to the on-time end are Present; scans in the late range are marked Late; outside these times scanning is rejected. Leave a field empty for no limit.")}</p>
-        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Check-in starts")}</label>
-            <TextInput type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("On-time ends")}</label>
-            <TextInput type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("Late ends")}</label>
-            <TextInput type="time" value={late} onChange={(e) => setLate(e.target.value)} disabled={!end} />
-          </div>
-        </div>
-        <div className="mt-3"><Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn></div>
-      </div>
+      <div className="mt-3"><Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn></div>
 
       {unavailable && (
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold-300 bg-gold-100/50 px-3 py-2 text-[12px] text-gold-700">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{t("The daily reset needs the latest database update (0088). Until it is applied, attendance keeps resetting at midnight.")}</span>
+          <span>{t("The check-in times need the latest database update (0102).")}</span>
         </p>
       )}
 
       {settings && (
         <p className="mt-3 text-[12px] text-soft">
-          {t("Current school day")}: <b className="text-ink">{fmtDate(settings.today)}</b>
-          {left != null && <> · {t("next reset in")} <b className="text-ink">{fmtLeft(left)}</b></>}
-          <span className="text-soft/80"> ({saved}, {settings.timezone})</span>
+          {t("Today")}: <b className="text-ink">{fmtDate(settings.today)}</b>
+          {settings.checkin_state && <> · <b className={settings.checkin_state === "open" ? "text-pine-700" : "text-rust-700"}>{settings.checkin_state === "open" ? t("Check-in is open") : settings.checkin_state === "before" ? t("Not open yet") : t("Closed for today")}</b></>}
         </p>
       )}
     </Panel>
@@ -201,7 +169,7 @@ export function StaffAttendancePage() {
   const confirm = useConfirm();
   const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
   const [tab, setTab] = useState<"qr" | "register" | "summary">("qr");
-  const { settings, today: schoolDay, msUntilReset, settingsUnavailable } = useSchoolDay(allowed);
+  const { settings, today: schoolDay, settingsUnavailable } = useSchoolDay(allowed);
   // A date the admin picked by hand wins; otherwise follow the school day (so it flips at the reset).
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [pickedFrom, setPickedFrom] = useState<string | null>(null);
@@ -252,7 +220,7 @@ export function StaffAttendancePage() {
   });
 
   const link = useMemo(
-    () => (tokenQ.data ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : ""),
+    () => (tokenQ.data?.token ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : ""),
     [tokenQ.data],
   );
 
@@ -307,6 +275,13 @@ export function StaffAttendancePage() {
               <div className="grid h-[280px] w-[280px] place-items-center text-[13px] text-soft">{t("Loading…")}</div>
             ) : tokenQ.isError ? (
               <div className="grid h-[280px] w-[280px] place-items-center px-4 text-center text-[13px] text-rust-700">{errText(tokenQ.error)}</div>
+            ) : tokenQ.data && !tokenQ.data.token ? (
+              <div className="grid min-h-[200px] w-full max-w-[280px] place-items-center rounded-lg border border-dashed border-mist px-4 text-center">
+                <span>
+                  <Clock className="mx-auto mb-2 h-8 w-8 text-soft" />
+                  <span className="block text-[13px] font-semibold text-ink">{t(closedText(tokenQ.data.state, tokenQ.data.opens_at, tokenQ.data.closes_at))}</span>
+                </span>
+              </div>
             ) : (
               <>
                 <QrCanvas value={link} size={280} />
@@ -322,13 +297,13 @@ export function StaffAttendancePage() {
           </Panel>
 
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:gap-3">
-              <Stat relaxed label="Checked in" value={`${checkedIn}/${today.length}`} icon={<UserCheck className="h-4 w-4" />} />
-              <Stat relaxed label="Present" value={counts(today).present} icon={<CheckCircle2 className="h-4 w-4" />} />
-              <Stat relaxed label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
-              <Stat relaxed label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
+            <div className="grid grid-cols-1 gap-2">
+              <Stat relaxed="always" label="Checked in" value={`${checkedIn}/${today.length}`} icon={<UserCheck className="h-4 w-4" />} />
+              <Stat relaxed="always" label="Present" value={counts(today).present} icon={<CheckCircle2 className="h-4 w-4" />} />
+              <Stat relaxed="always" label="Late" value={counts(today).late} tone="gold" icon={<ScanLine className="h-4 w-4" />} />
+              <Stat relaxed="always" label="Not scanned" value={today.length - checkedIn} tone="rust" icon={<UserX className="h-4 w-4" />} />
             </div>
-            <ResetTimeCard settings={settings} msUntilReset={msUntilReset} unavailable={settingsUnavailable} />
+            <CheckInTimesCard settings={settings} unavailable={settingsUnavailable} />
             <Panel className="p-4 text-[13px] leading-relaxed text-soft">
               <p className="font-semibold text-ink">{t("How it works")}</p>
               <ol className="mt-2 list-decimal space-y-1 pl-5">
@@ -469,7 +444,7 @@ export function StaffAttendancePage() {
       {full && (
         <Modal title="Scan to check in" onClose={() => setFull(false)}>
           <div className="flex flex-col items-center gap-3 py-2">
-            <QrCanvas value={link} size={Math.min(420, Math.floor(window.innerWidth - 80))} />
+            {link ? <QrCanvas value={link} size={Math.min(420, Math.floor(window.innerWidth - 80))} /> : <p className="py-10 text-center text-[14px] font-semibold text-soft">{t(closedText(tokenQ.data?.state, tokenQ.data?.opens_at, tokenQ.data?.closes_at))}</p>}
             <p className="text-center text-[13px] font-semibold text-soft">{tokenQ.data ? fmtDate(tokenQ.data.day) : ""}</p>
           </div>
         </Modal>
@@ -657,9 +632,9 @@ export function StaffCheckInPage() {
         )}
       </Panel>
 
-      {resetSettings && (
-        <p className="mb-4 text-center text-[12px] text-soft">{t("A new attendance day starts every day at")} <b className="text-ink">{resetSettings.reset_time}</b>.
-          {resetSettings.scan_start || resetSettings.scan_end ? <> {t("Check-in")}: <b className="text-ink">{resetSettings.scan_start ?? "—"}–{resetSettings.scan_end ?? "—"}</b>{resetSettings.late_end ? <> · {t("late until")} <b className="text-ink">{resetSettings.late_end}</b></> : null}.</> : null}</p>
+      {resetSettings && (resetSettings.scan_start || resetSettings.scan_end) && (
+        <p className="mb-4 text-center text-[12px] text-soft">
+          {<>{t("Check-in")}: <b className="text-ink">{resetSettings.scan_start ?? "—"}–{resetSettings.scan_end ?? "—"}</b>{resetSettings.late_end ? <> · {t("late until")} <b className="text-ink">{resetSettings.late_end}</b></> : null}.</>}</p>
       )}
 
       {!(shownStatus && shownStatus !== "absent") && (
@@ -727,7 +702,7 @@ export function StaffQrFullscreenPage() {
     refetchInterval: 30_000,
     queryFn: () => callRpc<TokenInfo>("get_staff_checkin_token"),
   });
-  const link = tokenQ.data ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : "";
+  const link = tokenQ.data?.token ? `${window.location.origin}${window.location.pathname}#/check-in?t=${tokenQ.data.token}` : "";
 
   if (!sessionChecked) return <div className="grid min-h-screen place-items-center text-[14px] text-soft">Loading…</div>;
   if (!currentUser) return <Navigate to="/login" replace />;
@@ -743,12 +718,14 @@ export function StaffQrFullscreenPage() {
       <p className="font-display text-[22px] font-extrabold text-ink">{db.settings.schoolName || "MATIF Mati Academy"}</p>
       {tokenQ.isError ? (
         <p className="text-[14px] text-rust-700">{errText(tokenQ.error)}</p>
+      ) : tokenQ.data && !tokenQ.data.token ? (
+        <p className="max-w-md text-[18px] font-semibold text-soft">{closedText(tokenQ.data.state, tokenQ.data.opens_at, tokenQ.data.closes_at)}</p>
       ) : !link ? (
         <p className="text-[14px] text-soft">Loading…</p>
       ) : (
         <QrCanvas value={link} size={size} />
       )}
-      <p className="text-[16px] font-semibold text-soft">Scan to check in{tokenQ.data ? ` · ${fmtDate(tokenQ.data.day)}` : ""}</p>
+      <p className="text-[16px] font-semibold text-soft">{link ? "Scan to check in" : ""}{tokenQ.data ? ` · ${fmtDate(tokenQ.data.day)}` : ""}</p>
       <Btn size="sm" variant="ghost" onClick={toggleFull}><Maximize2 className="h-3.5 w-3.5" /> {isFull ? "Exit full screen" : "Full screen"}</Btn>
     </div>
   );

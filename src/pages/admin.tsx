@@ -9,6 +9,7 @@ import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, RoleBadge, Select
 import { AccessDenied } from "./Auth";
 import { deleteFile, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
 import { clearAuditLog, deleteAuditEntry } from "../lib/backend";
+import { makeAuditDescriber } from "../lib/auditText";
 
 const BASE_ROLES: { value: Role; label: string }[] = [
   { value: "admin", label: "Administrator" },
@@ -248,66 +249,6 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
 
 /* ================= Audit log ================= */
 
-const AUDIT_ACTIVITY: Record<string, { label: string; past: string; tone: "pine" | "gold" | "rust" | "steel" | "gray" }> = {
-  "role.update": { label: "updated a role", past: "Role updated", tone: "gold" },
-  "role.create": { label: "created a role", past: "Role created", tone: "pine" },
-  "role.delete": { label: "deleted a role", past: "Role deleted", tone: "rust" },
-  "role.enable": { label: "enabled a role", past: "Role enabled", tone: "pine" },
-  "role.disable": { label: "disabled a role", past: "Role disabled", tone: "rust" },
-  "announcement.publish": { label: "published an announcement", past: "Announcement published", tone: "pine" },
-  "announcement.schedule": { label: "scheduled an announcement", past: "Announcement scheduled", tone: "steel" },
-  "announcement.draft": { label: "saved an announcement as a draft", past: "Announcement drafted", tone: "gray" },
-  "announcement.create": { label: "created an announcement", past: "Announcement created", tone: "pine" },
-  "announcement.update": { label: "updated an announcement", past: "Announcement updated", tone: "steel" },
-  "announcement.delete": { label: "deleted an announcement", past: "Announcement deleted", tone: "rust" },
-  "announcement.archive": { label: "archived an announcement", past: "Announcement archived", tone: "gray" },
-  "announcement.restore": { label: "restored an announcement", past: "Announcement restored", tone: "pine" },
-  "user.create": { label: "created a user account", past: "User account created", tone: "pine" },
-  "user.update": { label: "updated a user account", past: "User account updated", tone: "steel" },
-  "user.replace": { label: "replaced a user account", past: "User account replaced", tone: "steel" },
-  "user.deactivate": { label: "deactivated a user account", past: "User account deactivated", tone: "rust" },
-  "user.delete": { label: "deleted a user account", past: "User account deleted", tone: "rust" },
-  "user.password_change": { label: "changed a user's password", past: "Password changed", tone: "gold" },
-  "student.delete": { label: "deleted a student record", past: "Student record deleted", tone: "rust" },
-  "profile.identity_update": { label: "updated a profile identity", past: "Profile identity updated", tone: "steel" },
-  "profile.password_and_identity_update": { label: "updated profile and password information", past: "Profile and password updated", tone: "gold" },
-  "conversation.open": { label: "opened a conversation", past: "Conversation opened", tone: "steel" },
-  "conversation.start": { label: "started a conversation", past: "Conversation started", tone: "steel" },
-  "conversation.hide": { label: "hid a conversation", past: "Conversation hidden", tone: "rust" },
-  "message.delete": { label: "deleted a message", past: "Message deleted", tone: "rust" },
-  "message.report": { label: "reported a message", past: "Message reported", tone: "rust" },
-  "report.file": { label: "filed a message report", past: "Message report filed", tone: "rust" },
-  "report.resolved": { label: "resolved a message report", past: "Message report resolved", tone: "pine" },
-  "report.dismissed": { label: "dismissed a message report", past: "Message report dismissed", tone: "gray" },
-  "event.create": { label: "created a school event", past: "Event created", tone: "steel" },
-  "event.save": { label: "updated a school event", past: "Event updated", tone: "steel" },
-  "event.delete": { label: "deleted a school event", past: "Event deleted", tone: "rust" },
-  "fees.bill": { label: "created a fee bill", past: "Fee bill created", tone: "gold" },
-  "fees.create": { label: "created a fee item", past: "Fee item created", tone: "gold" },
-  "fees.delete": { label: "deleted a fee item", past: "Fee item deleted", tone: "rust" },
-  "fees.manage": { label: "managed fee information", past: "Fee information updated", tone: "gold" },
-  "fees.pay": { label: "recorded a fee payment", past: "Fee payment recorded", tone: "pine" },
-  "fees.payment": { label: "submitted a fee payment", past: "Fee payment submitted", tone: "steel" },
-  "fees.payment.approve": { label: "approved a fee payment", past: "Fee payment approved", tone: "pine" },
-  "fees.payment.reject": { label: "rejected a fee payment", past: "Fee payment rejected", tone: "rust" },
-  "fees.payment_request": { label: "submitted a fee payment request", past: "Fee payment request submitted", tone: "steel" },
-  "fees.receipt.clear": { label: "removed a fee receipt", past: "Fee receipt removed", tone: "rust" },
-  "file.upload": { label: "uploaded a file", past: "File uploaded", tone: "steel" },
-  "file.delete": { label: "deleted a file", past: "File deleted", tone: "rust" },
-};
-
-function auditActivity(a: { action: string; target: string; detail?: string; userName: string }) {
-  const meta = AUDIT_ACTIVITY[a.action];
-  const action = meta?.label ?? a.action.replace(/[._-]+/g, " ");
-  const target = a.target?.trim();
-  return {
-    meta: meta ?? { label: action, past: action, tone: "gray" as const },
-    sentence: target ? `${a.userName} ${action}: ${target}` : `${a.userName} ${action}`,
-    targetLabel: target || "—",
-    detail: a.detail?.trim() || "",
-  };
-}
-
 function csvCell(value: string) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
 }
@@ -315,7 +256,7 @@ function csvCell(value: string) {
 export function AuditPage() {
   const { db, currentUser, update, toast } = useApp();
   const confirm = useConfirm();
-  const groupsLoaded = useLazyGroups("audit");
+  const groupsLoaded = useLazyGroups(["audit", "people"]);
   const [query, setQuery] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
   const [actorFilter, setActorFilter] = useState("all");
@@ -323,6 +264,11 @@ export function AuditPage() {
   const [toDate, setToDate] = useState("");
   const [sortBy, setSortBy] = useState<"when" | "user" | "action" | "target">("when");
   const [sortDirection, setSortDirection] = useState<"desc" | "asc">("desc");
+  const describe = useMemo(
+    () => makeAuditDescriber(db),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db.users, db.students, db.teachers, db.classes, db.subjects, db.years, db.roles, db.events, db.announcements, db.timetable, db.assignments, db.structures, db.terms],
+  );
   const ACTION_TONE: Record<string, "pine" | "gold" | "rust" | "steel" | "gray"> = {
     "role.update": "gold", "role.create": "gold", "role.delete": "rust", "role.enable": "pine", "role.disable": "rust",
     "announcement.publish": "pine", "announcement.schedule": "steel", "announcement.draft": "gray",
@@ -336,7 +282,7 @@ export function AuditPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = db.audit.filter((a) => {
-      const activity = auditActivity(a);
+      const activity = describe(a);
       const matchesAction = actionFilter === "all" || a.action === actionFilter;
       const matchesActor = actorFilter === "all" || a.userName === actorFilter;
       const date = a.at.slice(0, 10);
@@ -349,7 +295,7 @@ export function AuditPage() {
       let cmp = 0;
       if (sortBy === "when") cmp = a.at.localeCompare(b.at);
       if (sortBy === "user") cmp = a.userName.localeCompare(b.userName, undefined, { sensitivity: "base" });
-      if (sortBy === "action") cmp = auditActivity(a).meta.label.localeCompare(auditActivity(b).meta.label, undefined, { sensitivity: "base" });
+      if (sortBy === "action") cmp = describe(a).meta.label.localeCompare(describe(b).meta.label, undefined, { sensitivity: "base" });
       if (sortBy === "target") cmp = a.target.localeCompare(b.target, undefined, { sensitivity: "base" });
       return sortDirection === "asc" ? cmp : -cmp;
     });
@@ -369,7 +315,7 @@ export function AuditPage() {
     const lines = [
       ["Date", "Time", "User", "Activity", "Target", "Details"].map(csvCell).join(","),
       ...rows.map((a) => {
-        const activity = auditActivity(a);
+        const activity = describe(a);
         const when = new Date(a.at);
         return [
           when.toLocaleDateString(),
@@ -398,7 +344,7 @@ export function AuditPage() {
       toast("Only the Super Admin can delete audit entries.", "warn");
       return;
     }
-    const activity = auditActivity(entry);
+    const activity = describe(entry);
     const confirmed = await confirm({
       title: "Delete this audit entry?",
       body: <>This will permanently remove the record that <strong>{activity.sentence}</strong> This cannot be undone.</>,
@@ -465,7 +411,7 @@ export function AuditPage() {
             </div>
             <Select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} aria-label="Filter by action">
               <option value="all">All activities</option>
-              {actionOptions.map((action) => <option key={action} value={action}>{AUDIT_ACTIVITY[action]?.past ?? action.replace(/[._-]+/g, " ")}</option>)}
+              {actionOptions.map((action) => <option key={action} value={action}>{describe({ action, target: "", userName: "" }).meta.past}</option>)}
             </Select>
             <Select value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} aria-label="Filter by user"><option value="all">All users</option>{actorOptions.map((name) => <option key={name} value={name}>{name}</option>)}</Select>
             <TextInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" />
@@ -497,7 +443,7 @@ export function AuditPage() {
             ) : (
             <>
             {rows.map((a) => {
-              const activity = auditActivity(a);
+              const activity = describe(a);
               return (
                 <tr key={a.id} className="transition-colors hover:bg-pine-50/40">
                   <td className={`${tdCls()} whitespace-nowrap text-soft`}>

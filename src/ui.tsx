@@ -156,7 +156,9 @@ export function Modal({
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onClose, closeOnEscape]);
-  return (
+  // Portalled to <body>: a `fixed` element inside an animated/transformed parent (e.g. the ledger inside
+  // another Modal card) is positioned against that parent, so it would sit inside it instead of overlaying the screen.
+  return createPortal(
     <div className={`fixed inset-0 ${zClass} flex items-center justify-center p-4 sm:p-8`} role="dialog" aria-modal>
       <div className="absolute inset-0 bg-pine-950/55 backdrop-blur-[2px]" onClick={closeOnBackdrop ? onClose : undefined} />
       <div className={`anim-pop relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-pine-900/20 bg-card shadow-2xl ${wide ? "max-w-4xl" : "max-w-lg"}`}>
@@ -172,7 +174,8 @@ export function Modal({
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-mist bg-paper/60 px-5 py-3.5">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

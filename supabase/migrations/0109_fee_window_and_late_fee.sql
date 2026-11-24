@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------
-   0108 — Fee payment window (from → to) and a per-day late fee
+   0109 — Fee payment window (from → to) and a per-day late fee
 
    * A fee can now have a payment window: `due_from` (optional start) and
      `due_date` (the last day to pay without penalty — unchanged column).

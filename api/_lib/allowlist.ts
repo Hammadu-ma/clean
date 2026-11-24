@@ -452,7 +452,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_payment_id: { type: "string", optional: true, maxLength: 128 },
     },
   },
-  /* Fee window + late fee (0108) */
+  /* Fee window + late fee (0109) */
   create_fee_item_v2: {
     read: false,
     rateLimit: 60,

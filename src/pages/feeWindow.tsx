@@ -3,7 +3,7 @@ import { fmtDate } from "../store";
 
 /** Payment window for a fee: it opens on `from` (optional), the last day to pay
  *  without penalty is `to`, and every day after that adds `penalty` ETB until
- *  the fee is paid (database migration 0108). */
+ *  the fee is paid (database migration 0109). */
 export interface FeeWindowValue { from: string; to: string; penalty: number }
 
 export const emptyWindow = (to = ""): FeeWindowValue => ({ from: "", to, penalty: 0 });

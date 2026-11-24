@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Late fees accrue by the calendar day (migration 0108). There is no scheduler
+ * Late fees accrue by the calendar day (migration 0109). There is no scheduler
  * in this project, so whenever fee data is about to be read we ask the database
  * to bring overdue late fees up to date — at most once every few minutes per
  * server instance. The database function is idempotent, takes no input, and

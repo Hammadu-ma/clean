@@ -5,6 +5,7 @@ import { adminClient, authenticate } from "../_lib/supabase";
 import { RPC_ALLOWLIST, isReadOnly, rateLimitFor, validateArgs } from "../_lib/allowlist";
 import { rateHeaders, rateLimit } from "../_lib/ratelimit";
 import { updateProfileDirect } from "../_lib/profile-update";
+import { readsFees, refreshFeePenaltiesIfStale } from "../_lib/penalties";
 
 export const config = { runtime: "edge" };
 
@@ -134,6 +135,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const started = Date.now();
   try {
+    if (readsFees(fn)) await refreshFeePenaltiesIfStale(ctx.db);
     const { data, error } = await ctx.db.rpc(fn, validated.args ?? {});
     if (error) return failFromPostgres(error, `rpc ${fn}`);
 

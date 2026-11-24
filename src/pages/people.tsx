@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { windowText } from "./feeWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -1234,7 +1235,10 @@ export function StudentProfilePage() {
                             <td
                               className={`${tdCls()} text-soft`}
                             >
-                              {fmtDate(f.due)}
+                              {f.id.startsWith("pen-") ? "Late fee" : windowText(f.dueFrom, f.due)}
+                              {(f.penaltyPerDay ?? 0) > 0 && (
+                                <span className="block text-[10.5px] text-rust-600">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
+                              )}
                             </td>
                             <td className={tdCls()}>
                               {pending ? (
@@ -2090,7 +2094,10 @@ export function GuardianFeesPage() {
                                 <td
                                   className={`${tdCls()} text-soft`}
                                 >
-                                  {fmtDate(f.due)}
+                                  {f.id.startsWith("pen-") ? "Late fee" : windowText(f.dueFrom, f.due)}
+                                  {(f.penaltyPerDay ?? 0) > 0 && (
+                                    <span className="block text-[10.5px] text-rust-600">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
+                                  )}
                                 </td>
                                 <td className={tdCls()}>
                                   {pending ? (

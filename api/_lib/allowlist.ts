@@ -400,10 +400,10 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   library_return: { read: false, rateLimit: 120, args: { p_id: { type: "string", maxLength: 64 }, p_outcome: { type: "string", optional: true, maxLength: 20 }, p_note: { type: "string", optional: true, maxLength: 500 } } },
 
   /* Fee editing + billing whitelist (0098) */
-  update_fee_item: { read: false, rateLimit: 60, args: { p_fee_item_id: { type: "string", maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true } } },
+  update_fee_item: { read: false, rateLimit: 60, args: { p_fee_item_id: { type: "string", maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true }, p_due_from: { type: "date", optional: true }, p_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 }, p_set_window: { type: "boolean", optional: true } } },
   list_fee_groups: { read: true, rateLimit: 120, args: { p_year_id: { type: "string", optional: true, maxLength: 128 } } },
-  list_fee_group_students: { read: true, rateLimit: 120, args: { p_year_id: { type: "string", optional: true, maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true } } },
-  update_fee_group: { read: false, rateLimit: 30, args: { p_year_id: { type: "string", optional: true, maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true }, p_new_label: { type: "string", maxLength: 200 }, p_new_amount: { type: "number", min: 0, max: 100_000_000 }, p_new_due: { type: "date", optional: true }, p_fee_item_ids: { type: "string[]", optional: true } } },
+  list_fee_group_students: { read: true, rateLimit: 120, args: { p_year_id: { type: "string", optional: true, maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true }, p_due_from: { type: "date", optional: true }, p_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 } } },
+  update_fee_group: { read: false, rateLimit: 30, args: { p_year_id: { type: "string", optional: true, maxLength: 128 }, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0, max: 100_000_000 }, p_due_date: { type: "date", optional: true }, p_new_label: { type: "string", maxLength: 200 }, p_new_amount: { type: "number", min: 0, max: 100_000_000 }, p_new_due: { type: "date", optional: true }, p_fee_item_ids: { type: "string[]", optional: true }, p_due_from: { type: "date", optional: true }, p_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 }, p_new_due_from: { type: "date", optional: true }, p_new_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 }, p_set_window: { type: "boolean", optional: true } } },
   remove_fee_from_students: { read: false, rateLimit: 30, args: { p_fee_item_ids: { type: "string[]" }, p_whitelist: { type: "boolean", optional: true }, p_reason: { type: "string", optional: true, maxLength: 300 } } },
   fee_whitelist_list: { read: true, rateLimit: 120, args: { p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET } },
   fee_whitelist_add: { read: false, rateLimit: 30, args: { p_student_ids: { type: "string[]" }, p_reason: { type: "string", optional: true, maxLength: 300 }, p_year_id: { type: "string", optional: true, maxLength: 128 }, p_waive_unpaid: { type: "boolean", optional: true } } },
@@ -451,6 +451,36 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_payment_id: { type: "string", optional: true, maxLength: 128 },
     },
   },
+  /* Fee window + late fee (0107) */
+  create_fee_item_v2: {
+    read: false,
+    rateLimit: 60,
+    args: {
+      p_student_id: { type: "string", maxLength: 128 },
+      p_label: { type: "string", maxLength: 200 },
+      p_amount: { type: "number", min: 0, max: 100_000_000 },
+      p_due_date: { type: "date", optional: true },
+      p_year_id: ID,
+      p_id: { type: "string", optional: true, maxLength: 128 },
+      p_due_from: { type: "date", optional: true },
+      p_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 },
+    },
+  },
+  bulk_create_fee_items_v2: {
+    read: false,
+    rateLimit: 30,
+    args: {
+      p_year_id: ID,
+      p_label: { type: "string", maxLength: 200 },
+      p_amount: { type: "number", min: 0, max: 100_000_000 },
+      p_due_date: { type: "date", optional: true },
+      p_class_id: ID,
+      p_section_id: ID,
+      p_due_from: { type: "date", optional: true },
+      p_penalty_per_day: { type: "number", optional: true, min: 0, max: 1_000_000 },
+    },
+  },
+  get_student_fee_windows: { read: true, rateLimit: 240, args: { p_student_id: { type: "string", maxLength: 128 } } },
   bulk_create_fee_items: { write: true, args: { p_year_id: ID, p_class_id: ID, p_section_id: ID, p_label: { type: "string", maxLength: 200 }, p_amount: { type: "number", min: 0 }, p_due_date: { type: "string", maxLength: 32 } } },
   create_fee_item: {
     read: false,

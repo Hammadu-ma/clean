@@ -753,11 +753,21 @@ export function useFeePaymentRequests(filters: FeeRequestFilters = {}) {
   return { ...query, rows, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
-export async function bulkCreateFeeItems(args: { yearId: string; classId?: string | null; sectionId?: string | null; label: string; amount: number; dueDate?: string | null }) {
-  return write("bulk_create_fee_items", { p_year_id: args.yearId, p_class_id: args.classId ?? null, p_section_id: args.sectionId ?? null, p_label: args.label, p_amount: args.amount, p_due_date: args.dueDate ?? null });
+export async function bulkCreateFeeItems(args: { yearId: string; classId?: string | null; sectionId?: string | null; label: string; amount: number; dueDate?: string | null; dueFrom?: string | null; penaltyPerDay?: number }) {
+  return write("bulk_create_fee_items_v2", { p_year_id: args.yearId, p_class_id: args.classId ?? null, p_section_id: args.sectionId ?? null, p_label: args.label, p_amount: args.amount, p_due_date: args.dueDate ?? null, p_due_from: args.dueFrom || null, p_penalty_per_day: args.penaltyPerDay ?? 0 });
 }
-export async function createFeeItem(args: { id: string; studentId: string; label: string; amount: number; dueDate?: string | null; yearId?: string | null }) {
-  return write("create_fee_item", { p_id: args.id, p_student_id: args.studentId, p_label: args.label, p_amount: args.amount, p_due_date: args.dueDate ?? null, p_year_id: args.yearId ?? null });
+export async function createFeeItem(args: { id: string; studentId: string; label: string; amount: number; dueDate?: string | null; dueFrom?: string | null; penaltyPerDay?: number; yearId?: string | null }) {
+  return write("create_fee_item_v2", { p_id: args.id, p_student_id: args.studentId, p_label: args.label, p_amount: args.amount, p_due_date: args.dueDate ?? null, p_year_id: args.yearId ?? null, p_due_from: args.dueFrom || null, p_penalty_per_day: args.penaltyPerDay ?? 0 });
+}
+export interface FeeWindowInfo { id: string; dueFrom: string | null; penaltyPerDay: number; penaltyWaived: boolean }
+/** Payment window + late-fee rate for one student's fees (the ledger query doesn't carry them). */
+export function useStudentFeeWindows(studentId: string | null) {
+  return useQuery({
+    queryKey: ["fee-ledger-windows", studentId ?? ""] as const,
+    enabled: Boolean(studentId),
+    staleTime: STALE.record,
+    queryFn: () => rpc<FeeWindowInfo[]>("get_student_fee_windows", { p_student_id: studentId }),
+  });
 }
 export async function deleteFeeItem(feeItemId: string) { return write("delete_fee_item", { p_fee_item_id: feeItemId }); }
 export async function recordFeePayment(args: { feeItemId: string; amount: number; method: string; reference?: string | null; bank?: string | null; paymentId?: string | null; note?: string | null }) {

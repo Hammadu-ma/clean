@@ -370,7 +370,7 @@ function mapAttendance(registers: any[], entries: any[]): AttendanceRecord[] {
   });
 }
 function mapFees(fees: any[]) {
-  return fees.map((f: any) => ({ id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date, payments: f.payments ?? [] }));
+  return fees.map((f: any) => ({ id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date, dueFrom: f.due_from ?? null, penaltyPerDay: Number(f.penalty_per_day ?? 0), payments: f.payments ?? [] }));
 }
 function mapBankAccounts(accounts: any[]) {
   return accounts.map((a: any) => ({ id: a.id, bankName: a.bankName ?? a.bank_name, accountName: a.accountName ?? a.account_name, accountNumber: a.accountNumber ?? a.account_number, branch: a.branch, note: a.note }));
@@ -964,7 +964,7 @@ function rowsOf(db: DB) {
       published_by: s.publishedBy, published_at: s.publishedAt, reopen_reason: s.reopenReason ?? null,
     })),
     grade_bands: db.grading.map((g, i) => ({ id: g.id ?? `gb-${activeYearId(db) ?? "year"}-${i + 1}`, school_id: SCHOOL_ID, min_pct: g.min, max_pct: g.max, grade: g.grade, remark: g.remark, sort: i, year_id: g.yearId ?? activeYearId(db) })),
-    fee_items: db.fees.map((f) => ({ id: f.id, student_id: f.studentId, label: f.label, amount: f.amount, paid: f.paid, due_date: f.due, payments: f.payments ?? [] })),
+    fee_items: db.fees.map((f) => ({ id: f.id, student_id: f.studentId, label: f.label, amount: f.amount, paid: f.paid, due_date: f.due, due_from: f.dueFrom ?? null, penalty_per_day: f.penaltyPerDay ?? 0, payments: f.payments ?? [] })),
     fee_payment_requests: db.paymentRequests.map((r) => ({
       id: r.id, student_id: r.studentId, fee_item_id: r.feeItemId, amount: r.amount,
       bank_account_id: r.bankAccountId, bank_name: r.bankName, reference: r.reference ?? null,

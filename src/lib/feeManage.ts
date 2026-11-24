@@ -4,7 +4,7 @@ import { callRpc, callWrite } from "./http";
 /** Fee editing, batch removal and the billing whitelist (migration 0098). */
 
 export interface FeeGroup {
-  label: string; amount: number; dueDate: string | null;
+  label: string; amount: number; dueDate: string | null; dueFrom: string | null; penaltyPerDay: number;
   students: number; withPayments: number; billed: number; collected: number;
 }
 export interface FeeGroupStudent { feeItemId: string; studentId: string; name: string; amount: number; paid: number }
@@ -22,9 +22,9 @@ export function useFeeGroups(yearId: string | null | undefined, enabled = true) 
 
 export function useFeeGroupStudents(yearId: string | null | undefined, g: FeeGroup | null) {
   return useQuery({
-    queryKey: ["fee-group-students", yearId ?? "", g?.label ?? "", g?.amount ?? 0, g?.dueDate ?? ""],
+    queryKey: ["fee-group-students", yearId ?? "", g?.label ?? "", g?.amount ?? 0, g?.dueDate ?? "", g?.dueFrom ?? "", g?.penaltyPerDay ?? 0],
     enabled: Boolean(yearId && g), staleTime: 5_000,
-    queryFn: () => rpc<FeeGroupStudent[]>("list_fee_group_students", { p_year_id: yearId, p_label: g!.label, p_amount: g!.amount, p_due_date: g!.dueDate }),
+    queryFn: () => rpc<FeeGroupStudent[]>("list_fee_group_students", { p_year_id: yearId, p_label: g!.label, p_amount: g!.amount, p_due_date: g!.dueDate, p_due_from: g!.dueFrom, p_penalty_per_day: g!.penaltyPerDay }),
   });
 }
 
@@ -40,13 +40,15 @@ export function useFeeManageActions() {
   const qc = useQueryClient();
   const refresh = () => { void qc.invalidateQueries({ predicate: (q) => /fee/i.test(String(q.queryKey[0])) }); };
   return {
-    updateItem: async (a: { id: string; label: string; amount: number; due: string | null }) => {
-      const r = await write("update_fee_item", { p_fee_item_id: a.id, p_label: a.label, p_amount: a.amount, p_due_date: a.due }); refresh(); return r;
+    updateItem: async (a: { id: string; label: string; amount: number; due: string | null; dueFrom?: string | null; penaltyPerDay?: number }) => {
+      const r = await write("update_fee_item", { p_fee_item_id: a.id, p_label: a.label, p_amount: a.amount, p_due_date: a.due, p_due_from: a.dueFrom || null, p_penalty_per_day: a.penaltyPerDay ?? 0, p_set_window: true }); refresh(); return r;
     },
-    updateGroup: async (a: { yearId: string; group: FeeGroup; label: string; amount: number; due: string | null; feeItemIds?: string[] | null }) => {
+    updateGroup: async (a: { yearId: string; group: FeeGroup; label: string; amount: number; due: string | null; dueFrom?: string | null; penaltyPerDay?: number; feeItemIds?: string[] | null }) => {
       const r = await write<{ updated: number; skippedAlreadyPaidMore: number }>("update_fee_group", {
         p_year_id: a.yearId, p_label: a.group.label, p_amount: a.group.amount, p_due_date: a.group.dueDate,
         p_new_label: a.label, p_new_amount: a.amount, p_new_due: a.due, p_fee_item_ids: a.feeItemIds ?? null,
+        p_due_from: a.group.dueFrom, p_penalty_per_day: a.group.penaltyPerDay,
+        p_new_due_from: a.dueFrom || null, p_new_penalty_per_day: a.penaltyPerDay ?? 0, p_set_window: true,
       }); refresh(); return r;
     },
     removeFromStudents: async (feeItemIds: string[], whitelist: boolean, reason?: string) => {

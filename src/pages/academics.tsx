@@ -1854,7 +1854,7 @@ export function AttendancePage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHead kicker="Attendance" title="Students attendance" sub="Mark present, absent or late for each student, then save. Unmarked students count as not yet recorded.">
+      <PageHead kicker="Attendance" title="Students Attendance" sub="Mark present, absent or late for each student, then save. Unmarked students count as not yet recorded.">
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => void changeClassId(e.target.value)}>{classIds.map((id) => <option key={id} value={id}>{getClass(db, id)?.name}</option>)}</Select></Field>
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => void changeSectionId(e.target.value)}>{sectionOptionsForClass.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Date" className="w-40"><TextInput type="date" value={date} onChange={(e) => void changeDate(e.target.value)} max={todayISO()} /></Field>
@@ -1945,7 +1945,7 @@ function AttendanceViewer() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHead kicker="Attendance" title={role === "guardian" ? "Students attendance" : "My attendance"} sub="Present, late and absent counts across the academic year.">
+      <PageHead kicker="Attendance" title={role === "guardian" ? "Students Attendance" : "My attendance"} sub="Present, late and absent counts across the academic year.">
         {role === "guardian" && kids.length > 1 && (
           <Field label="Child" className="w-48"><Select value={selId} onChange={(e) => setSelId(e.target.value)}>{kids.map((k) => <option key={k.id} value={k.id}>{shortName(k)}</option>)}</Select></Field>
         )}

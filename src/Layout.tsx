@@ -70,7 +70,7 @@ const NAV: Record<Role, NavGroup[]> = {
     {
       group: "Administration",
       items: [
-        { to: "/admin/attendance", label: "Students attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
+        { to: "/admin/attendance", label: "Students Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
         { to: "/admin/staff-attendance", label: "Staff attendance", icon: <QrCode className="h-4 w-4" />, perm: "staff_attendance.manage" },
         { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
         { to: "/admin/payroll", label: "Payroll", icon: <Wallet className="h-4 w-4" />, perm: "payroll.manage" },
@@ -96,7 +96,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/teacher/classes", label: "My classes", icon: <Layers className="h-4 w-4" />, perm: "academics.view" },
         { to: "/admin/timetable", label: "Timetable", icon: <ClockIcon className="h-4 w-4" />, perm: "academics.view" },
         { to: "/teacher/students", label: "My students", icon: <Users className="h-4 w-4" />, perm: "students.view_assigned" },
-        { to: "/teacher/attendance", label: "Students attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
+        { to: "/teacher/attendance", label: "Students Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view" },
         { to: "/check-in", label: "Staff check-in", icon: <ScanLine className="h-4 w-4" />, perm: "staff_attendance.checkin" },
         { to: "/my-payslips", label: "My payslips", icon: <Receipt className="h-4 w-4" />, perm: "payroll.view_self" },
         { to: "/teacher/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
@@ -134,7 +134,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/guardian/children", label: "My children", icon: <Baby className="h-4 w-4" />, perm: "students.view_children" },
         { to: "/admin/timetable", label: "Timetable", icon: <ClockIcon className="h-4 w-4" />, perm: "academics.view" },
         { to: "/guardian/grades", label: "Grades", icon: <FileBarChart2 className="h-4 w-4" />, perm: "results.view_children" },
-        { to: "/guardian/attendance", label: "Students attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view_children" },
+        { to: "/guardian/attendance", label: "Students Attendance", icon: <CalendarCheck2 className="h-4 w-4" />, perm: "attendance.view_children" },
         { to: "/guardian/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view_children" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },
         { to: "/guardian/assignments", label: "Assignments", icon: <PenLine className="h-4 w-4" />, perm: "assignments.view" },

@@ -8,9 +8,10 @@ import { useFeeGroups, useFeeGroupStudents, useFeeManageActions, useFeeWhitelist
 import type { FeeGroup } from "../lib/feeManage";
 import { Btn, Chip, EmptyState, Field, Modal, Select, SkeletonPanel, TextInput, useConfirm } from "../ui";
 import type { FeeItem } from "../types";
+import { FeeWindowFields, checkWindow, windowText } from "./feeWindow";
+import type { FeeWindowValue } from "./feeWindow";
 
 const money = (n: number) => `Br ${Number(n || 0).toLocaleString()}`;
-const dateLabel = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "No due date");
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -24,14 +25,17 @@ export function EditFeeItemModal({ item, studentName, onClose, onSaved }: { item
   const actions = useFeeManageActions();
   const [label, setLabel] = useState(item.label);
   const [amount, setAmount] = useState(item.amount);
-  const [due, setDue] = useState(item.due ? item.due.slice(0, 10) : "");
+  const [win, setWin] = useState<FeeWindowValue>({ from: item.dueFrom ? item.dueFrom.slice(0, 10) : "", to: item.due ? item.due.slice(0, 10) : "", penalty: item.penaltyPerDay ?? 0 });
   const [busy, setBusy] = useState(false);
+  const isLate = item.id.startsWith("pen-");
 
   const save = async () => {
     if (!label.trim() || amount <= 0) { toast("Give the fee a label and a positive amount.", "warn"); return; }
+    const bad = checkWindow(win);
+    if (bad) { toast(bad, "warn"); return; }
     if (amount < item.paid) { toast(`Amount can't be below what's already paid (${money(item.paid)}).`, "warn"); return; }
     setBusy(true);
-    try { await actions.updateItem({ id: item.id, label: label.trim(), amount, due: due || null }); toast("Fee updated."); onSaved?.(); onClose(); }
+    try { await actions.updateItem({ id: item.id, label: label.trim(), amount, due: win.to || null, dueFrom: win.from || null, penaltyPerDay: win.penalty }); toast("Fee updated."); onSaved?.(); onClose(); }
     catch (e) { toast(errMsg(e), "warn"); } finally { setBusy(false); }
   };
 
@@ -40,10 +44,10 @@ export function EditFeeItemModal({ item, studentName, onClose, onSaved }: { item
       footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn><Btn onClick={save} busy={busy}><Save className="h-4 w-4" /> Save changes</Btn></>}>
       <div className="space-y-3">
         <Field label="Label" required><TextInput value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount" required hint={item.paid > 0 ? `Paid: ${money(item.paid)}` : undefined}><TextInput type="number" min={item.paid} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
-          <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        </div>
+        <Field label="Amount" required hint={item.paid > 0 ? `Paid: ${money(item.paid)}` : undefined}><TextInput type="number" min={item.paid} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
+        {isLate
+          ? <p className="rounded-lg bg-gold-100/60 px-3 py-2 text-[12px] text-gold-800">This is a late fee. It is calculated automatically from the original fee. To waive it, delete the line from the ledger.</p>
+          : <FeeWindowFields value={win} onChange={setWin} />}
         {item.paid > 0 && <p className="rounded-lg bg-gold-100/60 px-3 py-2 text-[12px] text-gold-800">This fee already has payments, so it can be edited but not set below the amount paid.</p>}
       </div>
     </Modal>
@@ -68,10 +72,10 @@ export function FeeGroupsModal({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="space-y-2">
           {(groups.data ?? []).map((g) => (
-            <div key={`${g.label}|${g.amount}|${g.dueDate}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-mist bg-card p-3">
+            <div key={`${g.label}|${g.amount}|${g.dueDate}|${g.dueFrom}|${g.penaltyPerDay}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-mist bg-card p-3">
               <div className="min-w-[160px] flex-1">
                 <p className="text-[13.5px] font-bold text-ink">{g.label}</p>
-                <p className="text-[11.5px] text-soft">{money(g.amount)} each · due {dateLabel(g.dueDate)}</p>
+                <p className="text-[11.5px] text-soft">{money(g.amount)} each · {g.dueFrom ? "pay" : "due"} {windowText(g.dueFrom, g.dueDate)}{g.penaltyPerDay > 0 ? ` · late fee ${money(g.penaltyPerDay)}/day` : ""}</p>
               </div>
               <div className="text-right text-[12px] text-soft">
                 <p><b className="text-ink">{g.students}</b> student{g.students !== 1 ? "s" : ""}{g.withPayments > 0 && ` · ${g.withPayments} paying`}</p>
@@ -93,7 +97,7 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
   const students = useFeeGroupStudents(yearId, group);
   const [label, setLabel] = useState(group.label);
   const [amount, setAmount] = useState(group.amount);
-  const [due, setDue] = useState(group.dueDate ? group.dueDate.slice(0, 10) : "");
+  const [win, setWin] = useState<FeeWindowValue>({ from: group.dueFrom ? group.dueFrom.slice(0, 10) : "", to: group.dueDate ? group.dueDate.slice(0, 10) : "", penalty: group.penaltyPerDay ?? 0 });
   const [picked, setPicked] = useState<Set<string> | null>(null);   // null = everyone
   const [find, setFind] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +107,7 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
   const sel = picked ?? new Set(all.map((s) => s.feeItemId));
   const selIds = all.filter((s) => sel.has(s.feeItemId)).map((s) => s.feeItemId);
   const toggle = (id: string) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
-  const edited = label.trim() !== group.label || amount !== group.amount || (due || null) !== (group.dueDate ? group.dueDate.slice(0, 10) : null);
+  const edited = label.trim() !== group.label || amount !== group.amount || (win.to || null) !== (group.dueDate ? group.dueDate.slice(0, 10) : null) || (win.from || null) !== (group.dueFrom ? group.dueFrom.slice(0, 10) : null) || win.penalty !== (group.penaltyPerDay ?? 0);
 
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
@@ -113,8 +117,10 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
   const applyEdit = () => {
     if (!label.trim() || amount <= 0) { toast("Give the fee a label and a positive amount.", "warn"); return; }
     if (selIds.length === 0) { toast("Select at least one student.", "warn"); return; }
+    const bad = checkWindow(win);
+    if (bad) { toast(bad, "warn"); return; }
     void run(async () => {
-      const r = await actions.updateGroup({ yearId: yearId!, group, label: label.trim(), amount, due: due || null, feeItemIds: selIds.length === all.length ? null : selIds });
+      const r = await actions.updateGroup({ yearId: yearId!, group, label: label.trim(), amount, due: win.to || null, dueFrom: win.from || null, penaltyPerDay: win.penalty, feeItemIds: selIds.length === all.length ? null : selIds });
       return `Updated ${r.updated} fee${r.updated !== 1 ? "s" : ""}${r.skippedAlreadyPaidMore ? ` — ${r.skippedAlreadyPaidMore} skipped (already paid more than the new amount)` : ""}.`;
     }).then(() => { if (selIds.length === all.length) onClose(); });
   };
@@ -138,11 +144,11 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
     <Modal title={group.label} kicker="Edit this fee or remove it from some students" onClose={onClose} wide
       footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Back</Btn><Btn variant="ghost" onClick={onCloseAll} disabled={busy}>Close</Btn>
         <Btn onClick={applyEdit} busy={busy} disabled={!edited}><Save className="h-4 w-4" /> Apply edit to {selIds.length}</Btn></>}>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Field label="Label"><TextInput value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} /></Field>
         <Field label="Amount"><TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
-        <Field label="Due date"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       </div>
+      <FeeWindowFields className="mt-2" value={win} onChange={setWin} />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">

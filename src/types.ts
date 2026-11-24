@@ -265,7 +265,12 @@ export interface FeeItem {
   label: string;
   amount: number;
   paid: number;
+  /** Last day to pay without a late fee. */
   due: string;
+  /** First day payment is open (optional). */
+  dueFrom?: string | null;
+  /** Late fee charged for each day after `due` until the fee is paid (0 = none). */
+  penaltyPerDay?: number;
   payments: Payment[];
 }
 

@@ -33,7 +33,9 @@ import {
 import { AccessDenied } from "./Auth";
 import { FeeSourceDetails } from "./library";
 import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
-import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger } from "../lib/api";
+import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger, useStudentFeeWindows } from "../lib/api";
+import { FeeWindowFields, checkWindow, emptyWindow, windowText } from "./feeWindow";
+import type { FeeWindowValue } from "./feeWindow";
 import { useT } from "../lib/i18n";
 
 // DAYS was a fixed 5-day week; the timetable now reads db.settings.workingDays
@@ -3235,7 +3237,7 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
   const { db, currentUser, toast, yearId } = useApp();
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState(0);
-  const [due, setDue] = useState(todayISO());
+  const [win, setWin] = useState<FeeWindowValue>(emptyWindow(todayISO()));
   const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -3244,9 +3246,12 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!label.trim() || amount <= 0) { toast("Give the fee a label and a positive amount.", "warn"); return; }
+    if (!win.to) { toast("Choose the due date.", "warn"); return; }
+    const bad = checkWindow(win);
+    if (bad) { toast(bad, "warn"); return; }
     setBusy(true);
     try {
-      const result = await bulkCreateFeeItems({ yearId, classId: classId || null, sectionId: sectionId || null, label: label.trim(), amount, dueDate: due });
+      const result = await bulkCreateFeeItems({ yearId, classId: classId || null, sectionId: sectionId || null, label: label.trim(), amount, dueDate: win.to, dueFrom: win.from || null, penaltyPerDay: win.penalty });
       if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
       const count = Number((result as any)?.created ?? 0);
       toast(`Added "${label.trim()}" to ${count} student${count !== 1 ? "s" : ""}.`);
@@ -3258,11 +3263,11 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Bulk add fee item" kicker="The server applies this to every active enrollment in the scope you pick" onClose={onClose} wide
       footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn><Btn onClick={submit} busy={busy}><Save className="h-4 w-4" /> Add fee item</Btn></>}>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Field label="Label" required><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tuition — Term 2" /></Field>
         <Field label="Amount" required><TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
-        <Field label="Due date" required><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       </div>
+      <FeeWindowFields className="mt-2" value={win} onChange={setWin} />
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <Field label="Class"><Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); }}><option value="">Whole school</option>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)} disabled={!classId}><option value="">All sections</option>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
@@ -3422,22 +3427,27 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
   const [addOpen, setAddOpen] = useState(false);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState(0);
-  const [due, setDue] = useState(todayISO());
+  const [win, setWin] = useState<FeeWindowValue>(emptyWindow(todayISO()));
+  const windowsQuery = useStudentFeeWindows(student.id);
+  const windowOf = (id: string) => (windowsQuery.data ?? []).find((w) => w.id === id);
   const [historyItem, setHistoryItem] = useState<FeeItem | null>(null);
   const [editItem, setEditItem] = useState<FeeItem | null>(null);
 
   const items: FeeItem[] = (ledgerQuery.data?.items ?? []).map((f) => ({
-    id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date ?? "",
+    id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date ?? "", dueFrom: windowOf(f.id)?.dueFrom ?? null, penaltyPerDay: windowOf(f.id)?.penaltyPerDay ?? 0,
     payments: (f.payments ?? []).map((p: any) => ({ id: String(p.id), amount: Number(p.amount), method: p.method as PaymentMethod, reference: p.reference ?? undefined, bank: p.bank ?? undefined, date: p.date ?? "", recordedBy: p.recordedBy ?? undefined })),
   }));
   const stats = useMemo(() => items.reduce((a, f) => ({ billed: a.billed + f.amount, paid: a.paid + f.paid, outstanding: a.outstanding + Math.max(0, f.amount - f.paid) }), { billed: 0, paid: 0, outstanding: 0 }), [items]);
 
   const addItem = async () => {
     if (!label.trim() || amount <= 0) { toast("Give the fee a label and a positive amount.", "warn"); return; }
+    if (!win.to) { toast("Choose the due date.", "warn"); return; }
+    const bad = checkWindow(win);
+    if (bad) { toast(bad, "warn"); return; }
     try {
-      const result = await createFeeItem({ id: uid(), studentId: student.id, label: label.trim(), amount, dueDate: due, yearId });
+      const result = await createFeeItem({ id: uid(), studentId: student.id, label: label.trim(), amount, dueDate: win.to, dueFrom: win.from || null, penaltyPerDay: win.penalty, yearId });
       if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
-      await ledgerQuery.refetch();
+      await Promise.all([ledgerQuery.refetch(), windowsQuery.refetch()]);
       toast("Fee item added.");
       setAddOpen(false); setLabel(""); setAmount(0);
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn't add fee item.", "warn"); }
@@ -3491,11 +3501,11 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
 
       {addOpen && (
         <div className="mb-3 rounded-lg border border-mist bg-paper/50 p-3">
-          <div className="grid gap-2 sm:grid-cols-3">
-            <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tuition — Term 2" className="sm:col-span-1" />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tuition — Term 2" />
             <TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} placeholder="Amount" />
-            <TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           </div>
+          <FeeWindowFields className="mt-2" value={win} onChange={setWin} />
           <div className="mt-2 flex justify-end gap-2"><Btn size="sm" variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Btn><Btn size="sm" onClick={addItem}><Save className="h-3.5 w-3.5" /> Add</Btn></div>
         </div>
       )}
@@ -3505,7 +3515,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
           <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-mist bg-card p-2.5">
             <div className="min-w-[140px] flex-1">
               <p className="text-[12.5px] font-bold text-ink">{f.label}</p>
-              <p className="text-[10.5px] text-soft">Due {fmtDate(f.due)}{(f.payments?.length ?? 0) > 0 && ` · ${f.payments.length} payment${f.payments.length !== 1 ? "s" : ""}`}</p>
+              <p className="text-[10.5px] text-soft">{f.id.startsWith("pen-") ? "Late fee · added automatically" : <>{f.dueFrom ? "Pay" : "Due"} {windowText(f.dueFrom, f.due)}{(f.penaltyPerDay ?? 0) > 0 && ` · late fee Br ${f.penaltyPerDay!.toLocaleString()}/day`}</>}{(f.payments?.length ?? 0) > 0 && ` · ${f.payments.length} payment${f.payments.length !== 1 ? "s" : ""}`}</p>
             </div>
             <span className="font-mono text-[12.5px]">Br {f.amount.toLocaleString()}</span>
             <Chip tone={f.paid >= f.amount ? "pine" : f.paid > 0 ? "gold" : "rust"}>{f.paid >= f.amount ? "Paid" : f.paid > 0 ? "Partial" : "Unpaid"}</Chip>

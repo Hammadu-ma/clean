@@ -53,6 +53,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "fees.view", name: "View fees", description: "See fee ledgers.", category: "Fees" },
   { id: "fees.view_children", name: "View children's fees", description: "See and pay fees for registered children.", category: "Fees" },
   { id: "fees.manage", name: "Manage fees", description: "Record payments and adjust fees.", category: "Fees" },
+  { id: "fees.analysis", name: "View payment analysis", description: "See school-wide billed, collected and outstanding totals and the library vs school fee breakdown.", category: "Fees" },
   { id: "expenses.view", name: "View expenses", description: "See the school expense ledger and summaries.", category: "Expenses" },
   { id: "expenses.manage", name: "Manage expenses", description: "Record, edit and void school expenses.", category: "Expenses" },
   { id: "library.view", name: "View library", description: "Browse the library catalog and own loans/purchases.", category: "Library" },
@@ -75,7 +76,8 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "events.manage", name: "Manage events", description: "Create and edit calendar events.", category: "Events" },
 
   { id: "users.manage", name: "Manage users", description: "Create accounts and assign roles.", category: "System" },
-  { id: "devices.manage", name: "Manage devices", description: "See every signed-in device, sign devices out and remove them from the list.", category: "System" },
+  { id: "devices.track", name: "Track devices", description: "See every signed-in device (who, where, IP, last active). Cannot sign devices out or remove them.", category: "System" },
+  { id: "devices.manage", name: "Manage devices", description: "Track every device, and sign devices out or remove them from the list.", category: "System" },
   { id: "roles.manage", name: "Manage roles & permissions", description: "Create roles and change permission sets.", category: "System" },
   { id: "audit.view", name: "View audit log", description: "Read the security/activity audit trail.", category: "System" },
   { id: "settings.manage", name: "Manage settings", description: "Change school settings.", category: "System" },
@@ -87,9 +89,12 @@ export const permDef = (id: string) => PERMISSION_CATALOG.find((p) => p.id === i
 
 export const ALL_PERMISSION_IDS = PERMISSION_CATALOG.map((p) => p.id);
 
+/** Not given to any role by default — only the Super Admin has them until one is granted in Roles & permissions. */
+export const SUPER_ADMIN_ONLY = ["roles.manage", "fees.analysis", "devices.track", "devices.manage"];
+
 export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   superadmin: ["*"],
-  admin: ALL_PERMISSION_IDS.filter((p) => p !== "roles.manage"),
+  admin: ALL_PERMISSION_IDS.filter((p) => !SUPER_ADMIN_ONLY.includes(p)),
   coordinator: [
     "library.view",
     "students.view", "students.view_assigned", "students.edit",

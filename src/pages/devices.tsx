@@ -60,17 +60,18 @@ export function DevicesPage() {
   const { db, currentUser } = useApp();
   const { t } = useT();
   const canManage = hasPermission(db, currentUser, "devices.manage");
+  const canTrack = canManage || hasPermission(db, currentUser, "devices.track");
   const [tab, setTab] = useState<"mine" | "all">("mine");
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHead kicker="Account" title="Devices" sub={canManage && tab === "all" ? "Everyone who is signed in. Tap a person to see their devices." : "Where your account is signed in. End any session you don't recognise."} />
-      {canManage && (
+      <PageHead kicker="Account" title="Devices" sub={canTrack && tab === "all" ? "Everyone who is signed in. Tap a person to see their devices." : "Where your account is signed in. End any session you don't recognise."} />
+      {canTrack && (
         <div className="mb-4">
           <Tabs active={tab} onChange={(id) => setTab(id as typeof tab)} tabs={[{ id: "mine", label: "My devices" }, { id: "all", label: "All devices" }]} />
         </div>
       )}
-      {tab === "mine" || !canManage ? <MyDevices /> : <AllDevices />}
+      {tab === "mine" || !canTrack ? <MyDevices /> : <AllDevices canManage={canManage} />}
       <p className="mt-4 text-center text-[11.5px] text-soft">{t("Phones and tablets from Apple don't share their exact model with websites, so they show as iPhone or iPad.")}</p>
     </div>
   );
@@ -185,7 +186,7 @@ function MyDevices() {
 /* ----------------------------------------------------------- all devices */
 type Status = "active" | "ended" | "all";
 
-function AllDevices() {
+function AllDevices({ canManage }: { canManage: boolean }) {
   const { t } = useT();
   const ago = useAgo();
   const [search, setSearch] = useState("");
@@ -250,7 +251,7 @@ function AllDevices() {
                   </div>
                   <ChevronDown className={`h-4 w-4 shrink-0 text-soft transition-transform ${isOpen ? "rotate-180" : ""}`} />
                 </button>
-                {isOpen && <UserDevices user={u} status={status} />}
+                {isOpen && <UserDevices user={u} status={status} canManage={canManage} />}
               </div>
             );
           })}
@@ -268,7 +269,7 @@ function AllDevices() {
 }
 
 /* One person's devices, loaded only when their row is opened. */
-function UserDevices({ user, status }: { user: DeviceUser; status: Status }) {
+function UserDevices({ user, status, canManage }: { user: DeviceUser; status: Status; canManage: boolean }) {
   const { toast } = useApp();
   const { t, lang } = useT();
   const ago = useAgo();
@@ -335,7 +336,7 @@ function UserDevices({ user, status }: { user: DeviceUser; status: Status }) {
         <p className="py-4 text-center text-[13px] text-soft">{t("No devices to show.")}</p>
       ) : (
         <>
-          {user.active_count > 1 && (
+          {canManage && user.active_count > 1 && (
             <div className="mb-2 flex justify-end">
               <Btn size="sm" variant="dangerSoft" busy={endUser.isPending} disabled={busy} onClick={() => void askEndUser()}>
                 <ShieldAlert className="h-3.5 w-3.5" /> Sign out everywhere
@@ -361,7 +362,7 @@ function UserDevices({ user, status }: { user: DeviceUser; status: Status }) {
                       {!d.active && d.terminated_by_name ? ` · ${t("ended by")} ${d.terminated_by_name}` : ""}
                     </p>
                   </div>
-                  {!d.is_current && (
+                  {canManage && !d.is_current && (
                     <div className="flex shrink-0 gap-1.5">
                       {d.active && <Btn size="sm" variant="dangerSoft" disabled={busy} onClick={() => void askEnd(d)}><LogOut className="h-3.5 w-3.5" /> Sign out</Btn>}
                       <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void askRemove(d)}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>

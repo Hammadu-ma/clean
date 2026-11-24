@@ -67,8 +67,11 @@ function Pager({ page: p, pageCount, setPage: sp }: { page: number; pageCount: n
  * and in the Library, so both show the same numbers.
  */
 export function FeeSourceDetails({ yearId, only }: { yearId?: string | null; only?: "library" }) {
+  const { db, currentUser } = useApp();
+  const allowed = hasPermission(db, currentUser, "fees.analysis");   // payment analysis: super admin by default
   const [open, setOpen] = useState(false);
-  const q = useFeeSourceStats(yearId, open);
+  const q = useFeeSourceStats(yearId, open && allowed);
+  if (!allowed) return null;
   const rows: { key: "library" | "school" | "total"; label: string }[] = only === "library"
     ? [{ key: "library", label: "Library fees" }]
     : [{ key: "library", label: "Library fees" }, { key: "school", label: "Other school fees" }, { key: "total", label: "Total" }];

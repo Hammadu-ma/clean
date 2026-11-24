@@ -3092,6 +3092,7 @@ export function FeesPage() {
   const confirm = useConfirm();
   const canView = hasPermission(db, currentUser, "fees.view");
   const canManage = hasPermission(db, currentUser, "fees.manage");
+  const canAnalyze = hasPermission(db, currentUser, "fees.analysis");   // school-wide totals: super admin by default
   const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [q, setQ] = useState("");
@@ -3172,14 +3173,16 @@ export function FeesPage() {
       </PageHead>
 
       {feeQuery.isPending ? (
-        <><div className="anim-rise mb-4"><SkeletonCards n={3} /></div><SkeletonPanel rows={6} /></>
+        <>{canAnalyze && <div className="anim-rise mb-4"><SkeletonCards n={3} /></div>}<SkeletonPanel rows={6} /></>
       ) : (
         <>
-          <div className="anim-rise mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Stat label="Billed" value={`Br ${totals.billed.toLocaleString()}`} tone="steel" icon={<Banknote className="h-4.5 w-4.5" />} />
-            <Stat label="Collected" value={`Br ${totals.paid.toLocaleString()}`} tone="pine" icon={<Wallet className="h-4.5 w-4.5" />} />
-            <Stat label="Outstanding" value={`Br ${totals.outstanding.toLocaleString()}`} tone="rust" icon={<Receipt className="h-4.5 w-4.5" />} />
-          </div>
+          {canAnalyze && (
+            <div className="anim-rise mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Stat label="Billed" value={`Br ${totals.billed.toLocaleString()}`} tone="steel" icon={<Banknote className="h-4.5 w-4.5" />} />
+              <Stat label="Collected" value={`Br ${totals.paid.toLocaleString()}`} tone="pine" icon={<Wallet className="h-4.5 w-4.5" />} />
+              <Stat label="Outstanding" value={`Br ${totals.outstanding.toLocaleString()}`} tone="rust" icon={<Receipt className="h-4.5 w-4.5" />} />
+            </div>
+          )}
           {canView && <FeeSourceDetails yearId={yearId} />}
 
           {canManage && pendingRequests.length > 0 && (

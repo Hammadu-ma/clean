@@ -429,7 +429,7 @@ function mapEvents(events: any[]): SchoolEvent[] {
 }
 function mapAudit(audit: any[]): AuditEntry[] {
   return audit.map((a: any) => ({
-    id: a.id, userId: a.actor_id, userName: a.actor_name, action: a.action, target: a.target, detail: a.detail, at: a.at,
+    id: a.id, userId: a.actor_id, userName: a.actor_name ?? "", action: a.action ?? "", target: a.target ?? "", detail: a.detail ?? undefined, at: a.at ?? "",
   })) as AuditEntry[];
 }
 function mapReports(reports: any[]): MessageReport[] {

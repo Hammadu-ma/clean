@@ -200,7 +200,7 @@ export function makeAuditDescriber(db: Pick<DB, "users" | "students" | "teachers
     }
     if (a.action.startsWith("file.")) {
       const parts = t.split("/");
-      const kind = FILE_KINDS[parts[0]] ?? humanize(parts[0] ?? "file");
+      const kind = FILE_KINDS[parts[0]] || humanize(parts[0] || "") || "file";
       const owner = parts[1] ? lookup(parts[1]) ?? (/^(ST-|[A-Z]{2,}-)/i.test(parts[1]) ? parts[1] : null) : null;
       return { subject: owner ? `${kind[0].toUpperCase()}${kind.slice(1)} — ${owner}` : kind[0].toUpperCase() + kind.slice(1), extra: d };
     }

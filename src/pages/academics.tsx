@@ -24,8 +24,10 @@ import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/b
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
 import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
 import { printPdf } from "../lib/printPdf";
-import { drawThemedHeader, drawThemedSectionLabel, drawThemedTable, drawThemedTermBanner, newThemedDoc } from "../lib/exportKit";
-import { clearFeeReceipt, getDownloadUrl } from "../lib/storage";
+import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
+import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl } from "../lib/storage";
+import { buildCertificateReportPdf } from "../lib/reportCertificatePdf";
+import { shrinkPhoto } from "../lib/idCardPdf";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
   Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm, Sheet,
@@ -2749,38 +2751,54 @@ async function exportReportCardXlsx(db: DB, student: Student, results: ReportRes
 
 async function buildReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
   const logo = await loadSchoolLogo(db.settings);
-  const showGrade = getYear(db, db.years.find((y) => y.active)?.id)?.showGrade !== false;
-  const doc = newThemedDoc("portrait");
-  let y = drawThemedHeader(doc, db.settings.schoolName, `Report Card — ${termLabel}`, `${fullName(student)} · Reg. ${student.regId}`, logo);
-  y += 2;
+  const activeYear = db.years.find((y) => y.active);
+  const showGrade = getYear(db, activeYear?.id)?.showGrade !== false;
+  const enr = student.enrollment ?? student.history?.[0];
+  const yearName = getYear(db, enr?.yearId ?? activeYear?.id)?.name ?? "";
 
-  for (const [period, rows] of groupByPeriod(results)) {
-    const avg = periodAverage(rows);
-    y = drawThemedTermBanner(doc, y, period, avg != null ? `Average ${fmt1(avg)}%` : "Average —");
-
-    if (detail !== "detailed") {
-      y = drawThemedTable(doc, y, [
-        { header: "Subject", width: 70 }, { header: "Total", width: 25, align: "center" }, { header: "%", width: 25, align: "center" },
-        ...(showGrade ? [{ header: "Grade", width: 20, align: "center" as const }] : []),
-      ], rows.map((r) => {
-        const grade = r.calc.complete ? gradeFor(r.calc.pct, db.grading) : null;
-        return [r.subject?.name ?? "", r.calc.complete ? fmt1(r.calc.total) : "—", r.calc.complete ? `${fmt1(r.calc.pct)}%` : "—", ...(showGrade ? [grade?.grade ?? "—"] : [])];
-      }));
-      y += 5;
-    }
-
-    if (detail !== "summary") {
-      rows.forEach((r) => {
-        y = drawThemedSectionLabel(doc, y, `${r.subject?.name ?? ""}${r.calc.complete ? ` — ${fmt1(r.calc.total)} (${fmt1(r.calc.pct)}%)` : " — incomplete"}`);
-        y = drawThemedTable(doc, y, [
-          { header: "Assessment", width: 65 }, { header: "Max", width: 25, align: "center" }, { header: "Weight %", width: 25, align: "center" }, { header: "Score", width: 25, align: "center" },
-        ], r.st.items.map((it) => [it.name, it.max, `${it.weight}%`, r.calc.raw[it.id] ?? "—"]));
-        y += 4;
-      });
-    }
-    y += 4;
+  // Student photo (stored as a file key, or already a data URL). A missing or
+  // unreadable photo just prints the placeholder frame.
+  let photo: string | undefined;
+  if (student.photo) {
+    try {
+      const raw = student.photo.startsWith("data:") ? student.photo : await getDownloadDataUrl("student_photo", student.id, student.photo);
+      photo = await shrinkPhoto(raw, 420);
+    } catch { /* placeholder */ }
   }
-  drawSealWatermark(doc, logo);
+
+  const groups = groupByPeriod(results).map(([period, rows]) => {
+    const avg = periodAverage(rows);
+    return {
+      period,
+      average: avg != null ? `Average ${fmt1(avg)}%` : "Average —",
+      rows: rows.map((r) => {
+        const grade = r.calc.complete ? gradeFor(r.calc.pct, db.grading) : null;
+        return {
+          subject: r.subject?.name ?? "",
+          total: r.calc.complete ? fmt1(r.calc.total) : "—",
+          pct: r.calc.complete ? `${fmt1(r.calc.pct)}%` : "—",
+          grade: grade?.grade ?? "—",
+          complete: r.calc.complete,
+          items: r.st.items.map((it) => ({ name: it.name, max: it.max, weight: `${it.weight}%`, score: r.calc.raw[it.id] ?? "—" })),
+        };
+      }),
+    };
+  });
+
+  const doneRows = results.filter((r) => r.calc.complete);
+  const overallAvg = doneRows.length ? doneRows.reduce((sum, r) => sum + r.calc.pct, 0) / doneRows.length : null;
+  const overallBand = overallAvg != null && showGrade ? gradeFor(overallAvg, db.grading) : null;
+
+  const doc = newThemedDoc("portrait");
+  buildCertificateReportPdf(doc, {
+    schoolName: db.settings.schoolName, motto: db.settings.motto, logo, photo,
+    studentName: fullName(student), regId: student.regId,
+    placement: enr ? sectionLabel(db, enr.classId, enr.sectionId) : "—",
+    gender: student.gender, dob: student.dob ? fmtDate(student.dob) : "—",
+    yearName, termLabel, detail, showGrade, groups,
+    overall: overallAvg != null ? { average: `${fmt1(overallAvg)}%`, grade: overallBand?.grade, remark: overallBand?.remark } : undefined,
+    gradeKey: [...db.grading].sort((a, b) => b.min - a.min).map((g) => `${g.grade}  ${g.min}-${g.max}%`),
+  });
   return { doc, fileName: reportFileName(student, termLabel, detail, "pdf") };
 }
 

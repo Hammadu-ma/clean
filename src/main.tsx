@@ -5,8 +5,10 @@ import App from "./App.tsx";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { startSessionKeepAlive } from "./lib/session";
+import { applyTheme, getStoredTheme } from "./lib/theme";
 import { cleanBustParam, reloadForNewVersion } from "./lib/chunkRecovery";
 
+applyTheme(getStoredTheme());
 cleanBustParam();
 // Vite fires this when a preloaded chunk 404s (old tab after a redeploy).
 window.addEventListener("vite:preloadError", (event) => {

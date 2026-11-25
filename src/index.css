@@ -57,7 +57,7 @@ body {
 body {
   font-family: var(--font-body);
   background-color: var(--color-paper);
-  background-image: radial-gradient(rgba(29, 67, 52, 0.07) 1px, transparent 1px);
+  background-image: radial-gradient(var(--dot-color, rgba(29, 67, 52, 0.07)) 1px, transparent 1px);
   background-size: 22px 22px;
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
@@ -85,14 +85,14 @@ li {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(29, 67, 52, 0.35) transparent;
+  scrollbar-color: var(--scroll-color, rgba(29, 67, 52, 0.35)) transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(29, 67, 52, 0.28);
+  background: var(--scroll-thumb, rgba(29, 67, 52, 0.28));
   border-radius: 8px;
 }
 *::-webkit-scrollbar-track {
@@ -261,7 +261,7 @@ button svg {
   background-image:
     radial-gradient(rgba(238, 183, 63, 0.08) 1px, transparent 1px),
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 2px, transparent 2px 5px),
-    linear-gradient(160deg, #0d211a 0%, #16352a 55%, #1d4334 100%);
+    linear-gradient(160deg, var(--color-pine-950) 0%, var(--color-pine-900) 55%, var(--color-pine-800) 100%);
   background-size:
     26px 26px,
     auto,
@@ -432,4 +432,31 @@ button svg {
 .reports-table td,
 .academic-results-table td {
   line-height: 1.35;
+}
+
+/* ---------- Theme: Royal Indigo (matches the school logo) ----------
+   Only variables are overridden, so every pine-* utility, paper/card/ink
+   surface and the auth panel recolour automatically. Gold/rust/steel stay. */
+:root[data-theme="indigo"] {
+  --color-paper: #f0eff8;
+  --color-card: #fbfaff;
+  --color-ink: #1c1a2e;
+  --color-soft: #625f7a;
+  --color-mist: #e0def0;
+
+  --color-pine-50: #efedfb;
+  --color-pine-100: #e0dcf8;
+  --color-pine-200: #c4bcf0;
+  --color-pine-300: #a094e4;
+  --color-pine-400: #7a6bd3;
+  --color-pine-500: #5c4bc4;
+  --color-pine-600: #4a3ab0;
+  --color-pine-700: #3d2f94;
+  --color-pine-800: #322777;
+  --color-pine-900: #261d5a;
+  --color-pine-950: #171236;
+
+  --dot-color: rgba(50, 39, 119, 0.07);
+  --scroll-color: rgba(50, 39, 119, 0.35);
+  --scroll-thumb: rgba(50, 39, 119, 0.28);
 }

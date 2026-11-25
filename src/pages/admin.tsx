@@ -10,6 +10,7 @@ import { AccessDenied } from "./Auth";
 import { deleteFile, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
 import { clearAuditLog, deleteAuditEntry } from "../lib/backend";
 import { makeAuditDescriber } from "../lib/auditText";
+import { THEMES, getStoredTheme, setTheme, type ThemeId } from "../lib/theme";
 
 const BASE_ROLES: { value: Role; label: string }[] = [
   { value: "admin", label: "Administrator" },
@@ -520,6 +521,8 @@ export function SchoolSettingsPage() {
     activeLogoKey: db.settings.activeLogoKey,
   }));
 
+  const [theme, setThemeState] = useState<ThemeId>(getStoredTheme);
+
   if (!hasPermission(db, currentUser, "settings.manage")) {
     return <AccessDenied required="settings.manage" reason="You don't have permission to change school settings." />;
   }
@@ -623,6 +626,25 @@ export function SchoolSettingsPage() {
             <Field label="Motto"><TextInput value={draft.motto} onChange={(e) => setDraft((current) => ({ ...current, motto: e.target.value }))} placeholder="Your school motto" /></Field>
           </div>
           <div className="mt-3 rounded-lg border border-pine-100 bg-pine-50/60 px-3 py-2.5 text-[11.5px] text-soft">The value is applied throughout the app after you save. No code change or redeployment is required.</div>
+        </Panel>
+
+        <Panel className="anim-rise p-4 sm:p-5">
+          <div className="mb-4 flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-100 text-pine-700"><Star className="h-5 w-5" /></span>
+            <div><h3 className="font-display text-[15px] font-bold text-ink">Colour theme</h3><p className="text-[12px] text-soft">Switch the look of the whole app. Applies instantly on this device.</p></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {THEMES.map((t) => {
+              const on = theme === t.id;
+              return (
+                <button key={t.id} type="button" onClick={() => { setTheme(t.id); setThemeState(t.id); toast(`${t.name} theme applied.`); }} className={`cursor-pointer rounded-xl border-2 p-3 text-left transition-colors ${on ? "border-pine-500 bg-pine-50" : "border-mist bg-card hover:border-pine-200"}`}>
+                  <span className="mb-2 flex overflow-hidden rounded-lg">{t.swatches.map((c) => <span key={c} className="h-8 flex-1" style={{ background: c }} />)}</span>
+                  <span className="flex items-center justify-between"><span className="text-[13px] font-bold text-ink">{t.name}</span>{on && <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-pine-700">Active</span>}</span>
+                  <span className="block text-[11px] text-soft">{t.blurb}</span>
+                </button>
+              );
+            })}
+          </div>
         </Panel>
 
         <Panel className="anim-rise overflow-hidden p-0">

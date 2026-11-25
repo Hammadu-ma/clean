@@ -438,25 +438,25 @@ button svg {
    Only variables are overridden, so every pine-* utility, paper/card/ink
    surface and the auth panel recolour automatically. Gold/rust/steel stay. */
 :root[data-theme="indigo"] {
-  --color-paper: #f0eff8;
-  --color-card: #fbfaff;
-  --color-ink: #1c1a2e;
-  --color-soft: #625f7a;
-  --color-mist: #e0def0;
+  --color-paper: #f1f0f5;
+  --color-card: #fafafc;
+  --color-ink: #1e1d2b;
+  --color-soft: #62617a;
+  --color-mist: #e1e0ea;
 
-  --color-pine-50: #efedfb;
-  --color-pine-100: #e0dcf8;
-  --color-pine-200: #c4bcf0;
-  --color-pine-300: #a094e4;
-  --color-pine-400: #7a6bd3;
-  --color-pine-500: #5c4bc4;
-  --color-pine-600: #4a3ab0;
-  --color-pine-700: #3d2f94;
-  --color-pine-800: #322777;
-  --color-pine-900: #261d5a;
-  --color-pine-950: #171236;
+  --color-pine-50: #f1f0f8;
+  --color-pine-100: #e3e1f1;
+  --color-pine-200: #c9c5e3;
+  --color-pine-300: #a29dcb;
+  --color-pine-400: #7d77b3;
+  --color-pine-500: #5f5a99;
+  --color-pine-600: #4c4784;
+  --color-pine-700: #3f3b6d;
+  --color-pine-800: #333059;
+  --color-pine-900: #272545;
+  --color-pine-950: #181730;
 
-  --dot-color: rgba(50, 39, 119, 0.07);
-  --scroll-color: rgba(50, 39, 119, 0.35);
-  --scroll-thumb: rgba(50, 39, 119, 0.28);
+  --dot-color: rgba(51, 48, 89, 0.06);
+  --scroll-color: rgba(51, 48, 89, 0.35);
+  --scroll-thumb: rgba(51, 48, 89, 0.28);
 }

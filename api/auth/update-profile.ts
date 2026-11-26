@@ -45,7 +45,7 @@ export default async function handler(req: Request): Promise<Response> {
   const newPassword = String(body.newPassword ?? "");
 
   if (!username) return fail("invalid_request", "Username is required.");
-  if (!/^(?=.{3,64}$)[a-z0-9][a-z0-9._-]*(@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,})?$/.test(username)) {
+  if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username)) {
     return fail("invalid_request", "Username must be 3-64 characters and use only letters, numbers, dot, underscore or hyphen.");
   }
   if (username.length > 64 || fullName.length > 200 || currentPassword.length > 200 || newPassword.length > 200) {

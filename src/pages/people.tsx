@@ -3503,7 +3503,7 @@ function AddFamilyLoginModal({ family, onClose }: { family: Family; onClose: () 
 
   const save = async () => {
     const un = username.trim().toLowerCase();
-    if (!/^(?=.{3,64}$)[a-z0-9][a-z0-9._-]*(@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,})?$/.test(un)) { toast("Username must be 3-64 characters: letters, numbers, dot, underscore or hyphen.", "warn"); return; }
+    if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(un)) { toast("Username must be 3-64 characters: letters, numbers, dot, underscore or hyphen.", "warn"); return; }
     if (password.trim().length < 6) { toast("Password must be at least 6 characters.", "warn"); return; }
     if (db.users.some((u) => u.username.toLowerCase() === un)) { toast("That username is already taken.", "warn"); return; }
     setBusy(true);
@@ -4814,7 +4814,7 @@ export function ProfilePage() {
     }
 
     if (
-      !/^(?=.{3,64}$)[a-z0-9][a-z0-9._-]*(@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,})?$/.test(
+      !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(
         nextUsername
       )
     ) {

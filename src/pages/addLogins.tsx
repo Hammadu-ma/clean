@@ -37,15 +37,15 @@ const USERNAME_RE = /^(?=.{3,64}$)[a-z0-9][a-z0-9._-]*(@[a-z0-9-]+(\.[a-z0-9-]+)
 const slug = (s: string) =>
   s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** first.last from the name; falls back to "user" for names with no Latin letters. */
+/** first name only; falls back to "user" for names with no Latin letters. */
 function baseUsername(name: string): string {
   const parts = slug(name).split(" ").filter(Boolean);
   if (!parts.length) return "user";
-  return parts.length === 1 ? parts[0] : `${parts[0]}.${parts[parts.length - 1]}`;
+  return parts[0];
 }
 
-/** Login names look like an email: first.last@matif.com. A number is added
- *  only when that exact name is already taken (first.last2@matif.com). */
+/** Generated usernames are firstname@matif.com. A number is added only when
+ *  that exact name is already taken (firstname2@matif.com). */
 const LOGIN_DOMAIN = "matif.com";
 
 function uniqueUsername(base: string, taken: Set<string>): string {
@@ -317,7 +317,7 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
         <div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <p className="mr-auto text-[12px] text-soft">
-              Usernames are built as name@matif.com (a number is added only if the name is already taken) and passwords are simple random ones. Edit any of them, then create the logins. Export first if you want a copy to hand out.
+              Usernames are built as firstname@matif.com (a number is added only if the name is already taken) and passwords are simple random ones. Edit any of them, then create the logins. Export first if you want a copy to hand out.
             </p>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, true, false))}><RefreshCw className="h-3.5 w-3.5" />Usernames</Btn>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, false, true))}><RefreshCw className="h-3.5 w-3.5" />Passwords</Btn>

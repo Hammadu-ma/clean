@@ -76,6 +76,7 @@ const EXACT: Record<string, Meta> = {
   "library.return": { label: "took a book back", past: "Book returned", tone: "pine" },
   "library.purchased": { label: "sold a book for cash", past: "Book sold", tone: "pine" },
   "library.transfer.purchase": { label: "transferred a book to a student as a purchase", past: "Book sold to student", tone: "pine" },
+  "device.new_login": { label: "signed in from a new device", past: "New device sign-in", tone: "rust" },
   "device.terminate": { label: "signed a device out", past: "Device signed out", tone: "rust" },
   "file.upload": { label: "uploaded a file", past: "File uploaded", tone: "steel" },
   "file.delete": { label: "deleted a file", past: "File deleted", tone: "rust" },

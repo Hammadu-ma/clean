@@ -75,6 +75,7 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<"pick" | "review" | "done">("pick");
   const [results, setResults] = useState<Record<string, Result>>({});
   const [busy, setBusy] = useState(false);
+  const [bulkPw, setBulkPw] = useState("");
 
   // People who are on record but have no login yet.
   const people = useMemo<Record<Kind, Person[]>>(() => {
@@ -149,6 +150,24 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
 
   const setCred = (key: string, patch: Partial<Cred>) =>
     setCreds((cur) => ({ ...cur, [key]: { ...cur[key], ...patch } }));
+
+  /** Set one custom password for everyone in the list. "{username}" is replaced
+   *  by each person's own username, so "{username}@2026" gives each a distinct one. */
+  const applyBulkPassword = () => {
+    const tpl = bulkPw.trim();
+    if (tpl.length < 6) { toast("Choose a password of at least 6 characters.", "warn"); return; }
+    if (tpl.length > 100) { toast("That password is too long.", "warn"); return; }
+    const next: Record<string, Cred> = {};
+    for (const p of pickedList) {
+      const c = creds[p.key];
+      if (!c) continue;
+      const pw = tpl.split("{username}").join(c.username.trim().toLowerCase());
+      if (pw.length < 6) { toast(`Password for ${p.name} would be shorter than 6 characters.`, "warn"); return; }
+      next[p.key] = { ...c, password: pw };
+    }
+    setCreds((cur) => ({ ...cur, ...next }));
+    toast(`Password set for ${Object.keys(next).length} ${Object.keys(next).length === 1 ? "person" : "people"}. You can still edit any of them.`, "ok");
+  };
 
   const exportXlsx = async () => {
     const rows = pickedList.map((p) => {
@@ -298,6 +317,18 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
             </p>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, true, false))}><RefreshCw className="h-3.5 w-3.5" />Usernames</Btn>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, false, true))}><RefreshCw className="h-3.5 w-3.5" />Passwords</Btn>
+          </div>
+          <div className="mb-3 rounded-xl border border-mist bg-paper/60 p-3">
+            <p className="mb-1.5 text-[12px] font-bold text-ink">Set one custom password for all {pickedList.length}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-[200px] flex-1">
+                <TextInput value={bulkPw} onChange={(e) => setBulkPw(e.target.value)} placeholder="e.g. Welcome@2026  or  {username}@2026" className="font-mono" autoComplete="off" />
+              </div>
+              <Btn size="sm" variant="gold" disabled={bulkPw.trim().length < 6} onClick={applyBulkPassword}>Apply to all</Btn>
+            </div>
+            <p className="mt-1.5 text-[11px] text-soft">
+              Everyone gets this exact password. Add <span className="font-mono">{"{username}"}</span> to make each one different. Everyone sharing a password is easy to guess, so ask people to change it after their first login.
+            </p>
           </div>
           <div className="max-h-[52vh] overflow-auto rounded-xl border border-mist">
             <table className="w-full min-w-[560px] text-[13px]">

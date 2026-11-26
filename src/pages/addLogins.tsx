@@ -37,11 +37,11 @@ const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const slug = (s: string) =>
   s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** first.last from the name; falls back to "user" for names with no Latin letters. */
+/** first name only; falls back to "user" for names with no Latin letters. */
 function baseUsername(name: string): string {
   const parts = slug(name).split(" ").filter(Boolean);
   if (!parts.length) return "user";
-  return parts.length === 1 ? parts[0] : `${parts[0]}.${parts[parts.length - 1]}`;
+  return parts[0];
 }
 
 function uniqueUsername(base: string, taken: Set<string>): string {

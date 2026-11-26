@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { env, originAllowed } from "../_lib/env";
 import { adminClient, userClient } from "../_lib/supabase";
 import { clientIp, fail, json, methodGuard, readJson } from "../_lib/http";
-import { newCsrfToken, sessionCookies, withCookies } from "../_lib/cookies";
+import { deviceCookie, newCsrfToken, newDeviceId, readDeviceId, sessionCookies, withCookies } from "../_lib/cookies";
 import { hasSharedLimiter, rateLimit } from "../_lib/ratelimit";
 import { parseDevice } from "../_lib/device";
 
@@ -128,8 +128,11 @@ export default async function handler(req: Request): Promise<Response> {
 
     // Tell the Devices screen which device this is. Runs as the user (no
     // service role) and must never get in the way of signing in.
+    // The same browser keeps the same device id across logins (cookie), so a
+    // repeat sign-in is the same device, not a new one.
+    const deviceId = readDeviceId(req) ?? newDeviceId();
     try {
-      await userClient(data.session.access_token).rpc("register_device_session", { p_info: parseDevice(req) });
+      await userClient(data.session.access_token).rpc("register_device_session", { p_info: parseDevice(req, deviceId) });
     } catch (e) {
       console.warn("[login] device registration failed:", e instanceof Error ? e.message : e);
     }
@@ -147,12 +150,15 @@ export default async function handler(req: Request): Promise<Response> {
 
     return withCookies(
       res,
-      sessionCookies(
-        { accessToken: data.session.access_token, refreshToken: data.session.refresh_token },
-        csrf,
-        { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
-        expiresIn
-      )
+      [
+        ...sessionCookies(
+          { accessToken: data.session.access_token, refreshToken: data.session.refresh_token },
+          csrf,
+          { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
+          expiresIn
+        ),
+        deviceCookie(deviceId),
+      ]
     );
   } catch (e) {
     console.error("[login] unexpected failure:", e);

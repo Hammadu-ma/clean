@@ -26,6 +26,7 @@ export interface DeviceInfo {
   region: string | null;
   country: string | null;
   user_agent: string;
+  device_id: string | null;
 }
 
 const unquote = (v: string | null) => (v ?? "").replace(/^"+|"+$/g, "").trim();
@@ -43,7 +44,7 @@ function brandFor(model: string): string | null {
   return null;
 }
 
-export function parseDevice(req: Request): DeviceInfo {
+export function parseDevice(req: Request, deviceId: string | null = null): DeviceInfo {
   const h = req.headers;
   const ua = h.get("user-agent") ?? "";
 
@@ -106,5 +107,6 @@ export function parseDevice(req: Request): DeviceInfo {
     region: safeDecode(h.get("x-vercel-ip-country-region")),
     country: h.get("x-vercel-ip-country")?.slice(0, 8) ?? null,
     user_agent: ua.slice(0, 400),
+    device_id: deviceId,
   };
 }

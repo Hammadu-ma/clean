@@ -75,6 +75,32 @@ export function readTokens(req: Request): SessionTokens | null {
   return { accessToken: c[ACCESS] ?? "", refreshToken: c[REFRESH] ?? "" };
 }
 
+/* ---------------------------- device identity ---------------------------- */
+
+/** Long-lived random id for this browser, so a repeat login from the same
+ *  browser is recognised as the same device. HttpOnly (script can't read or
+ *  forge it) and deliberately NOT cleared on logout. It is not a credential:
+ *  it only labels a device, it never authenticates anyone. */
+const DEVICE = "sms_did";
+const DEVICE_RE = /^[0-9a-f]{32}$/;
+
+export function readDeviceId(req: Request): string | null {
+  const v = parseCookies(req)[DEVICE];
+  return v && DEVICE_RE.test(v) ? v : null;
+}
+
+export function newDeviceId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Set-Cookie for the device id. 400 days is the most browsers allow; every
+ *  sign-in / refresh re-sends it, so an in-use device never expires. */
+export function deviceCookie(id: string): string {
+  return serialize(DEVICE, id, { maxAge: 60 * 60 * 24 * 400, httpOnly: true });
+}
+
 export function readCsrfCookie(req: Request): string | null {
   return parseCookies(req)[CSRF] ?? null;
 }

@@ -1,11 +1,11 @@
 import { fail, json, methodGuard } from "../_lib/http";
-import { newCsrfToken, readTokens, sessionCookies, withCookies } from "../_lib/cookies";
+import { deviceCookie, newCsrfToken, newDeviceId, readDeviceId, readTokens, sessionCookies, withCookies } from "../_lib/cookies";
 import { authenticate, refreshSession, userClient } from "../_lib/supabase";
 import { parseDevice } from "../_lib/device";
 
 /** Best effort: record this device as active. Never blocks or fails the request. */
-async function reportDevice(db: ReturnType<typeof userClient>, req: Request) {
-  try { await db.rpc("register_device_session", { p_info: parseDevice(req) }); } catch { /* ignore */ }
+async function reportDevice(db: ReturnType<typeof userClient>, req: Request, deviceId: string) {
+  try { await db.rpc("register_device_session", { p_info: parseDevice(req, deviceId) }); } catch { /* ignore */ }
 }
 
 export const config = { runtime: "edge" };
@@ -32,6 +32,10 @@ export default async function handler(req: Request): Promise<Response> {
   const bad = methodGuard(req, "GET", "POST");
   if (bad) return bad;
 
+  // Sessions that pre-date device ids get one here, on their next request.
+  const deviceId = readDeviceId(req) ?? newDeviceId();
+  const deviceSetCookie = deviceCookie(deviceId);
+
   if (req.method === "GET") {
     let ctx = await authenticate(req);
 
@@ -53,16 +57,19 @@ export default async function handler(req: Request): Promise<Response> {
             .maybeSingle();
 
           if (me?.status === "active") {
-            await reportDevice(ctx.db, req);
+            await reportDevice(ctx.db, req, deviceId);
             const csrf = newCsrfToken();
             return withCookies(
               json({ ok: true, profile: me, csrfToken: csrf }),
-              sessionCookies(
-                refreshed.tokens,
-                csrf,
-                { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
-                refreshed.expiresIn
-              )
+              [
+                ...sessionCookies(
+                  refreshed.tokens,
+                  csrf,
+                  { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
+                  refreshed.expiresIn
+                ),
+                deviceSetCookie,
+              ]
             );
           }
         }
@@ -80,8 +87,8 @@ export default async function handler(req: Request): Promise<Response> {
     if (error || !data) return json({ ok: true, profile: null });
     if (data.status !== "active") return fail("forbidden", "This account has been disabled.");
 
-    await reportDevice(ctx.db, req);
-    return json({ ok: true, profile: data });
+    await reportDevice(ctx.db, req, deviceId);
+    return withCookies(json({ ok: true, profile: data }), [deviceSetCookie]);
   }
 
   // --- refresh ---
@@ -102,18 +109,21 @@ export default async function handler(req: Request): Promise<Response> {
     return fail("forbidden", "This account has been disabled.");
   }
 
-  await reportDevice(db, req);
+  await reportDevice(db, req, deviceId);
 
   // The CSRF token is rotated with the session, so a token captured from an
   // earlier session can't be replayed against a new one.
   const csrf = newCsrfToken();
   return withCookies(
     json({ ok: true, csrfToken: csrf, user: { role: me.role, name: me.full_name } }),
-    sessionCookies(
-      refreshed.tokens,
-      csrf,
-      { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
-      refreshed.expiresIn
-    )
+    [
+      ...sessionCookies(
+        refreshed.tokens,
+        csrf,
+        { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
+        refreshed.expiresIn
+      ),
+      deviceSetCookie,
+    ]
   );
 }

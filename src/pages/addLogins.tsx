@@ -32,7 +32,7 @@ interface Result { status: Status; message?: string }
 const TAB_LABEL: Record<Kind, string> = { student: "Students", guardian: "Guardians", teacher: "Teachers" };
 const KIND_LABEL: Record<Kind, string> = { student: "Student", guardian: "Guardian", teacher: "Teacher" };
 const ROLE: Record<Kind, User["role"]> = { student: "student", guardian: "guardian", teacher: "teacher" };
-const USERNAME_RE = /^(?=.{3,64}$)[a-z0-9][a-z0-9._-]*(@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,})?$/;
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 
 const slug = (s: string) =>
   s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -44,15 +44,11 @@ function baseUsername(name: string): string {
   return parts[0];
 }
 
-/** Generated usernames are firstname@matif.com. A number is added only when
- *  that exact name is already taken (firstname2@matif.com). */
-const LOGIN_DOMAIN = "matif.com";
-
 function uniqueUsername(base: string, taken: Set<string>): string {
-  const local = (base.length >= 3 ? base : `${base}user`).slice(0, 40);
+  let u = base.length >= 3 ? base : `${base}user`;
   let n = 1;
-  let u = `${local}@${LOGIN_DOMAIN}`;
-  while (taken.has(u)) { n += 1; u = `${local}${n}@${LOGIN_DOMAIN}`; }
+  const root = u;
+  while (taken.has(u)) { n += 1; u = `${root}${n}`; }
   taken.add(u);
   return u;
 }
@@ -196,7 +192,7 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
     for (const p of pickedList) {
       const c = creds[p.key];
       const un = c.username.trim().toLowerCase();
-      if (!USERNAME_RE.test(un)) { toast(`"${c.username}" for ${p.name}: use letters, numbers, dot, underscore or hyphen, optionally followed by @domain (max 64 characters).`, "warn"); return; }
+      if (!USERNAME_RE.test(un)) { toast(`"${c.username}" for ${p.name}: use 3-64 letters, numbers, dot, underscore or hyphen.`, "warn"); return; }
       if (c.password.length < 6) { toast(`Password for ${p.name} must be at least 6 characters.`, "warn"); return; }
       if (taken.has(un)) { toast(`Username "${un}" is already taken.`, "warn"); return; }
       if (seen.has(un)) { toast(`Username "${un}" is used twice in this list.`, "warn"); return; }
@@ -317,7 +313,7 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
         <div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <p className="mr-auto text-[12px] text-soft">
-              Usernames are built as firstname@matif.com (a number is added only if the name is already taken) and passwords are simple random ones. Edit any of them, then create the logins. Export first if you want a copy to hand out.
+              Usernames come from each name and passwords are simple random ones. Edit any of them, then create the logins. Export first if you want a copy to hand out.
             </p>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, true, false))}><RefreshCw className="h-3.5 w-3.5" />Usernames</Btn>
             <Btn size="sm" variant="soft" onClick={() => setCreds((cur) => generateFor(pickedList, cur, false, true))}><RefreshCw className="h-3.5 w-3.5" />Passwords</Btn>

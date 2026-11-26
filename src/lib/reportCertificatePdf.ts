@@ -154,16 +154,6 @@ function banner(doc: jsPDF, y: number, title: string, note: string): number {
   return y + 8.5 + 2.5;
 }
 
-function seal(doc: jsPDF, cx: number, cy: number, r: number) {
-  stroke(doc, C.gold); doc.setLineWidth(0.8); doc.circle(cx, cy, r);
-  doc.setLineWidth(0.3); doc.circle(cx, cy, r - 1.6);
-  doc.setLineDashPattern([0.5, 0.9], 0); doc.circle(cx, cy, r - 3.2); doc.setLineDashPattern([], 0);
-  doc.setFont("times", "bold"); doc.setFontSize(6.5); ink(doc, C.gold);
-  doc.text("OFFICIAL", cx, cy - 0.6, { align: "center" });
-  doc.text("SEAL", cx, cy + 2.6, { align: "center" });
-  doc.setLineWidth(0.2);
-}
-
 function renderStudent(doc: jsPDF, d: CertData): void {
   /* ---- Letterhead ---- */
   let y = 15;
@@ -270,7 +260,6 @@ function renderStudent(doc: jsPDF, d: CertData): void {
   });
   doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); ink(doc, C.soft);
   doc.text(`Date issued: ${new Date().toLocaleDateString("en-GB")}`, M, y + 11);
-  seal(doc, W / 2, y - 9, 10);
 }
 
 /** One PDF holding a certificate per student; each student starts on a fresh page. */

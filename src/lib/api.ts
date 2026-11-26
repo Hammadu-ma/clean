@@ -842,6 +842,10 @@ export interface StudentResultsResponse {
   results: StudentResultRow[];
 }
 
+export function fetchStudentResults(yearId: string, studentId: string, publishedOnly = false) {
+  return rpc<StudentResultsResponse>("get_student_results", { p_student_id: studentId, p_year_id: yearId, p_published_only: publishedOnly });
+}
+
 export function useStudentResults(studentId: string | null, publishedOnly = false) {
   const { yearId } = useAcademicYear();
   return useQuery({

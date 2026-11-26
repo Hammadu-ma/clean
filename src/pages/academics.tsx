@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
   ClipboardList, Clock as ClockIcon, Eye, FileBarChart2, FileDown, Globe2, Layers,
   PenLine, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Send, ShieldCheck, Table2, Tag, Trash2,
-  Undo2, UserCheck, UserX, Wallet, AlertTriangle, LayoutGrid, List, Search, Users, FileSpreadsheet,
+  Undo2, UserCheck, UserX, Wallet, AlertTriangle, LayoutGrid, List, Search, Users, FileSpreadsheet, Download, CheckSquare, Square,
 } from "lucide-react";
 import type {
   AcademicYear, AssessmentItem, AssessmentStructure, Assignment, AttendanceStatus, DB, FeeItem, Homework,
@@ -26,7 +26,7 @@ import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo"
 import { printPdf } from "../lib/printPdf";
 import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl } from "../lib/storage";
-import { buildCertificateReportPdf } from "../lib/reportCertificatePdf";
+import { buildCertificateReportPdf, buildCertificateReportsPdf, type CertData } from "../lib/reportCertificatePdf";
 import { shrinkPhoto } from "../lib/idCardPdf";
 import {
   Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
@@ -35,7 +35,8 @@ import {
 import { AccessDenied } from "./Auth";
 import { FeeSourceDetails } from "./library";
 import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
-import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger, useStudentFeeWindows } from "../lib/api";
+import { useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveStudentMarks, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger, useStudentFeeWindows, fetchStudentResults, fetchStudentFull, listStudentRowsAll, type StudentRow } from "../lib/api";
+import { useAcademicYear } from "../lib/yearContext";
 import { FeeWindowFields, checkWindow, emptyWindow, windowText } from "./feeWindow";
 import type { FeeWindowValue } from "./feeWindow";
 import { useT } from "../lib/i18n";
@@ -2559,6 +2560,7 @@ export function ReportsPage() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [openStudent, setOpenStudent] = useState<Student | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const rosterQuery = useStudents({ classId: classId || undefined, sectionId: sectionId || undefined, search: q, page, pageSize: 50 });
 
   if (role === "student" || role === "guardian") return <ReportCardViewer />;
@@ -2573,7 +2575,9 @@ export function ReportsPage() {
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setPage(0); }}>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section" className="w-32"><Select value={sectionId} onChange={(e) => { setSectionId(e.target.value); setPage(0); }}><option value="">All</option>{cls?.sections.map((sec) => <option key={sec.id} value={sec.id}>{sec.name}</option>)}</Select></Field>
         <Field label="Search" className="w-48"><TextInput value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Student name…" /></Field>
+        {isAdmin && <Btn variant="soft" onClick={() => setBulkOpen(true)}><FileDown className="h-4 w-4" /> Bulk report cards</Btn>}
       </PageHead>
+      {bulkOpen && <BulkReportCardsModal initialClassId={classId} onClose={() => setBulkOpen(false)} />}
 
       <Panel className="anim-rise overflow-hidden">
         {rosterQuery.isPending && !roster.length ? <SkeletonPanel rows={6} /> : <>
@@ -2601,6 +2605,171 @@ export function ReportsPage() {
 
       {openStudent && <ReportCardModal student={openStudent} onClose={() => setOpenStudent(null)} adminView={isAdmin} />}
     </div>
+  );
+}
+
+/* ---- Bulk report cards: pick students, one PDF with a certificate each ------ */
+const MAX_BULK_REPORTS = 300;
+
+function BulkReportCardsModal({ onClose, initialClassId }: { onClose: () => void; initialClassId: string }) {
+  const { db, toast } = useApp();
+  const { yearId } = useAcademicYear();
+  const structures = useAssessmentStructures();
+  const [q, setQ] = useState("");
+  const [dq, setDq] = useState("");
+  const [cls, setCls] = useState(initialClassId);
+  const [sec, setSec] = useState("");
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<Map<string, StudentRow>>(new Map());
+  const [period, setPeriod] = useState(""); // "" = all terms
+  const [detail, setDetail] = useState<ReportDetail>("summary");
+  const [publishedOnly, setPublishedOnly] = useState(true);
+  const [busy, setBusy] = useState<"" | "all" | "pdf">("");
+  const [progress, setProgress] = useState("");
+
+  useEffect(() => { const t = setTimeout(() => { setDq(q.trim()); setPage(0); }, 250); return () => clearTimeout(t); }, [q]);
+  const list = useStudents({ classId: cls || undefined, sectionId: sec || undefined, search: dq || undefined, page, pageSize: 50 });
+  const periods = useMemo(() => Array.from(new Set(structures.rows.map((r) => r.period))), [structures.rows]);
+
+  const toggle = (r: StudentRow) => setPicked((m) => { const n = new Map(m); if (n.has(r.student_id)) n.delete(r.student_id); else n.set(r.student_id, r); return n; });
+  const addMany = (rows: StudentRow[]) => setPicked((m) => { const n = new Map(m); rows.forEach((r) => n.set(r.student_id, r)); return n; });
+
+  const selectAllMatching = async () => {
+    if (!yearId) return;
+    setBusy("all");
+    try {
+      const rows = await listStudentRowsAll(yearId, { classId: cls || undefined, sectionId: sec || undefined, search: dq || undefined });
+      addMany(rows);
+      toast(`${rows.length} student${rows.length === 1 ? "" : "s"} selected.`);
+    } catch { toast("Couldn't load the full list.", "warn"); }
+    finally { setBusy(""); }
+  };
+
+  /** Class → section → name, so certificates come out in register order. */
+  const ordered = useMemo(() => {
+    const ci = (id: string) => { const i = db.classes.findIndex((c) => c.id === id); return i < 0 ? 999 : i; };
+    return [...picked.values()].sort((a, b) =>
+      ci(a.class_id) - ci(b.class_id) || a.section_id.localeCompare(b.section_id) || a.full_name.localeCompare(b.full_name));
+  }, [picked, db.classes]);
+
+  const download = async () => {
+    if (!yearId || ordered.length === 0) return;
+    if (ordered.length > MAX_BULK_REPORTS) { toast(`Please select at most ${MAX_BULK_REPORTS} students per file.`, "warn"); return; }
+    setBusy("pdf"); setProgress("Preparing…");
+    try {
+      const logo = await loadSchoolLogo(db.settings);
+      const termLabel = period || "All terms";
+      const out: (CertData | null)[] = new Array(ordered.length).fill(null);
+      let next = 0, done = 0;
+      const worker = async () => {
+        while (next < ordered.length) {
+          const idx = next++;
+          const r = ordered[idx];
+          try {
+            const [res, full] = await Promise.all([
+              fetchStudentResults(yearId, r.student_id, publishedOnly),
+              fetchStudentFull(yearId, r.student_id).catch(() => null),
+            ]);
+            const rows = normalizeReportResults(res.results ?? []);
+            const chosen = period ? rows.filter((x) => x.st.period === period) : rows;
+            if (chosen.length > 0) {
+              const student = full ?? ({
+                id: r.student_id, regId: r.reg_no, firstName: r.first_name, middleName: r.middle_name ?? "", lastName: r.last_name,
+                gender: r.gender === "Female" ? "Female" : "Male", dob: r.dob ?? "", status: "active", photo: r.photo_path ?? undefined,
+                guardian: { father: "", relation: "Guardian" }, admission: { number: "", date: "", type: "" }, history: [], documents: [],
+                enrollment: { yearId, classId: r.class_id, sectionId: r.section_id, status: "active" },
+              } as unknown as Student);
+              out[idx] = await prepareCertData(db, student, chosen, detail, termLabel, logo);
+            }
+          } catch { /* this student is skipped and counted below */ }
+          setProgress(`Preparing ${++done} / ${ordered.length}…`);
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      const cards = out.filter((c): c is CertData => c !== null);
+      if (cards.length === 0) { toast("None of the selected students have results for this selection.", "warn"); return; }
+      const doc = newThemedDoc("portrait");
+      buildCertificateReportsPdf(doc, cards);
+      doc.save(`Report-cards-${fileSlug(termLabel)}-${detail}-${cards.length}-students.pdf`);
+      const skipped = ordered.length - cards.length;
+      toast(`Downloaded ${cards.length} report card${cards.length === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped (no results)` : ""}.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't create the report cards.", "warn");
+    } finally { setBusy(""); setProgress(""); }
+  };
+
+  const rows = list.rows;
+  const pageAllOn = rows.length > 0 && rows.every((r) => picked.has(r.student_id));
+
+  return (
+    <Modal title="Bulk report cards" kicker={`${picked.size} selected`} onClose={onClose} wide
+      footer={<>
+        <Btn variant="ghost" onClick={onClose}>Close</Btn>
+        <span className="flex-1 text-[11.5px] font-semibold text-soft">{progress}</span>
+        <Btn variant="gold" onClick={() => void download()} disabled={!!busy || picked.size === 0}><Download className="h-4 w-4" /> {busy === "pdf" ? "Working…" : "Download PDF"}</Btn>
+      </>}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[160px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" />
+          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or student ID…" className="!py-1.5 !pl-8 text-[12.5px]" />
+        </div>
+        <Select value={cls} onChange={(e) => { setCls(e.target.value); setSec(""); setPage(0); }} className="!w-36 !py-1.5 text-[12.5px]">
+          <option value="">All grades</option>
+          {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select value={sec} onChange={(e) => { setSec(e.target.value); setPage(0); }} disabled={!cls} className="!w-32 !py-1.5 text-[12.5px]">
+          <option value="">All sections</option>
+          {getClass(db, cls)?.sections.map((s) => <option key={s.id} value={s.id}>Section {s.name}</option>)}
+        </Select>
+      </div>
+
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]">
+        <Select value={period} onChange={(e) => setPeriod(e.target.value)} className="!w-40 !py-1.5 text-[12.5px]">
+          <option value="">All terms</option>
+          {periods.map((p) => <option key={p} value={p}>{p}</option>)}
+        </Select>
+        <Select value={detail} onChange={(e) => setDetail(e.target.value as ReportDetail)} className="!w-36 !py-1.5 text-[12.5px]">
+          {DETAIL_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </Select>
+        <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-soft">
+          <input type="checkbox" className={checkboxCls} checked={publishedOnly} onChange={(e) => setPublishedOnly(e.target.checked)} /> Published results only
+        </label>
+      </div>
+
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]">
+        <Btn size="sm" variant="soft" onClick={() => pageAllOn ? setPicked((m) => { const n = new Map(m); rows.forEach((r) => n.delete(r.student_id)); return n; }) : addMany(rows)} disabled={rows.length === 0}>
+          {pageAllOn ? "Unselect this page" : "Select this page"}
+        </Btn>
+        <Btn size="sm" variant="soft" onClick={() => void selectAllMatching()} disabled={!!busy || list.total === 0}>
+          {busy === "all" ? "Selecting…" : `Select all ${list.total} matching`}
+        </Btn>
+        {picked.size > 0 && <Btn size="sm" variant="ghost" onClick={() => setPicked(new Map())}>Clear selection</Btn>}
+        <span className="ml-auto text-soft">One A4 certificate per student · photo included</span>
+      </div>
+
+      <div className="grid max-h-[40vh] gap-1.5 overflow-y-auto rounded-lg border border-mist p-2 sm:grid-cols-2">
+        {rows.map((r) => {
+          const on = picked.has(r.student_id);
+          return (
+            <button key={r.student_id} type="button" onClick={() => toggle(r)}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${on ? "border-gold-400 bg-gold-100/60" : "border-mist bg-card hover:border-pine-300"}`}>
+              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-bold text-ink">{r.full_name}</span>
+                <span className="block truncate font-mono text-[10.5px] text-soft">{r.reg_no} · {getClass(db, r.class_id)?.name ?? ""}</span>
+              </span>
+            </button>
+          );
+        })}
+        {rows.length === 0 && <p className="col-span-full py-6 text-center text-[12px] text-soft">{list.isPending ? "Loading…" : "No students match."}</p>}
+      </div>
+
+      <div className="mt-2 flex items-center justify-between text-[11.5px] text-soft">
+        <Btn size="sm" variant="ghost" disabled={page <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+        <span className="font-mono">Page {page + 1} / {list.pageCount}</span>
+        <Btn size="sm" variant="ghost" disabled={page + 1 >= list.pageCount} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+      </div>
+    </Modal>
   );
 }
 
@@ -2749,8 +2918,8 @@ async function exportReportCardXlsx(db: DB, student: Student, results: ReportRes
   downloadBlob(reportFileName(student, termLabel, detail, "xlsx"), blob);
 }
 
-async function buildReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
-  const logo = await loadSchoolLogo(db.settings);
+/** Everything the certificate needs for one student (photo is fetched here). */
+async function prepareCertData(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string, logo: Awaited<ReturnType<typeof loadSchoolLogo>>): Promise<CertData> {
   const activeYear = db.years.find((y) => y.active);
   const showGrade = getYear(db, activeYear?.id)?.showGrade !== false;
   const enr = student.enrollment ?? student.history?.[0];
@@ -2789,8 +2958,7 @@ async function buildReportCardPdf(db: DB, student: Student, results: ReportResul
   const overallAvg = doneRows.length ? doneRows.reduce((sum, r) => sum + r.calc.pct, 0) / doneRows.length : null;
   const overallBand = overallAvg != null && showGrade ? gradeFor(overallAvg, db.grading) : null;
 
-  const doc = newThemedDoc("portrait");
-  buildCertificateReportPdf(doc, {
+  return {
     schoolName: db.settings.schoolName, motto: db.settings.motto, logo, photo,
     studentName: fullName(student), regId: student.regId,
     placement: enr ? sectionLabel(db, enr.classId, enr.sectionId) : "—",
@@ -2798,7 +2966,14 @@ async function buildReportCardPdf(db: DB, student: Student, results: ReportResul
     yearName, termLabel, detail, showGrade, groups,
     overall: overallAvg != null ? { average: `${fmt1(overallAvg)}%`, grade: overallBand?.grade, remark: overallBand?.remark } : undefined,
     gradeKey: [...db.grading].sort((a, b) => b.min - a.min).map((g) => `${g.grade}  ${g.min}-${g.max}%`),
-  });
+  };
+}
+
+async function buildReportCardPdf(db: DB, student: Student, results: ReportResult[], detail: ReportDetail, termLabel: string) {
+  const logo = await loadSchoolLogo(db.settings);
+  const data = await prepareCertData(db, student, results, detail, termLabel, logo);
+  const doc = newThemedDoc("portrait");
+  buildCertificateReportPdf(doc, data);
   return { doc, fileName: reportFileName(student, termLabel, detail, "pdf") };
 }
 

@@ -164,7 +164,7 @@ function seal(doc: jsPDF, cx: number, cy: number, r: number) {
   doc.setLineWidth(0.2);
 }
 
-export function buildCertificateReportPdf(doc: jsPDF, d: CertData): void {
+function renderStudent(doc: jsPDF, d: CertData): void {
   /* ---- Letterhead ---- */
   let y = 15;
   if (drawLogoTile(doc, d.logo, W / 2 - 11, y, 22)) y += 25;
@@ -271,16 +271,32 @@ export function buildCertificateReportPdf(doc: jsPDF, d: CertData): void {
   doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); ink(doc, C.soft);
   doc.text(`Date issued: ${new Date().toLocaleDateString("en-GB")}`, M, y + 11);
   seal(doc, W / 2, y - 9, 10);
+}
 
-  /* ---- Decoration on every page ---- */
-  const pages = doc.getNumberOfPages();
-  for (let p = 1; p <= pages; p++) {
-    doc.setPage(p);
-    drawFrame(doc);
-    if (p > 1) {
-      doc.setFont("times", "italic"); doc.setFontSize(8); ink(doc, C.soft);
-      doc.text(`${d.studentName} · ${d.regId} · page ${p} of ${pages}`, W / 2, H - 12.5, { align: "center" });
+/** One PDF holding a certificate per student; each student starts on a fresh page. */
+export function buildCertificateReportsPdf(doc: jsPDF, list: CertData[]): void {
+  if (list.length === 0) return;
+  const ranges: [number, number][] = [];
+  list.forEach((d, i) => {
+    if (i > 0) doc.addPage();
+    const start = doc.getNumberOfPages();
+    renderStudent(doc, d);
+    ranges.push([start, doc.getNumberOfPages()]);
+  });
+  list.forEach((d, i) => {
+    const [start, end] = ranges[i];
+    for (let p = start; p <= end; p++) {
+      doc.setPage(p);
+      drawFrame(doc);
+      if (p > start) {
+        doc.setFont("times", "italic"); doc.setFontSize(8); ink(doc, C.soft);
+        doc.text(`${d.studentName} · ${d.regId} · page ${p - start + 1} of ${end - start + 1}`, W / 2, H - 12.5, { align: "center" });
+      }
     }
-  }
-  drawSealWatermark(doc, d.logo, 0.07);
+  });
+  drawSealWatermark(doc, list[0].logo, 0.07);
+}
+
+export function buildCertificateReportPdf(doc: jsPDF, d: CertData): void {
+  buildCertificateReportsPdf(doc, [d]);
 }

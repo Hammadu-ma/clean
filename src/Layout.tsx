@@ -384,7 +384,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-screen lg:pl-[240px]">
+    <div className="min-h-screen max-w-full overflow-x-clip lg:pl-[240px]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden lg:block">{sidebar}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">

@@ -51,7 +51,27 @@ body {
      wrap or truncate instead) — this guarantees it even if something slips
      through. */
   max-width: 100%;
-  overflow-x: hidden;
+  /* "clip" (not "hidden"): mobile browsers still let the page be dragged
+     sideways when only body has overflow-x:hidden. Clip on BOTH html and body
+     truly blocks horizontal panning and, unlike hidden, doesn't turn the body
+     into a scroll container, so the sticky header keeps working. */
+  overflow-x: clip;
+}
+html {
+  max-width: 100%;
+  overflow-x: clip;
+}
+@supports not (overflow: clip) {
+  html { overflow-x: hidden; }
+}
+
+/* Mobile overflow guards. In @layer base so any explicit utility
+   (min-w-[200px] etc.) still wins; these only stop the *default* min-width:auto
+   of flex/grid children from letting a wide table or a long unbroken string
+   (email, account number, ID) stretch the whole page past the screen. */
+@layer base {
+  main { min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+  .flex-1, main .grid > * { min-width: 0; }
 }
 
 body {

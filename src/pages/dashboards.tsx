@@ -5,7 +5,7 @@ import {
   PenLine as NotebookPen, Table2, Users, Wallet, GraduationCap, CheckCircle2, AlertCircle,
 } from "lucide-react";
 import {
-  attendanceStats, childrenOf, fmtShort, getSubject, guardianOfStudent, sectionShort, shortName, studentAverage,
+  attendanceStats, childrenOf, fmtShort, fmtStamp, getSubject, guardianOfStudent, sectionShort, shortName, studentAverage,
   studentOf, studentResults, teacherPairs, teacherStudentIds, teachersOfStudent, timeAgo, todayISO, useApp, useLazyGroups,
 } from "../store";
 import { visibleAnnouncements } from "../rbac";
@@ -64,7 +64,7 @@ function NoticeDigest() {
               <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: CAT_COLOR[n.category] }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-bold leading-snug text-ink transition-colors group-hover:text-pine-800">{n.title}</span>
-                <span className="text-[10.5px] text-soft">{n.category}{n.pinned ? " · Pinned" : ""} · {timeAgo(n.publishedAt ?? n.createdAt)}</span>
+                <span className="text-[10.5px] text-soft">{n.category}{n.pinned ? " · Pinned" : ""} · {fmtStamp(n.publishedAt ?? n.createdAt)}</span>
               </span>
             </button>
           </li>

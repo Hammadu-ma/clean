@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet,
 } from "lucide-react";
-import { useApp, useLazyGroups, audienceLabel, audienceSize, describeSyncErrors, fmtShort, sectionShort, timeAgo, uid } from "../store";
+import { useApp, useLazyGroups, audienceLabel, audienceSize, describeSyncErrors, fmtShort, fmtStamp, sectionShort, timeAgo, uid } from "../store";
 import { deleteMessageRecord, getMessageReportContext, markAnnouncementRead, startConversation } from "../lib/backend";
 import {
   canCreateAnnouncement, canManageAnnouncement, canSeeAnnouncement, canTargetAudience, effectiveAnnouncementStatus,
@@ -312,7 +312,11 @@ function AnnouncementCard({
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${cm.bg}`}>{a.category}</span>
                   <span>{sender?.name ?? "School administration"}</span>
                   <span>•</span>
-                  <span>{st === "scheduled" && a.scheduledFor ? `scheduled ${fmtShort(a.scheduledFor)}` : timeAgo(a.createdAt)}</span>
+                  <span title={a.publishedAt ? fmtStamp(a.publishedAt) : undefined}>
+                    {st === "scheduled" && a.scheduledFor ? `Scheduled for ${fmtStamp(a.scheduledFor)}`
+                      : st === "draft" ? `Draft · created ${fmtStamp(a.createdAt)}`
+                      : `Published ${fmtStamp(a.publishedAt ?? a.createdAt)} · ${timeAgo(a.publishedAt ?? a.createdAt)}`}
+                  </span>
                 </div>
               </div>
               {st === "published" && currentUser && !alreadyRead && !canManage && (
@@ -324,7 +328,7 @@ function AnnouncementCard({
 
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-mist/70 pt-3 text-[11px] text-soft">
               <span>For {audienceLabel(db, a.audience)}</span>
-              {a.editedAt && <span>Edited {timeAgo(a.editedAt)}</span>}
+              {a.editedAt && <span>Edited {fmtStamp(a.editedAt)}</span>}
               {st === "published" && canManage && (
                 <span className="flex items-center gap-1 font-semibold text-ink"><Eye className="h-3.5 w-3.5" /> {readCount} / {reach} read</span>
               )}

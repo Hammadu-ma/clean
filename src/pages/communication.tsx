@@ -270,6 +270,7 @@ function AnnouncementCard({
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
+  const [showReaders, setShowReaders] = useState(false);
   const { t } = useT();
   const st = effectiveAnnouncementStatus(a);
   const cm = CAT_META[a.category] ?? CAT_META.General;
@@ -346,7 +347,10 @@ function AnnouncementCard({
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-mist/70 pt-2 text-[11.5px] text-soft">
               <span>{audienceLabel(db, a.audience)}</span>
               {st === "published" && canManage && (
-                <span className="flex items-center gap-1 font-semibold text-ink"><Eye className="h-3.5 w-3.5" /> {readCount} / {reach}</span>
+                <button type="button" onClick={() => setShowReaders(true)} title={t("See who read this")} aria-label={t("See who read this")}
+                  className="flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-ink underline decoration-dotted underline-offset-2 transition-colors hover:bg-pine-50 hover:text-pine-800">
+                  <Eye className="h-3.5 w-3.5" /> {readCount} / {reach}
+                </button>
               )}
               {st === "published" && currentUser && !canManage && (
                 <span className={alreadyRead ? "font-semibold text-pine-700" : "font-semibold text-soft"}>{alreadyRead ? t("Read") : t("Unread")}</span>
@@ -357,7 +361,45 @@ function AnnouncementCard({
           </div>
         </div>
       </div>
+      {showReaders && <ReadersModal db={db} title={a.title} recipientIds={[...recipients]} readBy={a.readBy ?? []} onClose={() => setShowReaders(false)} />}
     </div>
+  );
+}
+
+/** Who has / hasn't read an announcement. Pure view over data already in memory (readBy + users): nothing extra is fetched or stored. */
+function ReadersModal({ db, title, recipientIds, readBy, onClose }: { db: import("../types").DB; title: string; recipientIds: string[]; readBy: string[]; onClose: () => void }) {
+  const { t } = useT();
+  const [tab, setTab] = useState<"read" | "unread">("read");
+  const [q, setQ] = useState("");
+  const readSet = useMemo(() => new Set(readBy), [readBy]);
+  const people = useMemo(() => {
+    const byId = new Map(db.users.map((u) => [u.id, u]));
+    return recipientIds.map((id) => byId.get(id)).filter((u): u is User => !!u).sort((x, y) => x.name.localeCompare(y.name));
+  }, [db.users, recipientIds]);
+  const read = people.filter((u) => readSet.has(u.id));
+  const unread = people.filter((u) => !readSet.has(u.id));
+  const shown = (tab === "read" ? read : unread).filter((u) => !q.trim() || u.name.toLowerCase().includes(q.trim().toLowerCase()));
+
+  return (
+    <Modal title={t("Read by")} kicker={title} onClose={onClose} footer={<Btn variant="ghost" onClick={onClose}>{t("Close")}</Btn>}>
+      <Tabs
+        tabs={[{ id: "read", label: `${t("Read")} (${read.length})` }, { id: "unread", label: `${t("Not yet")} (${unread.length})` }]}
+        active={tab} onChange={(id) => setTab(id as "read" | "unread")} />
+      <div className="relative mt-2">
+        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" />
+        <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search name…")} className="!py-1.5 !pl-8 text-[12.5px]" />
+      </div>
+      <ul className="mt-2 max-h-[50vh] divide-y divide-mist/60 overflow-y-auto rounded-lg border border-mist">
+        {shown.map((u) => (
+          <li key={u.id} className="flex items-center gap-2.5 px-3 py-2">
+            <UserAvatar name={u.name} role={u.role} size={30} />
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{u.name}</span>
+            <RoleBadge role={u.role} full />
+          </li>
+        ))}
+        {shown.length === 0 && <li className="px-3 py-6 text-center text-[12px] text-soft">{tab === "read" ? t("No one has read this yet.") : t("Everyone has read this.")}</li>}
+      </ul>
+    </Modal>
   );
 }
 

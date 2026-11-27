@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet,
+  AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, CheckCheck, CheckCircle2, Flag, Inbox, Lock, Megaphone, Search, Send, ShieldAlert, Users, Eye, Trash2, Wallet, Pencil, Archive, ArchiveRestore,
 } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useApp, useLazyGroups, audienceLabel, audienceSize, describeSyncErrors, fmtShort, fmtStamp, sectionShort, timeAgo, uid } from "../store";
 import { deleteMessageRecord, getMessageReportContext, markAnnouncementRead, startConversation } from "../lib/backend";
 import {
@@ -268,6 +269,8 @@ function AnnouncementCard({
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
+  const [open, setOpen] = useState(false);
+  const { t } = useT();
   const st = effectiveAnnouncementStatus(a);
   const cm = CAT_META[a.category] ?? CAT_META.General;
   const sender = db.users.find((u) => u.id === a.senderId);
@@ -292,60 +295,63 @@ function AnnouncementCard({
     return () => window.clearTimeout(timer);
   }, [visible, alreadyRead, canTrackRead, a.id, onRead]);
 
+  const isNew = st === "published" && !!currentUser && !alreadyRead && !canManage;
+  const stamp = st === "scheduled" && a.scheduledFor ? `${t("Scheduled for")} ${fmtStamp(a.scheduledFor)}`
+    : st === "draft" ? `${t("Draft · created")} ${fmtStamp(a.createdAt)}`
+    : `${t("Published")} ${fmtStamp(a.publishedAt ?? a.createdAt)}`;
+  const ago = st === "published" || st === "archived" ? timeAgo(a.publishedAt ?? a.createdAt) : "";
+  const long = a.body.length > 240 || a.body.split("\n").length > 4;
+  const iconBtn = "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-soft transition-colors hover:bg-pine-50 hover:text-pine-800";
+
   return (
-    <div ref={ref} className="group relative overflow-hidden rounded-2xl border border-mist bg-card shadow-[0_8px_30px_rgba(30,30,47,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(30,30,47,0.10)]">
+    <div ref={ref} className={`group relative overflow-hidden rounded-2xl border bg-card shadow-[0_8px_30px_rgba(30,30,47,0.06)] transition-all duration-200 hover:shadow-[0_14px_36px_rgba(30,30,47,0.10)] ${isNew ? "border-pine-300 border-l-4 border-l-pine-600" : "border-mist"}`}>
       <div className={`h-1 w-full ${cm.dot}`} />
-      <div className="p-5 sm:p-6">
-        <div className="flex gap-4">
-          <div className={`mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${cm.bg} shadow-sm`}>
-            <Megaphone className="h-5 w-5" />
+      <div className="px-3.5 py-3 sm:px-5 sm:py-4">
+        <div className="flex gap-3">
+          <div className={`mt-0.5 hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border sm:flex ${cm.bg}`}>
+            <Megaphone className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display text-[17px] font-extrabold tracking-tight text-ink">{a.title}</h3>
-                  {a.pinned && <Chip tone="gold">Pinned</Chip>}
-                  {canManage && <Chip tone={st === "published" ? "pine" : st === "scheduled" ? "steel" : st === "draft" ? "gray" : "rust"}>{st}</Chip>}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-soft">
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${cm.bg}`}>{a.category}</span>
-                  <span>{sender?.name ?? "School administration"}</span>
-                </div>
-              </div>
-              {st === "published" && currentUser && !alreadyRead && !canManage && (
-                <span className="rounded-full bg-pine-50 px-2.5 py-1 text-[10.5px] font-bold text-pine-700">New</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className={`font-display text-[15.5px] leading-snug tracking-tight text-ink sm:text-[16.5px] ${isNew ? "font-extrabold" : "font-bold"}`}>{a.title}</h3>
+              {isNew && <span className="rounded-full bg-pine-600 px-2 py-0.5 text-[10px] font-bold text-white">{t("New")}</span>}
+              {a.pinned && <Chip tone="gold">{t("Pinned")}</Chip>}
+              {canManage && <Chip tone={st === "published" ? "pine" : st === "scheduled" ? "steel" : st === "draft" ? "gray" : "rust"}>{st}</Chip>}
+            </div>
+
+            <div className="mt-1 flex items-center gap-2 text-[11.5px] text-soft">
+              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${cm.bg}`}>{a.category}</span>
+              <span className="min-w-0 flex-1 truncate">{sender?.name ?? "School administration"}</span>
+              {canManage && (
+                <span className="flex shrink-0 items-center gap-0.5">
+                  {st !== "archived" && <button type="button" className={iconBtn} onClick={onEdit} data-edit={a.id} title={t("Edit")} aria-label={t("Edit")}><Pencil className="h-3.5 w-3.5" /></button>}
+                  {st !== "published" && st !== "archived" && <button type="button" className={`${iconBtn} !bg-pine-700 !text-white hover:!bg-pine-800`} onClick={onPublish} title={t("Publish")} aria-label={t("Publish")}><Send className="h-3.5 w-3.5" /></button>}
+                  {st !== "archived" && <button type="button" className={iconBtn} onClick={onArchive} title={t("Archive")} aria-label={t("Archive")}><Archive className="h-3.5 w-3.5" /></button>}
+                  {st === "archived" && <button type="button" className={iconBtn} onClick={onRestore} title={t("Restore")} aria-label={t("Restore")}><ArchiveRestore className="h-3.5 w-3.5" /></button>}
+                  <button type="button" className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} onClick={onDelete} title={t("Delete")} aria-label={t("Delete")}><Trash2 className="h-3.5 w-3.5" /></button>
+                </span>
               )}
             </div>
 
-            <p className="mt-4 whitespace-pre-line text-[13.5px] leading-7 text-soft">{a.body}</p>
+            <p className={`mt-2 whitespace-pre-line break-words text-[13px] leading-6 text-soft ${long && !open ? "line-clamp-4" : ""}`}>{a.body}</p>
+            {long && (
+              <button type="button" onClick={() => setOpen((v) => !v)} className="mt-0.5 cursor-pointer text-[12px] font-bold text-pine-700 hover:underline">
+                {open ? t("Show less") : t("Read more")}
+              </button>
+            )}
 
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-mist/70 pt-3 text-[11px] text-soft">
-              <span>For {audienceLabel(db, a.audience)}</span>
-              {a.editedAt && <span>Edited {fmtStamp(a.editedAt)}</span>}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-mist/70 pt-2 text-[11.5px] text-soft">
+              <span>{audienceLabel(db, a.audience)}</span>
               {st === "published" && canManage && (
-                <span className="flex items-center gap-1 font-semibold text-ink"><Eye className="h-3.5 w-3.5" /> {readCount} / {reach} read</span>
+                <span className="flex items-center gap-1 font-semibold text-ink"><Eye className="h-3.5 w-3.5" /> {readCount} / {reach}</span>
               )}
               {st === "published" && currentUser && !canManage && (
-                <span className={alreadyRead ? "font-semibold text-pine-700" : "font-semibold text-soft"}>{alreadyRead ? "Read" : "Unread"}</span>
+                <span className={alreadyRead ? "font-semibold text-pine-700" : "font-semibold text-soft"}>{alreadyRead ? t("Read") : t("Unread")}</span>
               )}
-              <span className="tnum">
-                {st === "scheduled" && a.scheduledFor ? `Scheduled for ${fmtStamp(a.scheduledFor)}`
-                  : st === "draft" ? `Draft · created ${fmtStamp(a.createdAt)}`
-                  : `Published ${fmtStamp(a.publishedAt ?? a.createdAt)} · ${timeAgo(a.publishedAt ?? a.createdAt)}`}
-              </span>
+              <span className="tnum font-medium text-ink/70">{stamp}{ago && <span className="hidden sm:inline"> · {ago}</span>}</span>
+              {a.editedAt && <span>{t("Edited")} {fmtStamp(a.editedAt)}</span>}
             </div>
           </div>
-
-          {canManage && (
-            <div className="flex shrink-0 flex-col gap-1.5 opacity-90 transition-opacity group-hover:opacity-100">
-              {st !== "archived" && <Btn size="sm" variant="soft" onClick={onEdit} data-edit={a.id}>Edit</Btn>}
-              {st !== "published" && st !== "archived" && <Btn size="sm" onClick={onPublish}>Publish</Btn>}
-              {st !== "archived" && <Btn size="sm" variant="ghost" onClick={onArchive}>Archive</Btn>}
-              {st === "archived" && <Btn size="sm" variant="soft" onClick={onRestore}>Restore</Btn>}
-              <Btn size="sm" variant="dangerSoft" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Btn>
-            </div>
-          )}
         </div>
       </div>
     </div>

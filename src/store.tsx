@@ -41,8 +41,10 @@ export const fmtYear = (y: { name: string; start?: string; end?: string } | null
 export const fmtShort = (isoStr: string) =>
   formatCalendarDate(new Date(isoStr + (isoStr.length === 10 ? "T00:00:00" : "")), { day: true, month: "short" }, getLang());
 /** Exact date + clock time, e.g. "27 Nov 2026, 14:05". */
-export const fmtStamp = (isoStr: string) =>
-  `${fmtDate(isoStr)}, ${new Date(isoStr).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+export const fmtStamp = (isoStr?: string | null) => {
+  if (!isoStr || Number.isNaN(new Date(isoStr).getTime())) return "";
+  return `${fmtDate(isoStr)}, ${new Date(isoStr).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+};
 export const timeAgo = (isoStr: string) => {
   const diff = Date.now() - new Date(isoStr).getTime();
   const mins = Math.floor(diff / 60000);

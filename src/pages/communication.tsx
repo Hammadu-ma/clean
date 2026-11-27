@@ -311,12 +311,6 @@ function AnnouncementCard({
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-soft">
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${cm.bg}`}>{a.category}</span>
                   <span>{sender?.name ?? "School administration"}</span>
-                  <span>•</span>
-                  <span title={a.publishedAt ? fmtStamp(a.publishedAt) : undefined}>
-                    {st === "scheduled" && a.scheduledFor ? `Scheduled for ${fmtStamp(a.scheduledFor)}`
-                      : st === "draft" ? `Draft · created ${fmtStamp(a.createdAt)}`
-                      : `Published ${fmtStamp(a.publishedAt ?? a.createdAt)} · ${timeAgo(a.publishedAt ?? a.createdAt)}`}
-                  </span>
                 </div>
               </div>
               {st === "published" && currentUser && !alreadyRead && !canManage && (
@@ -335,6 +329,11 @@ function AnnouncementCard({
               {st === "published" && currentUser && !canManage && (
                 <span className={alreadyRead ? "font-semibold text-pine-700" : "font-semibold text-soft"}>{alreadyRead ? "Read" : "Unread"}</span>
               )}
+              <span className="tnum">
+                {st === "scheduled" && a.scheduledFor ? `Scheduled for ${fmtStamp(a.scheduledFor)}`
+                  : st === "draft" ? `Draft · created ${fmtStamp(a.createdAt)}`
+                  : `Published ${fmtStamp(a.publishedAt ?? a.createdAt)} · ${timeAgo(a.publishedAt ?? a.createdAt)}`}
+              </span>
             </div>
           </div>
 

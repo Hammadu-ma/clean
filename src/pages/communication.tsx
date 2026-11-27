@@ -274,8 +274,11 @@ function AnnouncementCard({
   const st = effectiveAnnouncementStatus(a);
   const cm = CAT_META[a.category] ?? CAT_META.General;
   const sender = db.users.find((u) => u.id === a.senderId);
-  const readCount = a.readBy?.length ?? 0;
-  const reach = audienceSize(db, a.audience);
+  // Recipients = audience members who have a login (excluding the sender); only they can read it.
+  // Count reads from that same set, so an admin who merely opens the board never makes it "3 / 2".
+  const recipients = useMemo(() => new Set(audienceUserIds(db, a.audience).filter((id) => id !== a.senderId)), [db, a.audience, a.senderId]);
+  const readCount = (a.readBy ?? []).filter((id) => recipients.has(id)).length;
+  const reach = recipients.size;
   const alreadyRead = !!currentUser && !!a.readBy?.includes(currentUser.id);
 
   useEffect(() => {

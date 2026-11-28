@@ -17,6 +17,7 @@ import {
   submissionFor, submissionStatus, teacherFor, teacherPairs, teacherStudentIds,
   todayISO, uid, useApp, useLazyGroups,
   fmtYear,
+  isWorkingDay, latestWorkingDay,
 } from "../store";
 import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rbac";
 import { WEEKDAYS } from "../data/seed";
@@ -1758,7 +1759,7 @@ export function AttendancePage() {
     return <AccessDenied required="attendance.view" reason="Your role doesn't include this permission. Ask an administrator to grant it in Roles & permissions if you need it." />;
   }
 
-  const canManage = hasPermission(db, currentUser, "attendance.manage");
+  const canManagePerm = hasPermission(db, currentUser, "attendance.manage");
   const isAdmin = role === "admin";
   const pairs = teacherPairs(db, currentUser);
   const classIds = isAdmin ? db.classes.map((c) => c.id) : [...new Set(pairs.map((p) => p.classId))];
@@ -1769,7 +1770,11 @@ export function AttendancePage() {
     ? (cls?.sections ?? [])
     : (cls?.sections ?? []).filter((s) => pairs.some((p) => p.classId === classId && p.sectionId === s.id));
   const [sectionId, setSectionId] = useState(sectionOptionsForClass[0]?.id ?? "");
-  const [date, setDate] = useState(todayISO());
+  // Open on the latest working day (a Saturday/Sunday visit lands on Friday), and
+  // only allow marking on days the school has configured as working days.
+  const [date, setDate] = useState(() => latestWorkingDay(db, todayISO()));
+  const dayOpen = isWorkingDay(db, date);
+  const canManage = canManagePerm && dayOpen;
   const [savingAll, setSavingAll] = useState(false);
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
   // The server's own copy — what "marks" looked like right after the last
@@ -1864,6 +1869,13 @@ export function AttendancePage() {
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => void changeSectionId(e.target.value)}>{sectionOptionsForClass.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Date" className="w-40"><TextInput type="date" value={date} onChange={(e) => void changeDate(e.target.value)} max={todayISO()} /></Field>
       </PageHead>
+
+      {!dayOpen && (
+        <div className="anim-rise mb-4 flex items-start gap-2 rounded-xl border border-mist bg-gold-100 px-4 py-3 text-[13px] text-gold-700">
+          <CalendarRange className="mt-0.5 h-4 w-4 shrink-0" />
+          <p><b>{new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { weekday: "long" })} is not a working day</b>, so attendance can't be marked. Pick a working day, or change the school's working days in Settings → Working days.</p>
+        </div>
+      )}
 
       {registerQuery.isPending ? (
         <><div className="anim-rise mb-4"><SkeletonCards n={4} /></div><SkeletonPanel rows={8} /></>

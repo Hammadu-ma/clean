@@ -100,6 +100,23 @@ export const teacherFor = (db: DB, yearId: string, classId: string, sectionId: s
 export const gradeFor = (pct: number, grading: DB["grading"]) =>
   grading.find((b) => pct >= b.min && pct <= b.max) ?? { min: 0, max: 0, grade: "—", remark: "" };
 
+/** Monday-first weekday index (0=Mon..6=Sun) of a YYYY-MM-DD date — the same
+ *  indexing Settings.workingDays uses (NOT JS's Sunday-first getDay()). */
+export const weekdayIndex = (iso: string) => (new Date(`${iso.slice(0, 10)}T00:00:00`).getDay() + 6) % 7;
+const workingDaysOf = (db: DB) => (db.settings.workingDays?.length ? db.settings.workingDays : [0, 1, 2, 3, 4]);
+/** Is this date one of the school's configured working days? */
+export const isWorkingDay = (db: DB, iso: string) => workingDaysOf(db).includes(weekdayIndex(iso));
+/** The given date if it is a working day, otherwise the closest earlier working day. */
+export const latestWorkingDay = (db: DB, iso: string) => {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i);
+    const out = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+    if (isWorkingDay(db, out)) return out;
+  }
+  return iso;
+};
+
 export const attendanceStats = (db: DB, studentId: string) => {
   let present = 0, absent = 0, late = 0, excused = 0;
   for (const r of db.attendance) {

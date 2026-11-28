@@ -123,3 +123,19 @@ export function formatAcademicYear(year: { name: string; start?: string; end?: s
   const mid = new Date((a.getTime() + b.getTime()) / 2);
   return `${toEthiopian(mid).year}${lang === "am" ? " ዓ.ም" : " EC"}`;
 }
+
+
+/* ---------- helpers for the date picker (Ethiopian grid) ---------- */
+/** Inverse of toEthiopian: Ethiopian (year, month 1-13, day) -> local Gregorian Date. */
+export function ethiopianToDate(year: number, month: number, day: number): Date {
+  const jdn = ETH_EPOCH_JDN + 365 * year + Math.floor(year / 4) + 30 * (month - 1) + (day - 1);
+  const a = jdn + 32044;
+  const b = Math.floor((4 * a + 3) / 146097);
+  const c = a - Math.floor((146097 * b) / 4);
+  const d = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor((1461 * d) / 4);
+  const m = Math.floor((5 * e + 2) / 153);
+  return new Date(100 * b + d - 4800 + Math.floor(m / 10), m + 2 - 12 * Math.floor(m / 10), e - Math.floor((153 * m + 2) / 5) + 1);
+}
+export const ethiopianMonthNames = (lang: Lang): string[] => ETH_MONTHS[lang] ?? ETH_MONTHS.en;
+export const weekdayShortNames = (lang: Lang): string[] => WEEKDAYS[lang] ?? WEEKDAYS.en;

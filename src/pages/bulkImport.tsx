@@ -258,11 +258,11 @@ function ImportPanel() {
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-ink">
             {counts.dup > 0 && <label className="flex items-center gap-1.5"><input type="checkbox" checked={skipDup} onChange={(e) => setSkipDup(e.target.checked)} /> Skip possible duplicates</label>}
             <label className="flex items-center gap-1.5">Assign student IDs in order of
-              <select value={order} onChange={(e) => setOrder(e.target.value as IdOrder)} className="rounded border border-mist bg-white px-1.5 py-1 text-[12.5px]">
+              <Select value={order} onChange={(e) => setOrder(e.target.value as IdOrder)} className="w-44">
                 <option value="first">first name A→Z</option>
                 <option value="last">last name A→Z</option>
                 <option value="file">file order</option>
-              </select>
+              </Select>
             </label>
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} /> Show only rows with problems</label>
           </div>

@@ -5,8 +5,9 @@ import { BarChart3,
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, Smartphone, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
   ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
-  AlertTriangle, Check, ChevronDown, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, Coins, UserMinus,
+  AlertTriangle, Check, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, Coins, UserMinus,
 } from "lucide-react";
+import { SelectField } from "./pickers";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
@@ -402,18 +403,12 @@ export function AppShell() {
 
           <div className="flex min-w-0 items-center gap-2">
             <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.14em] text-soft md:block">{t("Academic year")}</span>
-            <div className="relative">
-              <select
-                value={yearId}
-                onChange={(e) => setYear(e.target.value)}
-                className="cursor-pointer appearance-none rounded-lg border border-pine-300 bg-pine-50 py-1.5 pl-2.5 pr-7 font-mono text-[11.5px] font-semibold text-pine-800 outline-none transition-colors hover:border-pine-500 sm:pl-3 sm:pr-8 sm:text-[12.5px]"
-              >
-                {db.years.map((y) => (
-                  <option key={y.id} value={y.id}>{fmtYear(y)}{y.active ? ` · ${t("active")}` : ""}</option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-pine-600 sm:right-2" />
-            </div>
+            <SelectField
+              value={yearId} ariaLabel={t("Academic year")}
+              options={db.years.map((y) => ({ value: y.id, label: `${fmtYear(y)}${y.active ? ` · ${t("active")}` : ""}` }))}
+              onPick={(v) => setYear(v)}
+              cls="min-h-0 w-auto cursor-pointer rounded-lg border border-pine-300 bg-pine-50 py-1.5 pl-2.5 pr-2 font-mono text-[11.5px] font-semibold text-pine-800 outline-none transition-colors hover:border-pine-500"
+            />
           </div>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">

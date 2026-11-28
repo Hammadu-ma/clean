@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { DateField, DateTimeField, MonthField, SelectField, TimeField, optionsFromChildren, synthChange } from "./pickers";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { Role, Student, User } from "./types";
@@ -102,14 +103,38 @@ const sizeCls: Record<FieldSize, string> = { md: "min-h-[38px]", lg: "min-h-[44p
 
 export function TextInput({ fieldSize = "md", className, placeholder, ...rest }: InputHTMLAttributes<HTMLInputElement> & { fieldSize?: FieldSize }) {
   const { t } = useTx();
-  return <input {...rest} className={fieldCls(className, sizeCls[fieldSize])} placeholder={placeholder ? t(placeholder) : placeholder} />;
+  const cls = fieldCls(className, sizeCls[fieldSize]);
+  const ty = rest.type;
+  // Dates / times / months use the app's own pickers instead of the browser's native popups.
+  if (ty === "date" || ty === "time" || ty === "datetime-local" || ty === "month") {
+    const Picker = ty === "date" ? DateField : ty === "time" ? TimeField : ty === "month" ? MonthField : DateTimeField;
+    return (
+      <Picker
+        value={rest.value == null ? "" : String(rest.value)} cls={cls} disabled={rest.disabled} required={rest.required}
+        id={rest.id} ariaLabel={rest["aria-label"]} title={rest.title}
+        min={rest.min == null ? undefined : String(rest.min)} max={rest.max == null ? undefined : String(rest.max)}
+        placeholder={placeholder ? t(placeholder) : undefined}
+        onPick={(v) => rest.onChange?.(synthChange(v, { name: rest.name, id: rest.id }) as never)}
+      />
+    );
+  }
+  return <input {...rest} className={cls} placeholder={placeholder ? t(placeholder) : placeholder} />;
 }
 export function TextArea({ className, placeholder, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const { t } = useTx();
   return <textarea {...rest} className={fieldCls(className, "min-h-[84px]")} placeholder={placeholder ? t(placeholder) : placeholder} />;
 }
-export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...rest} className={fieldCls(className, `${sizeCls.md} cursor-pointer`)} />;
+export function Select({ className, children, value, defaultValue, onChange, disabled, id, name, title, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  // The app's own dropdown (same <option> children API as a native select).
+  const [inner, setInner] = useState(defaultValue == null ? "" : String(defaultValue));
+  const current = value !== undefined ? String(value) : inner;
+  return (
+    <SelectField
+      value={current} options={optionsFromChildren(children)} cls={fieldCls(className, sizeCls.md)}
+      disabled={disabled} id={id} name={name} title={title} ariaLabel={rest["aria-label"]}
+      onPick={(v) => { setInner(v); onChange?.(synthChange(v, { name, id }) as never); }}
+    />
+  );
 }
 
 export function Field({ label, required, hint, children, className = "" }: { label: string; required?: boolean; hint?: string; children: ReactNode; className?: string }) {

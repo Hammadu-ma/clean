@@ -1,4 +1,4 @@
-/* 0110 — real device identity.
+/* 0112 — real device identity.
 
    Before: a "device" was an Auth session, so every login created a new row.
    Now the API sends a long-lived per-browser id (HttpOnly cookie `sms_did`)

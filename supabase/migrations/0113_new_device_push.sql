@@ -1,6 +1,6 @@
-/* 0111 — notify the user when their account signs in from a new device.
+/* 0113 — notify the user when their account signs in from a new device.
 
-   0110 writes a `device.new_login` audit entry for a sign-in from an unknown
+   0112 writes a `device.new_login` audit entry for a sign-in from an unknown
    browser. This turns that entry into a normal in-app notification for the
    account owner. The existing notifications webhook (push-notification edge
    function) then pushes it to the user's other subscribed devices, so no

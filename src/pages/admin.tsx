@@ -390,7 +390,7 @@ export function AuditPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHead kicker="System" title="Activity & audit log" sub="A plain-language record of important changes made in the school system.">
+      <PageHead kicker="System" title="Activity & audit log" sub="A plain-language record of important changes. Entries are deleted automatically after 7 days — export what you need to keep.">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Btn variant="soft" onClick={exportAudit} disabled={!groupsLoaded || !rows.length}>
             <Download className="h-4 w-4" /> Export CSV

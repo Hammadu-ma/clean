@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
 import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, ExternalLink, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
-import { fmtDate, useApp } from "../store";
+import { fmtDate, isWorkingDay, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { useT } from "../lib/i18n";
@@ -22,7 +22,7 @@ interface SummaryRow {
   excused: number; absent: number; total_days: number; pct: number;
 }
 interface MyRow { day: string; status: Status; method: "qr" | "manual"; checked_in_at: string | null }
-interface TokenInfo { day: string; token: string | null; state?: "open" | "before" | "closed"; opens_at?: string | null; closes_at?: string | null }
+interface TokenInfo { day: string; token: string | null; state?: "open" | "before" | "closed" | "off"; opens_at?: string | null; closes_at?: string | null }
 interface CheckInResult { status: Status; checked_in_at: string | null; already: boolean }
 /** The admin-set daily reset: when each attendance day starts, and which day that makes "today". */
 interface ResetSettings { reset_time: string; scan_start: string | null; scan_end: string | null; late_end: string | null; checkin_state?: "open" | "before" | "closed"; opens_at?: string | null; closes_at?: string | null; timezone: string; today: string; next_reset_at: string; now: string }
@@ -92,7 +92,8 @@ function QrCanvas({ value, size }: { value: string; size: number }) {
 
 /* ------------------------------------------------ check-in times (admin) */
 const closedText = (state: string | undefined, opens?: string | null, closes?: string | null) =>
-  state === "before" ? `Check-in opens at ${opens ?? "the set time"}.` : `Check-in is closed${closes ? ` (it ended at ${closes})` : ""}. The QR code is hidden until check-in opens again.`;
+  state === "off" ? "Today is not a working day, so there is no check-in QR. Change working days in Settings → Working days."
+  : state === "before" ? `Check-in opens at ${opens ?? "the set time"}.` : `Check-in is closed${closes ? ` (it ended at ${closes})` : ""}. The QR code is hidden until check-in opens again.`;
 
 function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings | undefined; unavailable: boolean }) {
   const { toast } = useApp();
@@ -175,13 +176,16 @@ export function StaffAttendancePage() {
   const [pickedFrom, setPickedFrom] = useState<string | null>(null);
   const [pickedTo, setPickedTo] = useState<string | null>(null);
   const day = pickedDay ?? schoolDay;
+  // Settings → Working days: no QR / manual marking on days the school isn't open.
+  const workToday = isWorkingDay(db, schoolDay);
+  const dayOpen = isWorkingDay(db, day);
   const from = pickedFrom ?? schoolDay.slice(0, 8) + "01";
   const to = pickedTo ?? schoolDay;
   const [full, setFull] = useState(false);
 
   const tokenQ = useQuery({
     queryKey: ["staff-att-token"],
-    enabled: allowed,
+    enabled: allowed && workToday,
     staleTime: 60_000,
     queryFn: () => callRpc<TokenInfo>("get_staff_checkin_token"),
   });
@@ -271,7 +275,14 @@ export function StaffAttendancePage() {
       {tab === "qr" && (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
           <Panel className="flex flex-col items-center gap-3 p-5">
-            {tokenQ.isLoading ? (
+            {!workToday ? (
+              <div className="grid min-h-[200px] w-full max-w-[280px] place-items-center rounded-lg border border-dashed border-mist px-4 text-center">
+                <span>
+                  <Clock className="mx-auto mb-2 h-8 w-8 text-soft" />
+                  <span className="block text-[13px] font-semibold text-ink">{t(closedText("off"))}</span>
+                </span>
+              </div>
+            ) : tokenQ.isLoading ? (
               <div className="grid h-[280px] w-[280px] place-items-center text-[13px] text-soft">{t("Loading…")}</div>
             ) : tokenQ.isError ? (
               <div className="grid h-[280px] w-[280px] place-items-center px-4 text-center text-[13px] text-rust-700">{errText(tokenQ.error)}</div>
@@ -329,6 +340,11 @@ export function StaffAttendancePage() {
               ))}
             </div>
           </div>
+          {!dayOpen && (
+            <p className="border-b border-mist bg-gold-100 px-4 py-2.5 text-[12.5px] font-semibold text-gold-700">
+              {t("This is not a working day, so attendance can't be marked. Change working days in Settings → Working days.")}
+            </p>
+          )}
           {dayQ.isLoading ? (
             <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>
           ) : dayQ.isError ? (
@@ -354,7 +370,7 @@ export function StaffAttendancePage() {
                         <p className="text-[11px] capitalize text-soft">{r.role}</p>
                       </td>
                       <td className={tdCls()}>
-                        <Chip tone={STATUS_TONE[r.status]}>{!r.recorded ? (day === schoolDay ? "Not scanned" : "Absent") : STATUS_LABEL[r.status]}</Chip>
+                        <Chip tone={!dayOpen && !r.recorded ? "steel" : STATUS_TONE[r.status]}>{!r.recorded ? (!dayOpen ? "No school" : day === schoolDay ? "Not scanned" : "Absent") : STATUS_LABEL[r.status]}</Chip>
                       </td>
                       <td className={`${tdCls()} text-soft`}>
                         {r.recorded ? (r.method === "qr" ? `QR ${timeOf(r.checked_in_at)}` : `${t("Manual")}${r.checked_in_at ? " " + timeOf(r.checked_in_at) : ""}`) : "—"}
@@ -366,7 +382,7 @@ export function StaffAttendancePage() {
                             return (
                               <button
                                 key={s}
-                                disabled={setStatus.isPending}
+                                disabled={setStatus.isPending || !dayOpen}
                                 onClick={() => setStatus.mutate({ profileId: r.profile_id, status: s })}
                                 className={`cursor-pointer rounded-md border px-3 py-1.5 text-[11.5px] font-bold transition-all disabled:cursor-not-allowed ${
                                   active
@@ -400,7 +416,7 @@ export function StaffAttendancePage() {
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-soft">{t("To")}</label>
               <TextInput type="date" value={to} min={from} max={schoolDay} onChange={(e) => e.target.value && setPickedTo(e.target.value)} />
             </div>
-            <p className="pb-2 text-[11.5px] text-soft">{t("Only days when the QR was opened or attendance was recorded count as school days.")}</p>
+            <p className="pb-2 text-[11.5px] text-soft">{t("Only working days when the QR was opened or attendance was recorded count as school days.")}</p>
           </div>
           {summaryQ.isLoading ? (
             <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>

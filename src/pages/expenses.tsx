@@ -149,10 +149,10 @@ export function ExpensesPage() {
         </div>
       </PageHead>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
         <Stat relaxed label="Total spent" value={money(sum?.total)} icon={<Coins className="h-4.5 w-4.5" />} tone="rust" sub={preset === "all" ? "All time" : from && to ? `${fmtDate(from)} – ${fmtDate(to)}` : undefined} />
         <Stat relaxed label="Expenses recorded" value={sum?.count ?? 0} icon={<Receipt className="h-4.5 w-4.5" />} />
-        <Stat relaxed label="Biggest category" value={topCat ? topCat.category : "—"} tone="gold" sub={topCat ? money(topCat.total) : "Nothing recorded"} />
+        <Stat relaxed className="sm:col-span-2 lg:col-span-1" label="Biggest category" value={topCat ? topCat.category : "—"} tone="gold" sub={topCat ? money(topCat.total) : "Nothing recorded"} />
       </div>
 
       <Panel className="space-y-3 p-3 sm:p-4">

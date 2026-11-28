@@ -51,7 +51,13 @@ const compact = (v: number) => {
   if (a >= 1e3) return `${+(v / 1e3).toFixed(1)}K`;
   return String(Math.round(v));
 };
-const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+/** Percentage for display. Whole numbers from 10% up; one decimal below 10% so a small but real
+ *  amount (e.g. 2,200 of 689,001 = 0.3%) never rounds to a misleading "0%". Shows 0 only when nothing is paid. */
+const pct = (a: number, b: number) => {
+  if (!(b > 0) || !(a > 0)) return 0;
+  const r = (a / b) * 100;
+  return r >= 10 ? Math.round(r) : Math.max(0.1, Math.round(r * 10) / 10);
+};
 const todayStr = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10); // Ethiopia is UTC+3
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${MON[m - 1]} ${String(y).slice(2)}`; };

@@ -10,6 +10,7 @@
  * Add a new owner type there (one `case` branch) before using it here.
  */
 import { useEffect, useState } from "react";
+import { compressForUpload } from "./imageCompress";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { callWrite } from "./http";
 
@@ -36,8 +37,10 @@ export async function uploadFile(opts: {
   ownerId: string;
   kind?: string;
 }): Promise<{ key: string; fileId: string | null }> {
-  const { file, ownerType, ownerId, kind } = opts;
+  const { ownerType, ownerId, kind } = opts;
   if (!supabase) throw new Error("File storage needs a connected Supabase project.");
+  // Gentle client-side compression (photos/receipts/document images only; falls back to the original).
+  const file = await compressForUpload(opts.file, ownerType);
 
   const { url, key } = await invokeStorage<UploadResult>({
     action: "presign-upload",

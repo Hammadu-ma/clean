@@ -419,24 +419,32 @@ function CategoriesModal({ onClose }: { onClose: () => void }) {
       ) : (
         <ul className="divide-y divide-mist rounded-lg border border-mist">
           {cats.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+            <li key={c.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
               {editId === c.id ? (
                 <>
-                  <TextInput className="min-w-[160px] flex-1" value={editName} maxLength={60} autoFocus onChange={(e) => setEditName(e.target.value)}
+                  <TextInput className="w-full sm:min-w-[160px] sm:flex-1" value={editName} maxLength={60} autoFocus onChange={(e) => setEditName(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && editName.trim()) rename.mutate(); if (e.key === "Escape") setEditId(null); }} />
-                  <Btn size="sm" onClick={() => rename.mutate()} disabled={!editName.trim()} busy={rename.isPending}><Check className="h-3.5 w-3.5" /> Save</Btn>
-                  <Btn size="sm" variant="ghost" onClick={() => setEditId(null)}><X className="h-3.5 w-3.5" /></Btn>
+                  <div className="flex items-center gap-2">
+                    <Btn size="sm" onClick={() => rename.mutate()} disabled={!editName.trim()} busy={rename.isPending}><Check className="h-3.5 w-3.5" /> Save</Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => setEditId(null)}><X className="h-3.5 w-3.5" /></Btn>
+                  </div>
                 </>
               ) : (
                 <>
-                  <span className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${c.active ? "" : "text-soft line-through"}`}>{c.name}</span>
-                  <span className="text-[11.5px] text-soft">{n(c.used_count)} used</span>
-                  {!c.active && <Chip tone="gold">Archived</Chip>}
-                  <Btn size="sm" variant="ghost" onClick={() => { setEditId(c.id); setEditName(c.name); }}><Pencil className="h-3.5 w-3.5" /> Rename</Btn>
-                  {c.active
-                    ? <Btn size="sm" variant="ghost" onClick={() => onArchive(c)}><Ban className="h-3.5 w-3.5" /> Archive</Btn>
-                    : <Btn size="sm" variant="ghost" onClick={() => setActive.mutate({ id: c.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>}
-                  {n(c.used_count) === 0 && <Btn size="sm" variant="ghost" onClick={() => onDelete(c)}><Trash2 className="h-3.5 w-3.5" /></Btn>}
+                  <div className="min-w-0 sm:flex-1">
+                    <p className={`break-words text-[13.5px] font-semibold ${c.active ? "" : "text-soft line-through"}`}>{c.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-soft">
+                      <span>{n(c.used_count)} used</span>
+                      {!c.active && <Chip tone="gold">Archived</Chip>}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:justify-end">
+                    <Btn size="sm" variant="ghost" onClick={() => { setEditId(c.id); setEditName(c.name); }}><Pencil className="h-3.5 w-3.5" /> Rename</Btn>
+                    {c.active
+                      ? <Btn size="sm" variant="ghost" onClick={() => onArchive(c)}><Ban className="h-3.5 w-3.5" /> Archive</Btn>
+                      : <Btn size="sm" variant="ghost" onClick={() => setActive.mutate({ id: c.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>}
+                    {n(c.used_count) === 0 && <Btn size="sm" variant="ghost" onClick={() => onDelete(c)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /> <span className="sm:hidden">Delete</span></Btn>}
+                  </div>
                 </>
               )}
             </li>

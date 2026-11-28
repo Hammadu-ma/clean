@@ -260,12 +260,12 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
           ) : (
             <ul className="divide-y divide-mist rounded-lg border border-mist">
               {row.items.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                  <span className="flex items-center gap-2">
+                <li key={i.id} className="flex items-start justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                     <Chip tone={i.kind === "allowance" ? "pine" : "rust"}>{i.kind === "allowance" ? "Allowance" : "Deduction"}</Chip>
-                    {i.label}
+                    <span className="min-w-0 break-words">{i.label}</span>
                   </span>
-                  <span className="flex items-center gap-2 font-semibold">
+                  <span className="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold">
                     {i.kind === "deduction" ? "−" : "+"}{money(i.amount)}
                     <button aria-label="Remove" className="text-soft hover:text-rust" onClick={() => delItem.mutate(i.id)}><Trash2 className="h-4 w-4" /></button>
                   </span>
@@ -273,14 +273,22 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
               ))}
             </ul>
           )}
-          <div className="mt-3 grid grid-cols-[110px_1fr_110px_auto] items-end gap-2">
-            <Select value={kind} onChange={(e) => setKind(e.target.value as "allowance" | "deduction")}>
-              <option value="allowance">Allowance</option>
-              <option value="deduction">Deduction</option>
-            </Select>
-            <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Transport, Loan" maxLength={80} />
-            <TextInput type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount" />
-            <Btn variant="outline" busy={addItem.isPending} disabled={!label.trim() || n(amount) <= 0} onClick={() => addItem.mutate()}><Plus className="h-4 w-4" /></Btn>
+          <div className="mt-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[110px_1fr_110px_auto]">
+            <div className="max-sm:order-1">
+              <Select value={kind} onChange={(e) => setKind(e.target.value as "allowance" | "deduction")} aria-label="Type">
+                <option value="allowance">Allowance</option>
+                <option value="deduction">Deduction</option>
+              </Select>
+            </div>
+            <div className="col-span-2 max-sm:order-3 sm:col-span-1">
+              <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Name, e.g. Transport, Loan" aria-label="Allowance or deduction name" maxLength={80} />
+            </div>
+            <div className="max-sm:order-2">
+              <TextInput type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" aria-label="Amount" />
+            </div>
+            <div className="col-span-2 max-sm:order-4 sm:col-span-1">
+              <Btn className="max-sm:w-full" variant="outline" busy={addItem.isPending} disabled={!label.trim() || n(amount) <= 0} onClick={() => addItem.mutate()}><Plus className="h-4 w-4" /><span className="sm:hidden">Add</span></Btn>
+            </div>
           </div>
         </div>
       </div>

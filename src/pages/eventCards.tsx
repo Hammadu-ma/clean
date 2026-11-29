@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Printer, Save, Trash2 } from "lucide-react";
+import { Printer, Save, Trash2, Users } from "lucide-react";
 import { Btn, Field, Modal, Select, TextArea, TextInput } from "../ui";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { deleteEventCard, saveEventCard, useEventCards, type EventCardContent } from "../lib/api";
 import { loadSchoolLogo } from "../lib/pdfLogo";
 import { CARD_CSS, CARD_TEMPLATES, cardHtml, printEventCard, templateCard, type CardContext } from "../lib/eventCards";
+import { BulkFamilyCardsModal } from "./familyCardsBulk";
 import type { SchoolEvent } from "../types";
 
 /** The family card of one event. Everyone who can see the event can view and print it;
@@ -20,6 +21,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
   const [card, setCard] = useState<EventCardContent>(() => saved ?? templateCard("year-end"));
   const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const set = (patch: Partial<EventCardContent>) => setCard((c) => ({ ...c, ...patch }));
 
   useEffect(() => {
@@ -37,7 +39,10 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
     place: event.location,
     // A family sees their own name; staff see the generic wording.
     family: currentUser?.role === "guardian" ? currentUser.name : "Family",
-  }), [db.settings, event, currentUser]);
+    students: currentUser?.role === "guardian"
+      ? db.students.filter((s) => currentUser.childrenIds?.includes(s.id)).map((s) => s.firstName).join(", ") || undefined
+      : undefined,
+  }), [db.settings, db.students, event, currentUser]);
   const html = cardHtml(card, ctx, logo);
 
   const save = async () => {
@@ -72,6 +77,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
         <Btn variant="ghost" onClick={onClose}>Close</Btn>
         <span className="flex-1" />
         {canManage && saved && <Btn variant="dangerSoft" disabled={busy} onClick={() => void remove()}><Trash2 className="h-4 w-4" /> Remove</Btn>}
+        {canManage && <Btn variant="soft" onClick={() => setBulkOpen(true)}><Users className="h-4 w-4" /> All families</Btn>}
         <Btn variant="soft" onClick={print}><Printer className="h-4 w-4" /> Print / PDF</Btn>
         {canManage && <Btn variant="gold" disabled={busy} onClick={() => void save()}><Save className="h-4 w-4" /> {busy ? "Saving…" : "Save card"}</Btn>}
       </>}>
@@ -98,7 +104,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
               Show the event's date, time and place on the card
             </label>
             <p className="rounded-lg bg-paper px-3 py-2 text-[11.5px] leading-relaxed text-soft">
-              You can use <span className="font-mono">{"{family}"}</span> <span className="font-mono">{"{school}"}</span> <span className="font-mono">{"{event}"}</span> <span className="font-mono">{"{date}"}</span> <span className="font-mono">{"{time}"}</span> <span className="font-mono">{"{place}"}</span> in any text. They are filled in for each family. The date, time and place come from the event — change them by editing the event.
+              You can use <span className="font-mono">{"{family}"}</span> <span className="font-mono">{"{students}"}</span> <span className="font-mono">{"{school}"}</span> <span className="font-mono">{"{event}"}</span> <span className="font-mono">{"{date}"}</span> <span className="font-mono">{"{time}"}</span> <span className="font-mono">{"{place}"}</span> in any text. They are filled in for each family. The date, time and place come from the event — change them by editing the event.
             </p>
           </div>
         )}
@@ -107,6 +113,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
           <div dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       </div>
+      {bulkOpen && <BulkFamilyCardsModal event={event} card={card} ctx={ctx} logo={logo} onClose={() => setBulkOpen(false)} />}
     </Modal>
   );
 }

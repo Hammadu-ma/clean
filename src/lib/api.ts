@@ -931,23 +931,27 @@ export async function fileMessageReport(args: { messageId: string; conversationI
   });
 }
 
-export interface StaffExtra { id: string; staff_no: string | null; photo_path: string | null }
+export interface StaffMember {
+  id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string;
+  status: "active" | "disabled"; email: string | null; phone: string | null;
+  staff_no: string | null; photo_path: string | null;
+}
 
-/** Staff ID numbers and photo keys, by teacher id. Kept out of the main bootstrap. */
-export function useStaffExtras() {
+/** Every login account that is not a student or family account, with its staff ID and photo key. */
+export function useStaffDirectory() {
   return useQuery({
-    queryKey: ["staff-extras"] as const,
+    queryKey: ["staff-directory"] as const,
     staleTime: 30_000,
     queryFn: async () => {
-      const rows = await rpc<StaffExtra[]>("staff_extras", {});
-      return new Map((rows ?? []).map((r) => [r.id, r] as const));
+      const rows = (await rpc<StaffMember[]>("staff_directory", {})) ?? [];
+      return { list: rows, byId: new Map(rows.map((r) => [r.id, r] as const)) };
     },
   });
 }
 
-/** Saves (or, with an empty key, clears) a staff member's photo. */
-export function setStaffPhoto(teacherId: string, photoKey: string) {
-  return callWrite("set_staff_photo", { p_teacher_id: teacherId, p_photo_path: photoKey });
+/** Saves (or, with an empty key, clears) a staff account's photo. */
+export function setStaffPhoto(userId: string, photoKey: string) {
+  return callWrite("set_staff_photo", { p_user_id: userId, p_photo_path: photoKey });
 }
 
 export function useTeacherSectionCounts() {

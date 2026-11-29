@@ -1,44 +1,45 @@
-/* 0113 — staff photos and staff ID numbers.
+/* 0113 — staff ID numbers and photos for every login account that is not a
+   student or a family (guardian) account, i.e. base role admin or teacher.
 
-   - teachers.staff_no: a stable staff ID (STF-0001, STF-0002, ...). Existing
-     staff are numbered once by creation order; new staff get the next number
-     automatically on insert (trigger), so save_teacher is unchanged.
-   - teachers.photo_path: key of the staff photo in file storage (owner type
-     'staff_photo'). Kept out of the main app bootstrap on purpose; it is read
-     through staff_extras() so the security-sensitive snapshot functions are
-     not touched.
-   - File functions learn the 'staff_photo' owner type. Everything else in
-     them is copied unchanged from 0015 / 0032.
+   - profiles.staff_no: stable staff ID (STF-0001, ...). Existing staff accounts
+     are numbered once by creation order; new staff accounts (or an account that
+     becomes admin/teacher) get the next number automatically. The number is
+     kept if the role later changes.
+   - profiles.photo_path: key of the staff photo in file storage (owner type
+     'staff_photo', owner id = the account id). Read through staff_directory()
+     so the security-sensitive bootstrap functions are not touched.
+   - File functions learn 'staff_photo'; their other branches are copied
+     unchanged from 0015 / 0032.
    Deploy note: the r2-storage edge function must also be redeployed so it
    accepts the 'staff_photo' owner type. */
 
-alter table public.teachers add column if not exists staff_no text;
-alter table public.teachers add column if not exists photo_path text;
+alter table public.profiles add column if not exists staff_no text;
+alter table public.profiles add column if not exists photo_path text;
 
 create sequence if not exists public.staff_no_seq;
 
 do $$
-declare r record; n int := 0;
+declare r record; n int;
 begin
-  for r in select id from public.teachers where staff_no is null order by created_at, id loop
+  for r in select id from public.profiles where role in ('admin','teacher') and staff_no is null order by created_at, id loop
     n := nextval('public.staff_no_seq');
-    update public.teachers set staff_no = 'STF-' || lpad(n::text, 4, '0') where id = r.id;
+    update public.profiles set staff_no = 'STF-' || lpad(n::text, 4, '0') where id = r.id;
   end loop;
 end $$;
 
-create unique index if not exists teachers_staff_no_key on public.teachers (staff_no);
+create unique index if not exists profiles_staff_no_key on public.profiles (staff_no);
 
-create or replace function public.trg_teachers_staff_no()
+create or replace function public.trg_profiles_staff_no()
 returns trigger language plpgsql as $$
 begin
-  if new.staff_no is null or btrim(new.staff_no) = '' then
+  if new.role in ('admin','teacher') and (new.staff_no is null or btrim(new.staff_no) = '') then
     new.staff_no := 'STF-' || lpad(nextval('public.staff_no_seq')::text, 4, '0');
   end if;
   return new;
 end $$;
-drop trigger if exists teachers_staff_no on public.teachers;
-create trigger teachers_staff_no before insert on public.teachers
-  for each row execute function public.trg_teachers_staff_no();
+drop trigger if exists profiles_staff_no on public.profiles;
+create trigger profiles_staff_no before insert or update of role on public.profiles
+  for each row execute function public.trg_profiles_staff_no();
 
 /* ---- file access: add 'staff_photo' (other branches identical to 0015) ---- */
 create or replace function public.can_view_file(p_owner_type text, p_owner_id text)
@@ -47,8 +48,7 @@ returns boolean language sql stable security definer set search_path = public as
     when 'student_photo'    then can_view_student(p_owner_id)
     when 'student_document' then can_view_student(p_owner_id)
     when 'fee_receipt'      then can_view_student(p_owner_id) or has_perm('fees.manage')
-    when 'staff_photo'      then is_admin() or has_perm('teachers.view') or has_perm('teachers.manage')
-                                 or exists (select 1 from public.profiles pr where pr.id = auth.uid() and pr.teacher_id = p_owner_id)
+    when 'staff_photo'      then is_admin() or has_perm('users.manage') or p_owner_id = auth.uid()::text
     else is_admin()
   end;
 $$;
@@ -59,7 +59,7 @@ returns boolean language sql stable security definer set search_path = public as
     when 'student_photo'    then can_view_student(p_owner_id) and has_perm('students.edit')
     when 'student_document' then can_view_student(p_owner_id) and has_perm('students.edit')
     when 'fee_receipt'      then can_view_student(p_owner_id) or has_perm('fees.manage')
-    when 'staff_photo'      then is_admin() or has_perm('teachers.manage')
+    when 'staff_photo'      then is_admin() or has_perm('users.manage')
     else is_admin()
   end;
 $$;
@@ -77,11 +77,11 @@ begin
   end if;
 
   if p_owner_type = 'staff_photo' then
-    if not (public.is_admin() or public.has_perm('teachers.manage')) then
+    if not (public.is_admin() or public.has_perm('users.manage')) then
       raise exception 'not permitted' using errcode = '42501';
     end if;
-    if not exists (select 1 from public.teachers where id = p_owner_id) then
-      raise exception 'unknown staff member';
+    if not exists (select 1 from public.profiles where id::text = p_owner_id and role in ('admin','teacher')) then
+      raise exception 'unknown staff account';
     end if;
   else
     if not public.can_view_student(p_owner_id) then
@@ -124,7 +124,7 @@ begin
   if f.id is null then return jsonb_build_object('deleted', 0); end if;
 
   if f.owner_type = 'staff_photo' then
-    if not (public.is_admin() or public.has_perm('teachers.manage')) then
+    if not (public.is_admin() or public.has_perm('users.manage')) then
       raise exception 'not permitted' using errcode = '42501';
     end if;
   elsif not public.can_view_student(f.owner_id) or not public.has_perm('students.edit') then
@@ -138,28 +138,41 @@ begin
 end $$;
 grant execute on function public.unregister_file(text) to authenticated;
 
-/* ---- staff extras: read + set ---- */
-create or replace function public.staff_extras()
+/* ---- staff directory: read + set photo ---- */
+create or replace function public.staff_directory()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  if public.is_admin() or public.has_perm('teachers.view') or public.has_perm('teachers.manage') then
-    return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'staff_no', t.staff_no, 'photo_path', t.photo_path)) from public.teachers t), '[]'::jsonb);
+  if public.is_admin() or public.has_perm('users.manage') then
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'full_name', p.full_name, 'username', p.username, 'role', p.role,
+        'role_name', coalesce(rd.name, initcap(p.role)), 'status', p.status,
+        'email', p.email, 'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path)
+        order by p.staff_no)
+      from public.profiles p left join public.role_defs rd on rd.id = p.role_def_id
+      where p.role in ('admin','teacher')), '[]'::jsonb);
   end if;
-  -- anyone else (a teacher with a login) sees only their own record
-  return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'staff_no', t.staff_no, 'photo_path', t.photo_path))
-                     from public.teachers t join public.profiles pr on pr.teacher_id = t.id where pr.id = auth.uid()), '[]'::jsonb);
+  -- anyone else sees only their own record, if they are staff
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', p.id, 'full_name', p.full_name, 'username', p.username, 'role', p.role,
+      'role_name', coalesce(rd.name, initcap(p.role)), 'status', p.status,
+      'email', p.email, 'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path))
+    from public.profiles p left join public.role_defs rd on rd.id = p.role_def_id
+    where p.id = auth.uid() and p.role in ('admin','teacher')), '[]'::jsonb);
 end $$;
-grant execute on function public.staff_extras() to authenticated;
+grant execute on function public.staff_directory() to authenticated;
 
-create or replace function public.set_staff_photo(p_teacher_id text, p_photo_path text)
+create or replace function public.set_staff_photo(p_user_id text, p_photo_path text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
-  if not (public.is_admin() or public.has_perm('teachers.manage')) then
+  if not (public.is_admin() or public.has_perm('users.manage')) then
     raise exception 'not permitted' using errcode = '42501';
   end if;
-  update public.teachers set photo_path = nullif(btrim(p_photo_path), ''), updated_at = now() where id = p_teacher_id;
-  if not found then raise exception 'unknown staff member'; end if;
-  perform public.log_action('staff.photo', p_teacher_id, null);
+  update public.profiles set photo_path = nullif(btrim(p_photo_path), ''), updated_at = now()
+   where id::text = p_user_id and role in ('admin','teacher');
+  if not found then raise exception 'unknown staff account'; end if;
+  perform public.log_action('staff.photo', p_user_id, null);
   return jsonb_build_object('ok', true);
 end $$;
 grant execute on function public.set_staff_photo(text, text) to authenticated;

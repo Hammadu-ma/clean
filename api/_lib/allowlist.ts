@@ -685,6 +685,9 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   save_announcement: { read: false, rateLimit: 30, args: { p_payload: { type: "json", maxKeys: 15 } } },
   delete_announcement: { read: false, rateLimit: 30, args: { p_announcement_id: { type: "string", maxLength: 128 } } },
   save_event: { read: false, rateLimit: 30, args: { p_payload: { type: "json", maxKeys: 15 } } },
+  list_event_cards: { read: true, args: {} },
+  save_event_card: { read: false, rateLimit: 30, args: { p_event_id: { type: "string", maxLength: 128 }, p_card: { type: "json", maxKeys: 8 } } },
+  delete_event_card: { read: false, rateLimit: 30, args: { p_event_id: { type: "string", maxLength: 128 } } },
   delete_event: { read: false, rateLimit: 30, args: { p_event_id: { type: "string", maxLength: 128 } } },
   start_conversation: {
     read: false,

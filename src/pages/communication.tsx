@@ -14,6 +14,9 @@ import type { Announcement, Audience, Conversation, SchoolEvent, User } from "..
 import { useDevicePush } from "../lib/push";
 import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, ROLE_META, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
+import { EventCardModal } from "./eventCards";
+import { useEventCards } from "../lib/api";
+import { FileText as CardIcon } from "lucide-react";
 import { fileMessageReport, markConversationRead, sendMessage, useConversations, useMessages, useUsers, type UserRow, useMessageReports, reviewMessageReport, setConversationStatus, } from "../lib/api";
 import { formatCalendarDate } from "../lib/calendar";
 import { getLang, tr } from "../lib/i18n";
@@ -1003,6 +1006,8 @@ export function EventsPage() {
   const groupsLoaded = useLazyGroups("events");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<SchoolEvent | null>(null);
+  const [cardFor, setCardFor] = useState<SchoolEvent | null>(null);
+  const eventCards = useEventCards();
   const canManage = hasPermission(db, currentUser, "events.manage");
   const visible = db.events
     .filter((e) => audienceSize(db, e.audience) >= 0 && (canManage || e.audience.kind === "everyone" || true))
@@ -1084,10 +1089,13 @@ export function EventsPage() {
                     <span className="mt-0.5 block text-[11.5px] text-soft">{e.time ? `${e.time} · ` : ""}{e.location ? `${e.location} · ` : ""}{audienceLabel(db, e.audience)}</span>
                   </span>
                 </div>
-                {canManage && (
+                {(canManage || eventCards.data?.has(e.id)) && (
                   <div className="flex shrink-0 items-center justify-end gap-2 sm:pl-2">
-                    <Btn size="sm" variant="soft" onClick={() => { setEditing(e); setOpen(true); }}>Edit</Btn>
-                    <Btn size="sm" variant="dangerSoft" onClick={() => void requestDeleteEvent(e)}><Trash2 className="h-3.5 w-3.5" /> Delete</Btn>
+                    {(canManage || eventCards.data?.has(e.id)) && (
+                      <Btn size="sm" variant="soft" onClick={() => setCardFor(e)}><CardIcon className="h-3.5 w-3.5" /> {eventCards.data?.has(e.id) ? "Family card" : "Add card"}</Btn>
+                    )}
+                    {canManage && <Btn size="sm" variant="soft" onClick={() => { setEditing(e); setOpen(true); }}>Edit</Btn>}
+                    {canManage && <Btn size="sm" variant="dangerSoft" onClick={() => void requestDeleteEvent(e)}><Trash2 className="h-3.5 w-3.5" /> Delete</Btn>}
                   </div>
                 )}
               </li>
@@ -1099,6 +1107,7 @@ export function EventsPage() {
         </ul>
       </Panel>
       {open && <EventModal event={editing} onClose={closeModal} onSave={saveEvent} />}
+      {cardFor && <EventCardModal event={cardFor} onClose={() => setCardFor(null)} />}
     </div>
   );
 }

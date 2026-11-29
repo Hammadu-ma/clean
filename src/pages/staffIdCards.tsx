@@ -42,7 +42,7 @@ export function StaffIdCardsModal({ onClose, onlyId }: { onClose: () => void; on
           try { photo = await shrinkPhoto(await getDownloadDataUrl("staff_photo", s.id, s.photo_path)); } catch { /* prints with a photo box */ }
         }
         card = {
-          name: s.full_name, staffNo: s.staff_no ?? "", title: s.role_name, phone: s.phone ?? undefined, email: s.email ?? undefined,
+          name: s.full_name, staffNo: s.staff_no ?? "", title: s.role_name, phone: s.phone ?? undefined,
           school: db.settings.schoolName, motto: db.settings.motto, photo,
         };
         cache.current.set(s.id, card);

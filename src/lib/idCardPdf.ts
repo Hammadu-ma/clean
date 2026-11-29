@@ -23,6 +23,26 @@ const GOLD: [number, number, number] = [226, 162, 29];
 const INK: [number, number, number] = [27, 38, 32];
 const GREY: [number, number, number] = [120, 130, 122];
 
+/** Fit text into `width` mm: shrink the font from maxFs towards minFs until it fits in
+ *  `maxLines` lines. Still too long at minFs: cut it and end with "…". The font size is
+ *  left set to the size used, so the caller can read it back from doc.getFontSize(). */
+function fitText(doc: jsPDF, text: string, width: number, maxLines: number, maxFs: number, minFs: number): { lines: string[]; fits: boolean } {
+  const clean = text.replace(/\s+/g, " ").trim();
+  for (let fs = maxFs; fs >= minFs - 1e-6; fs -= 0.5) {
+    doc.setFontSize(fs);
+    const lines: string[] = doc.splitTextToSize(clean, width);
+    if (lines.length <= maxLines && lines.every((l) => doc.getTextWidth(l) <= width + 0.01)) return { lines, fits: true };
+  }
+  doc.setFontSize(minFs);
+  // Single line: cut the whole text (not just its first wrapped line) so as much as possible shows.
+  const lines: string[] = maxLines === 1 ? [clean] : doc.splitTextToSize(clean, width).slice(0, maxLines);
+  let last = lines[lines.length - 1] ?? "";
+  while (last.length > 1 && doc.getTextWidth(last + "…") > width) last = last.slice(0, -1);
+  lines[lines.length - 1] = last.trimEnd() + "…";
+  return { lines, fits: false };
+}
+
+
 /** Front face with its top-left corner at (ox, oy) mm. */
 export function drawCardFront(doc: jsPDF, ox: number, oy: number, d: CardData, logo: PdfLogo | null) {
   const W = CARD_W, s = d.student;
@@ -50,7 +70,13 @@ export function drawCardFront(doc: jsPDF, ox: number, oy: number, d: CardData, l
 
   doc.setTextColor(...INK);
   doc.setFont("helvetica", "bold"); doc.setFontSize(11);
-  doc.text(`${s.firstName} ${s.middleName} ${s.lastName}`.replace(/\s+/g, " ").trim(), ox + 31, oy + 24, { maxWidth: W - 34 });
+  {
+    // One line only (the lines below sit at fixed heights): shrink, then abbreviate the middle name.
+    const full = `${s.firstName} ${s.middleName} ${s.lastName}`;
+    let r = fitText(doc, full, W - 34, 1, 11, 7.5);
+    if (!r.fits && s.middleName) r = fitText(doc, `${s.firstName} ${s.middleName.trim()[0]}. ${s.lastName}`, W - 34, 1, 11, 6.5);
+    doc.text(r.lines[0], ox + 31, oy + 24);
+  }
   doc.setFont("courier", "bold"); doc.setFontSize(8); doc.setTextColor(...PINE);
   doc.text(s.regId, ox + 31, oy + 29);
   doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...INK);
@@ -160,7 +186,6 @@ export interface StaffCardData {
   staffNo: string;
   title: string;      // specialty / role
   phone?: string;
-  email?: string;
   school: string;
   motto: string;
   /** Photo as a JPEG/PNG data URL (already downsized). */
@@ -190,15 +215,23 @@ export function drawStaffFront(doc: jsPDF, ox: number, oy: number, d: StaffCardD
     doc.text("PHOTO", ox + 16.5, oy + 34, { align: "center" });
   }
 
-  doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
-  doc.text(d.name, ox + 31, oy + 24, { maxWidth: W - 34 });
+  doc.setTextColor(...INK); doc.setFont("helvetica", "bold");
+  const nm = fitText(doc, d.name, W - 34, 2, 11, 7);
+  const nameFs = doc.getFontSize();
+  const lh = nameFs * 0.3528 * 1.2;                  // line height in mm
+  nm.lines.forEach((ln, i) => doc.text(ln, ox + 31, oy + 24 + i * lh));
+  let y = oy + 24 + (nm.lines.length - 1) * lh + 5.5; // everything else starts below the last name line
   doc.setFont("courier", "bold"); doc.setFontSize(8); doc.setTextColor(...NAVY);
-  doc.text(d.staffNo, ox + 31, oy + 30);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...INK);
-  if (d.title) doc.text(d.title, ox + 31, oy + 35, { maxWidth: W - 34 });
+  doc.text(d.staffNo, ox + 31, y);
+  y += 4.5;
+  doc.setFont("helvetica", "normal"); doc.setTextColor(...INK);
+  if (d.title) {
+    const t = fitText(doc, d.title, W - 34, 1, 7.5, 5.5);
+    doc.text(t.lines[0], ox + 31, y);
+    y += 4.5;
+  }
   doc.setFontSize(6.5); doc.setTextColor(...GREY);
-  if (d.phone) doc.text(d.phone, ox + 31, oy + 41);
-  if (d.email) doc.text(d.email, ox + 31, oy + 45, { maxWidth: W - 34 });
+  if (d.phone) doc.text(d.phone, ox + 31, y);
   doc.setFontSize(5.5);
   doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
 }

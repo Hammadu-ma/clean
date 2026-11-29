@@ -75,3 +75,12 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 grant execute on function public.delete_event_card(text) to authenticated;
+
+/* Match the project's lockdown (no anonymous execution of RPCs). Applied to the live database
+   as a follow-up migration, "event_family_cards_revoke_anon". */
+revoke execute on function public.list_event_cards() from public, anon;
+revoke execute on function public.save_event_card(text, jsonb) from public, anon;
+revoke execute on function public.delete_event_card(text) from public, anon;
+grant execute on function public.list_event_cards() to authenticated;
+grant execute on function public.save_event_card(text, jsonb) to authenticated;
+grant execute on function public.delete_event_card(text) to authenticated;

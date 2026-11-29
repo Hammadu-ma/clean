@@ -23,8 +23,9 @@ import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage"
 import { AccessDenied } from "./Auth";
 import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
 import { AddLoginsModal } from "./addLogins";
+import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
-import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
+import { changeUserPassword, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
@@ -3556,6 +3557,10 @@ export function UsersPage() {
   const confirm = useConfirm();
 
   const [bulkOpen, setBulkOpen] = useState(false);
+  const staffDir = useStaffDirectory();
+  const qcStaff = useQueryClient();
+  const [staffCardsOpen, setStaffCardsOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [edit, setEdit] =
     useState<User | "new" | null>(
       null
@@ -3737,6 +3742,31 @@ export function UsersPage() {
     roleId: "student",
     status: "active",
     createdAt: todayISO(),
+  };
+
+  const uploadStaffPhoto = async (userId: string, file: File) => {
+    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (!isStorageConfigured) { toast("Photo upload needs file storage to be connected.", "warn"); return; }
+    setPhotoBusy(true);
+    try {
+      const { key } = await uploadFile({ file, ownerType: "staff_photo", ownerId: userId });
+      await setStaffPhoto(userId, key);
+      await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+      toast("Staff photo saved.");
+    } catch (e) {
+      toast(`Photo upload failed: ${e instanceof Error ? e.message : String(e)}`, "warn");
+    } finally { setPhotoBusy(false); }
+  };
+
+  const removeStaffPhoto = async (userId: string) => {
+    setPhotoBusy(true);
+    try {
+      await setStaffPhoto(userId, "");
+      await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+      toast("Staff photo removed.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't remove the photo.", "warn");
+    } finally { setPhotoBusy(false); }
   };
 
   const draft =
@@ -4026,6 +4056,10 @@ export function UsersPage() {
             <Users className="h-4 w-4" />
             Existing people
           </Btn>
+          <Btn variant="soft" onClick={() => setStaffCardsOpen(true)}>
+            <CreditCard className="h-4 w-4" />
+            Staff ID cards
+          </Btn>
           <Btn
             variant="gold"
             onClick={() =>
@@ -4227,11 +4261,15 @@ export function UsersPage() {
                 >
                   <td className={tdCls()}>
                     <span className="flex items-center gap-3">
-                      <UserAvatar
-                        name={u.name}
-                        role={u.role}
-                        size={34}
-                      />
+                      {u.role === "admin" || u.role === "teacher" ? (
+                        <StaffAvatar id={u.id} name={u.name} role={u.role} photoKey={staffDir.data?.byId.get(u.id)?.photo_path} size={34} />
+                      ) : (
+                        <UserAvatar
+                          name={u.name}
+                          role={u.role}
+                          size={34}
+                        />
+                      )}
 
                       <span>
                         <span className="block font-bold text-ink">
@@ -4247,6 +4285,7 @@ export function UsersPage() {
 
                         <span className="font-mono text-[11px] text-soft">
                           @{u.username}
+                          {staffDir.data?.byId.get(u.id)?.staff_no ? ` · ${staffDir.data.byId.get(u.id)!.staff_no}` : ""}
                         </span>
                       </span>
                     </span>
@@ -4344,6 +4383,7 @@ export function UsersPage() {
       </Panel>
 
       {bulkOpen && <AddLoginsModal onClose={() => setBulkOpen(false)} />}
+      {staffCardsOpen && <StaffIdCardsModal onClose={() => setStaffCardsOpen(false)} />}
 
       {draft && (
         <Modal
@@ -4702,6 +4742,26 @@ export function UsersPage() {
                 records, settings and
                 communication.
               </p>
+            )}
+
+            {draft.id && (draft.role === "admin" || draft.role === "teacher") && (
+              <div className="flex items-center gap-3 rounded-xl border border-mist p-3 sm:col-span-2">
+                <StaffAvatar id={draft.id} name={draft.name} role={draft.role} photoKey={staffDir.data?.byId.get(draft.id)?.photo_path} size={56} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-bold text-ink">
+                    Staff photo & ID{staffDir.data?.byId.get(draft.id)?.staff_no ? ` · ${staffDir.data.byId.get(draft.id)!.staff_no}` : ""}
+                  </p>
+                  <p className="text-[11px] text-soft">Printed on the staff ID card. JPG or PNG, up to 5 MB.</p>
+                </div>
+                <label className={`cursor-pointer rounded-lg bg-pine-800 px-3 py-1.5 text-[12px] font-bold text-white ${photoBusy ? "pointer-events-none opacity-60" : ""}`}>
+                  {photoBusy ? "Uploading…" : staffDir.data?.byId.get(draft.id)?.photo_path ? "Replace" : "Upload"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={photoBusy}
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && draft.id) void uploadStaffPhoto(draft.id, f); }} />
+                </label>
+                {staffDir.data?.byId.get(draft.id)?.photo_path && (
+                  <Btn size="sm" variant="ghost" disabled={photoBusy} onClick={() => void removeStaffPhoto(draft.id)}>Remove</Btn>
+                )}
+              </div>
             )}
           </div>
         </Modal>

@@ -22,11 +22,12 @@ export const config = { runtime: "edge" };
  * function directly with whatever they liked. These are enforced.
  */
 
-const OWNER_TYPES = new Set(["student_photo", "student_document", "fee_receipt", "school_logo"]);
+const OWNER_TYPES = new Set(["student_photo", "student_document", "fee_receipt", "school_logo", "staff_photo"]);
 
 /** Per owner type: what may be uploaded, and how big. */
 const RULES: Record<string, { maxBytes: number; mime: RegExp }> = {
   student_photo: { maxBytes: 5 * 1024 * 1024, mime: /^image\/(jpeg|png|webp)$/ },
+  staff_photo: { maxBytes: 5 * 1024 * 1024, mime: /^image\/(jpeg|png|webp)$/ },
   student_document: {
     maxBytes: 20 * 1024 * 1024,
     mime: /^(image\/(jpeg|png|webp)|application\/pdf)$/,

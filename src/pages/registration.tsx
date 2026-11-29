@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { jsPDF } from "jspdf";
 import { loadSchoolLogo } from "../lib/pdfLogo";
 import { printPdf } from "../lib/printPdf";
+import { code128Bars } from "../lib/code128";
 import { CARD_W, CARD_H, drawCardFront, drawCardBack, shrinkPhoto, type CardData } from "../lib/idCardPdf";
 import {
   Camera, Check, ChevronLeft, ChevronRight, CreditCard, Download, FileText, GraduationCap, ImagePlus,
@@ -483,6 +484,21 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 }
 
 /* ================= ID card ================= */
+/** On-screen Code 128 barcode of the student ID, same bars as the PDF. */
+function CardBarcode({ text }: { text: string }) {
+  const code = code128Bars(text);
+  if (!code) return null;
+  const quiet = 10, total = code.modules + quiet * 2;
+  return (
+    <div className="w-[170px] bg-white text-center">
+      <svg viewBox={`0 0 ${total} 30`} className="block h-[26px] w-full" preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={`Barcode ${text}`}>
+        {code.bars.map((b, i) => <rect key={i} x={quiet + b.x} y={0} width={b.w} height={30} fill="#000" />)}
+      </svg>
+      <p className="font-mono text-[8px] font-bold leading-none text-ink">{text}</p>
+    </div>
+  );
+}
+
 export function IDCardModal({ student, onClose }: { student: Student; onClose: () => void }) {
   const { db, yearId, toast, currentUser } = useApp();
   const canExport = currentUser?.role === "admin";
@@ -593,14 +609,15 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
               <SchoolLogo settings={db.settings} size={24} className="absolute left-2.5 top-1/2 -translate-y-1/2 !bg-transparent !p-0 !ring-0 !rounded-none" />
               <p className="font-display text-[10px] font-extrabold uppercase tracking-wide text-white">{school}</p>
             </div>
-            <div className="flex-1 space-y-2 p-4">
+            <div className="flex-1 space-y-1.5 px-4 py-2.5">
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-soft">Guardian / Emergency contact</p>
                 <p className="text-[11.5px] font-bold text-ink">{guardian.relation}: {guardian.father}</p>
                 <p className="font-mono text-[10.5px] text-soft">{guardian.phone || "—"}</p>
                 <p className="text-[10px] text-soft">{(guardian.address || student.address || "—").slice(0, 55)}</p>
               </div>
-              <div className="flex items-end justify-between pt-3">
+              <CardBarcode text={student.regId} />
+              <div className="flex items-end justify-between pt-1">
                 <p className="max-w-[150px] text-[8.5px] italic text-soft/70">If found, please return to the school office.</p>
                 <div className="text-center">
                   <div className="h-px w-[110px] bg-ink/60" />

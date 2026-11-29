@@ -954,6 +954,28 @@ export function setStaffPhoto(userId: string, photoKey: string) {
   return callWrite("set_staff_photo", { p_user_id: userId, p_photo_path: photoKey });
 }
 
+export interface EventCardContent { template: string; heading: string; message: string; closing: string; show_details: boolean }
+
+/** Family cards, by event id. Row security decides which ones this person can see. */
+export function useEventCards() {
+  return useQuery({
+    queryKey: ["event-cards"] as const,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const rows = (await rpc<(EventCardContent & { event_id: string })[]>("list_event_cards", {})) ?? [];
+      return new Map(rows.map((r) => [r.event_id, r] as const));
+    },
+  });
+}
+
+export function saveEventCard(eventId: string, card: EventCardContent) {
+  return callWrite("save_event_card", { p_event_id: eventId, p_card: card });
+}
+
+export function deleteEventCard(eventId: string) {
+  return callWrite("delete_event_card", { p_event_id: eventId });
+}
+
 export function useTeacherSectionCounts() {
   const { yearId } = useAcademicYear();
   return useQuery({

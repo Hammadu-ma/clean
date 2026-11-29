@@ -25,6 +25,7 @@ export interface CompressProfile {
 
 export const COMPRESS_PROFILES: Record<string, CompressProfile | undefined> = {
   student_photo: { maxEdge: 1024, quality: 0.85, skipUnderBytes: 120 * 1024 },
+  staff_photo: { maxEdge: 1024, quality: 0.85, skipUnderBytes: 120 * 1024 },
   fee_receipt: { maxEdge: 1800, quality: 0.9, skipUnderBytes: 250 * 1024 },
   student_document: { maxEdge: 2000, quality: 0.9, skipUnderBytes: 300 * 1024 },
   school_logo: undefined,

@@ -60,6 +60,8 @@ const payroll = named(() => import("./pages/payroll"));
 const { PayrollPage, MyPayslipsPage } = payroll;
 const expenses = named(() => import("./pages/expenses"));
 const { ExpensesPage } = expenses;
+const store = named(() => import("./pages/store"));
+const { StorePage } = store;
 const paymentAnalysis = named(() => import("./pages/paymentAnalysis"));
 const { PaymentAnalysisPage, PaymentDetailPage } = paymentAnalysis;
 const devices = named(() => import("./pages/devices"));
@@ -205,6 +207,7 @@ export default function App() {
             <Route path="/admin/payment-analysis" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentAnalysisPage /></Guard>} />
             <Route path="/admin/payment-analysis/:chart" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentDetailPage /></Guard>} />
             <Route path="/admin/expenses" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="expenses.view permission"><ExpensesPage /></Guard>} />
+            <Route path="/store" element={<Guard roles={["admin", "teacher"]} required="store.view permission"><StorePage /></Guard>} />
             <Route path="/admin/payroll" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="payroll.manage permission"><PayrollPage /></Guard>} />
             <Route path="/my-payslips" element={<Guard roles={["admin", "teacher"]} required="payroll.view_self permission"><MyPayslipsPage /></Guard>} />
             <Route path="/admin/attendance" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="attendance.view permission"><AttendancePage /></Guard>} />

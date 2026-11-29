@@ -1,0 +1,490 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle, ArrowRightLeft, Boxes, Check, ClipboardList, History, Inbox, MapPin, Package, PackageCheck, PackagePlus,
+  PackageX, Pencil, Plus, Search, Send, Undo2, X,
+} from "lucide-react";
+import { fmtDate, useApp } from "../store";
+import { hasPermission } from "../rbac";
+import { callRpc } from "../lib/http";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Stat, Tabs, TextInput, useConfirm } from "../ui";
+import { AccessDenied } from "./Auth";
+
+/* ------------------------------------------------------------------ types */
+type Kind = "returnable" | "consumable";
+interface StoreItem {
+  id: string; name: string; category: string; location: string | null; kind: Kind;
+  qty_total: number; low_stock_level: number; notes: string | null; active: boolean; qty_out: number; qty_available: number;
+}
+type LoanStatus = "requested" | "issued" | "returned" | "rejected" | "cancelled";
+interface Loan {
+  id: string; item_id: string; item_name: string; item_kind: Kind; borrower_id: string; borrower_name: string;
+  qty: number; purpose: string | null; status: LoanStatus; consumed: boolean; requested_at: string; due_date: string | null;
+  issued_at: string | null; returned_at: string | null; return_condition: "good" | "damaged" | "lost" | null;
+  return_note: string | null; decision_note: string | null; overdue: boolean; days_overdue: number;
+}
+interface Summary {
+  items: number; out_units: number; borrowers: number; overdue: number; pending: number; low_stock: number;
+  mine_out: number; mine_overdue: number; mine_pending: number;
+}
+interface Move { id: number; kind: string; qty: number; total_after: number; note: string | null; created_at: string; person_name: string | null; by_name: string | null }
+interface Staff { id: string; name: string; role: string }
+
+/* ---------------------------------------------------------------- helpers */
+const n = (v: unknown) => Number(v ?? 0) || 0;
+const todayStr = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10); // Ethiopia is UTC+3
+const addDays = (iso: string, days: number) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
+const day = (ts: string | null) => (ts ? fmtDate(ts.slice(0, 10)) : "—");
+
+function useDebounced<T>(value: T, ms = 350) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const id = setTimeout(() => setV(value), ms); return () => clearTimeout(id); }, [value, ms]);
+  return v;
+}
+
+function useRefresh() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0] as string).startsWith("store-") });
+}
+
+/** One mutation helper: runs an RPC, toasts the result, refreshes every store list. */
+function useAct<V>(fn: (v: V) => Promise<unknown>, ok: string, done?: () => void) {
+  const { toast } = useApp();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => { toast(ok); refresh(); done?.(); },
+    onError: (e: Error) => toast(e.message, "warn"),
+  });
+}
+
+function loanChip(l: Loan) {
+  if (l.status === "requested") return <Chip tone="gold">Waiting for approval</Chip>;
+  if (l.status === "issued" && l.consumed) return <Chip tone="steel">Handed out</Chip>;
+  if (l.status === "issued") return l.overdue ? <Chip tone="rust">Overdue · {l.days_overdue}d</Chip> : <Chip tone="pine">Out</Chip>;
+  if (l.status === "returned") return l.return_condition === "lost" ? <Chip tone="rust">Lost</Chip> : l.return_condition === "damaged" ? <Chip tone="gold">Returned damaged</Chip> : <Chip tone="pine">Returned</Chip>;
+  if (l.status === "rejected") return <Chip tone="rust">Declined</Chip>;
+  return <Chip tone="steel">Cancelled</Chip>;
+}
+
+/* ------------------------------------------------------------------- page */
+type TabId = "items" | "requests" | "out" | "mine" | "history";
+
+export function StorePage() {
+  const { db, currentUser } = useApp();
+  const canView = hasPermission(db, currentUser, "store.view");
+  const canRequest = hasPermission(db, currentUser, "store.request");
+  const canManage = hasPermission(db, currentUser, "store.manage");
+
+  const [tab, setTab] = useState<TabId>("items");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [itemModal, setItemModal] = useState<StoreItem | "new" | null>(null);
+  const [requestFor, setRequestFor] = useState<StoreItem | null>(null);
+  const [issueFor, setIssueFor] = useState<StoreItem | null>(null);
+  const [receiveFor, setReceiveFor] = useState<StoreItem | null>(null);
+  const [historyFor, setHistoryFor] = useState<StoreItem | null>(null);
+  const [returnFor, setReturnFor] = useState<Loan | null>(null);
+  const [declineFor, setDeclineFor] = useState<Loan | null>(null);
+  const [page, setPage] = useState(0);
+  const confirm = useConfirm();
+  const q = useDebounced(search);
+
+  const summary = useQuery({ queryKey: ["store-summary"], queryFn: () => callRpc<Summary>("get_store_summary", {}), enabled: canView, refetchInterval: 60_000 });
+  const items = useQuery({
+    queryKey: ["store-items", q, category, showArchived],
+    queryFn: () => callRpc<StoreItem[]>("get_store_items", { p_search: q || undefined, p_category: category || undefined, p_include_inactive: showArchived }),
+    enabled: canView,
+  });
+  const allItems = useQuery({ queryKey: ["store-items", "", "", false], queryFn: () => callRpc<StoreItem[]>("get_store_items", { p_include_inactive: false }), enabled: canView });
+  const scope = tab === "requests" ? "pending" : tab === "out" ? "out" : tab === "history" ? "closed" : "all";
+  const loans = useQuery({
+    queryKey: ["store-loans", scope, tab === "mine", q, page],
+    queryFn: () => callRpc<Loan[]>("get_store_loans", { p_scope: scope, p_mine: tab === "mine", p_search: q || undefined, p_limit: 50, p_offset: page * 50 }),
+    enabled: canView && tab !== "items",
+  });
+
+  const approve = useAct((id: string) => callRpc("decide_store_request", { p_id: id, p_approve: true }), "Approved — item handed over");
+  const cancel = useAct((id: string) => callRpc("cancel_store_request", { p_id: id }), "Request cancelled");
+  const archive = useAct((v: { id: string; active: boolean }) => callRpc("set_store_item_active", { p_id: v.id, p_active: v.active }), "Item updated");
+
+  if (!canView) return <AccessDenied required="store.view permission" />;
+
+  const s = summary.data;
+  const categories = [...new Set((allItems.data ?? []).map((i) => i.category))].sort();
+  const tabs: { id: TabId; label: string; icon: JSX.Element }[] = canManage
+    ? [
+        { id: "items", label: "Items", icon: <Boxes className="h-3.5 w-3.5" /> },
+        { id: "requests", label: s?.pending ? `Requests (${s.pending})` : "Requests", icon: <Inbox className="h-3.5 w-3.5" /> },
+        { id: "out", label: s?.overdue ? `Out now (${s.overdue} overdue)` : "Out now", icon: <ArrowRightLeft className="h-3.5 w-3.5" /> },
+        { id: "mine", label: "My borrowings", icon: <ClipboardList className="h-3.5 w-3.5" /> },
+        { id: "history", label: "History", icon: <History className="h-3.5 w-3.5" /> },
+      ]
+    : [
+        { id: "items", label: "Items", icon: <Boxes className="h-3.5 w-3.5" /> },
+        { id: "mine", label: s?.mine_overdue ? `My borrowings (${s.mine_overdue} overdue)` : "My borrowings", icon: <ClipboardList className="h-3.5 w-3.5" /> },
+      ];
+  const go = (t: TabId) => { setTab(t); setPage(0); setSearch(""); };
+
+  const onArchive = async (it: StoreItem) => {
+    const ok = await confirm({
+      title: `Archive “${it.name}”?`, body: "It will no longer appear in the store or accept requests. Its history is kept and you can restore it any time.",
+      confirmLabel: "Archive", variant: "danger",
+    });
+    if (ok) archive.mutate({ id: it.id, active: false });
+  };
+
+  return (
+    <div>
+      <PageHead kicker="Resources" title="School store" sub="Borrow school materials and bring them back. Consumables like markers are handed out and not returned.">
+        {canManage && <Btn onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn>}
+      </PageHead>
+
+      {canManage ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
+          <Stat relaxed label="Items" value={n(s?.items)} icon={<Package className="h-5 w-5" />} onClick={() => go("items")} />
+          <Stat relaxed label="Out now" value={n(s?.out_units)} sub={s ? `${n(s.borrowers)} people` : undefined} tone="steel" icon={<ArrowRightLeft className="h-5 w-5" />} onClick={() => go("out")} />
+          <Stat relaxed label="Overdue" value={n(s?.overdue)} tone={n(s?.overdue) > 0 ? "rust" : "pine"} icon={<AlertTriangle className="h-5 w-5" />} onClick={() => go("out")} />
+          <Stat relaxed label="Pending requests" value={n(s?.pending)} tone="gold" icon={<Inbox className="h-5 w-5" />} onClick={() => go("requests")} />
+          <Stat relaxed label="Low stock" value={n(s?.low_stock)} tone={n(s?.low_stock) > 0 ? "gold" : "pine"} icon={<PackageX className="h-5 w-5" />} onClick={() => go("items")} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          <Stat relaxed label="I have borrowed" value={n(s?.mine_out)} icon={<PackageCheck className="h-5 w-5" />} onClick={() => go("mine")} />
+          <Stat relaxed label="Overdue" value={n(s?.mine_overdue)} tone={n(s?.mine_overdue) > 0 ? "rust" : "pine"} icon={<AlertTriangle className="h-5 w-5" />} onClick={() => go("mine")} />
+          <Stat relaxed label="Waiting for approval" value={n(s?.mine_pending)} tone="gold" icon={<Inbox className="h-5 w-5" />} onClick={() => go("mine")} />
+        </div>
+      )}
+
+      <div className="mb-3 mt-4"><Tabs tabs={tabs} active={tab} onChange={(id) => go(id as TabId)} /></div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+          <TextInput className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder={tab === "items" ? "Search items, category or location" : "Search item or person"} />
+        </div>
+        {tab === "items" && (
+          <>
+            <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-44" aria-label="Category">
+              <option value="">All categories</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+            {canManage && (
+              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-soft">
+                <input type="checkbox" className="h-4 w-4 cursor-pointer accent-pine-700" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
+              </label>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ------------------------------------------------------------ items */}
+      {tab === "items" && (
+        items.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        : !items.data?.length ? (
+          <Panel>
+            <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category ? "No items match" : "The store is empty"}
+              body={q || category ? "Try a different search or category." : canManage ? "Add the first item to start tracking school materials." : "No items have been added to the store yet."}
+              action={canManage && !q && !category ? <Btn onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn> : undefined} />
+          </Panel>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {items.data.map((it) => {
+              const low = it.low_stock_level > 0 && it.qty_available <= it.low_stock_level;
+              const none = it.qty_available <= 0;
+              return (
+                <Panel key={it.id} className={`anim-rise flex min-w-0 flex-col gap-2.5 p-4 ${it.active ? "" : "opacity-60"}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-[14.5px] font-bold leading-snug text-ink">{it.name}</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-soft">
+                        <span>{it.category}</span>
+                        {it.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{it.location}</span>}
+                      </p>
+                    </div>
+                    <Chip tone={it.kind === "returnable" ? "steel" : "gold"}>{it.kind === "returnable" ? "Returnable" : "Consumable"}</Chip>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Chip tone={none ? "rust" : low ? "gold" : "pine"}>
+                      {it.kind === "returnable" ? `${it.qty_available} of ${it.qty_total} available` : `${it.qty_total} in stock`}
+                    </Chip>
+                    {it.kind === "returnable" && it.qty_out > 0 && <span className="text-[12px] text-soft">{it.qty_out} out</span>}
+                    {!it.active && <Chip tone="steel">Archived</Chip>}
+                    {it.active && low && !none && <span className="text-[12px] font-semibold text-gold-700">Running low</span>}
+                  </div>
+                  {it.notes && <p className="break-words text-[12.5px] text-soft">{it.notes}</p>}
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                    {it.active && canRequest && <Btn size="sm" disabled={none} onClick={() => setRequestFor(it)}><Send className="h-3.5 w-3.5" /> {none ? "Unavailable" : "Request"}</Btn>}
+                    {it.active && canManage && <Btn size="sm" variant="outline" disabled={none} onClick={() => setIssueFor(it)}><ArrowRightLeft className="h-3.5 w-3.5" /> Hand out</Btn>}
+                    {it.active && canManage && <Btn size="sm" variant="ghost" onClick={() => setReceiveFor(it)}><PackagePlus className="h-3.5 w-3.5" /> Stock</Btn>}
+                    <Btn size="sm" variant="ghost" onClick={() => setHistoryFor(it)}><History className="h-3.5 w-3.5" /> History</Btn>
+                    {canManage && <Btn size="sm" variant="ghost" onClick={() => setItemModal(it)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
+                    {canManage && (it.active
+                      ? <Btn size="sm" variant="ghost" onClick={() => onArchive(it)}>Archive</Btn>
+                      : <Btn size="sm" variant="ghost" onClick={() => archive.mutate({ id: it.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>)}
+                  </div>
+                </Panel>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {/* ------------------------------------------------------------ loans */}
+      {tab !== "items" && (
+        loans.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        : !loans.data?.length ? (
+          <Panel>
+            <EmptyState icon={<PackageCheck className="h-5 w-5" />}
+              title={tab === "requests" ? "No pending requests" : tab === "out" ? "Nothing is out right now" : tab === "mine" ? "You haven't borrowed anything" : "No history yet"}
+              body={tab === "requests" ? "New requests from staff will appear here." : tab === "out" ? "Items that are handed out and not yet returned show here." : tab === "mine" ? "Open the Items tab and request what you need." : "Returned, declined and cancelled borrowings are listed here."} />
+          </Panel>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {loans.data.map((l) => (
+              <Panel key={l.id} className={`anim-rise flex min-w-0 flex-col gap-2 p-4 ${l.overdue ? "border-rust-300" : ""}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-[14.5px] font-bold leading-snug text-ink">{l.qty} × {l.item_name}</p>
+                  <span className="shrink-0">{loanChip(l)}</span>
+                </div>
+                <p className="break-words text-[12.5px] text-soft">
+                  {tab !== "mine" && <b className="font-semibold text-ink">{l.borrower_name}</b>}
+                  {tab !== "mine" && l.purpose ? " · " : ""}{l.purpose}
+                </p>
+                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-soft">
+                  <span>Requested {day(l.requested_at)}</span>
+                  {l.status === "issued" && !l.consumed && <span className={l.overdue ? "font-semibold text-rust-700" : ""}>Due {day(l.due_date)}</span>}
+                  {l.returned_at && <span>Returned {day(l.returned_at)}</span>}
+                </p>
+                {(l.return_note || l.decision_note) && <p className="break-words rounded-lg bg-paper px-3 py-2 text-[12.5px] text-soft">{l.return_note || l.decision_note}</p>}
+                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                  {l.status === "requested" && canManage && tab !== "mine" && (
+                    <>
+                      <Btn size="sm" onClick={() => approve.mutate(l.id)} busy={approve.isPending}><Check className="h-3.5 w-3.5" /> Approve &amp; hand over</Btn>
+                      <Btn size="sm" variant="outline" onClick={() => setDeclineFor(l)}><X className="h-3.5 w-3.5" /> Decline</Btn>
+                    </>
+                  )}
+                  {l.status === "requested" && (tab === "mine" || l.borrower_id === currentUser?.id) && (
+                    <Btn size="sm" variant="ghost" onClick={() => cancel.mutate(l.id)}>Cancel request</Btn>
+                  )}
+                  {l.status === "issued" && !l.consumed && canManage && tab !== "mine" && (
+                    <Btn size="sm" onClick={() => setReturnFor(l)}><Undo2 className="h-3.5 w-3.5" /> Receive return</Btn>
+                  )}
+                </div>
+              </Panel>
+            ))}
+          </div>
+        )
+      )}
+      {tab !== "items" && (page > 0 || (loans.data?.length ?? 0) === 50) && (
+        <div className="mt-3 flex items-center justify-center gap-2">
+          <Btn size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+          <span className="text-[12.5px] text-soft">Page {page + 1}</span>
+          <Btn size="sm" variant="outline" disabled={(loans.data?.length ?? 0) < 50} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+        </div>
+      )}
+
+      {itemModal && <ItemModal item={itemModal === "new" ? null : itemModal} categories={categories} onClose={() => setItemModal(null)} />}
+      {requestFor && <RequestModal item={requestFor} onClose={() => setRequestFor(null)} />}
+      {issueFor && <IssueModal item={issueFor} onClose={() => setIssueFor(null)} />}
+      {receiveFor && <ReceiveModal item={receiveFor} onClose={() => setReceiveFor(null)} />}
+      {historyFor && <HistoryModal item={historyFor} onClose={() => setHistoryFor(null)} />}
+      {returnFor && <ReturnModal loan={returnFor} onClose={() => setReturnFor(null)} />}
+      {declineFor && <DeclineModal loan={declineFor} onClose={() => setDeclineFor(null)} />}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------------- modals */
+function ItemModal({ item, categories, onClose }: { item: StoreItem | null; categories: string[]; onClose: () => void }) {
+  const [name, setName] = useState(item?.name ?? "");
+  const [category, setCategory] = useState(item?.category ?? "");
+  const [location, setLocation] = useState(item?.location ?? "");
+  const [kind, setKind] = useState<Kind>(item?.kind ?? "returnable");
+  const [qty, setQty] = useState(item ? String(item.qty_total) : "1");
+  const [low, setLow] = useState(item ? String(item.low_stock_level) : "0");
+  const [notes, setNotes] = useState(item?.notes ?? "");
+  const q = Number(qty);
+  const valid = name.trim().length > 0 && Number.isInteger(q) && q >= 0;
+  const save = useAct(
+    () => callRpc("save_store_item", { p_id: item?.id, p_name: name.trim(), p_category: category.trim() || "General", p_location: location.trim() || undefined, p_kind: kind, p_qty: q, p_low: Math.max(0, Math.floor(Number(low) || 0)), p_notes: notes.trim() || undefined }),
+    item ? "Item updated" : "Item added", onClose,
+  );
+  return (
+    <Modal title={item ? "Edit item" : "Add item"} kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>{item ? "Save changes" : "Add item"}</Btn></>}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Item name" required className="sm:col-span-2"><TextInput value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Projector, Football, Whiteboard markers" autoFocus /></Field>
+        <Field label="Type" required className="sm:col-span-2" hint={kind === "returnable" ? "Borrowed and brought back" : "Handed out, not returned"}>
+          <div className="grid grid-cols-2 gap-2">
+            {(["returnable", "consumable"] as const).map((k) => (
+              <button key={k} type="button" onClick={() => setKind(k)}
+                className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${kind === k ? "border-pine-600 bg-pine-50 text-pine-800" : "border-mist bg-card text-ink hover:bg-paper"}`}>
+                <span className="block text-[13px] font-bold">{k === "returnable" ? "Returnable" : "Consumable"}</span>
+                <span className="block text-[11.5px] text-soft">{k === "returnable" ? "Projector, laptop, keys…" : "Markers, paper, chalk…"}</span>
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Category" className="sm:col-span-2">
+          <TextInput value={category} maxLength={60} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Electronics, Sports, Stationery" />
+          {categories.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {categories.map((c) => <button key={c} type="button" onClick={() => setCategory(c)} className="cursor-pointer rounded-full border border-mist bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-soft hover:bg-pine-50 hover:text-pine-800">{c}</button>)}
+            </div>
+          )}
+        </Field>
+        <Field label="Where is it kept?" className="sm:col-span-2"><TextInput value={location} maxLength={120} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Store room, shelf B" /></Field>
+        <Field label={kind === "returnable" ? "Units the school owns" : "Units in stock"} required>
+          <TextInput type="number" inputMode="numeric" min={0} step={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+        </Field>
+        <Field label="Low-stock level" hint="0 = no warning"><TextInput type="number" inputMode="numeric" min={0} step={1} value={low} onChange={(e) => setLow(e.target.value)} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><TextInput value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="Optional — model, condition, who to ask" /></Field>
+      </div>
+      {item && <p className="mt-3 text-[12px] text-soft">Changing the total is recorded in the item's history. To add newly bought units, use “Stock” on the item instead.</p>}
+    </Modal>
+  );
+}
+
+function RequestModal({ item, onClose }: { item: StoreItem; onClose: () => void }) {
+  const [qty, setQty] = useState("1");
+  const [purpose, setPurpose] = useState("");
+  const [due, setDue] = useState(addDays(todayStr(), 7));
+  const q = Number(qty);
+  const valid = Number.isInteger(q) && q >= 1 && q <= item.qty_available && (item.kind === "consumable" || !!due);
+  const save = useAct(() => callRpc("request_store_item", { p_item: item.id, p_qty: q, p_purpose: purpose.trim() || undefined, p_due: item.kind === "returnable" ? due : undefined }), "Request sent to the storekeeper", onClose);
+  return (
+    <Modal title={`Request ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Send request</Btn></>}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="How many?" required hint={`${item.qty_available} available`}><TextInput type="number" inputMode="numeric" min={1} max={item.qty_available} step={1} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+        {item.kind === "returnable" && <Field label="Return by" required><TextInput type="date" value={due} min={todayStr()} onChange={(e) => setDue(e.target.value)} /></Field>}
+        <Field label="What is it for?" className="sm:col-span-2"><TextInput value={purpose} maxLength={200} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Grade 3 science lesson" /></Field>
+      </div>
+      <p className="mt-3 text-[12px] text-soft">The storekeeper will approve and hand it over. You'll get a notification.</p>
+    </Modal>
+  );
+}
+
+function IssueModal({ item, onClose }: { item: StoreItem; onClose: () => void }) {
+  const staff = useQuery({ queryKey: ["store-staff"], queryFn: () => callRpc<Staff[]>("get_store_staff", {}) });
+  const [who, setWho] = useState("");
+  const [qty, setQty] = useState("1");
+  const [purpose, setPurpose] = useState("");
+  const [due, setDue] = useState(addDays(todayStr(), 7));
+  const q = Number(qty);
+  const valid = !!who && Number.isInteger(q) && q >= 1 && q <= item.qty_available && (item.kind === "consumable" || !!due);
+  const save = useAct(() => callRpc("issue_store_item", { p_item: item.id, p_borrower: who, p_qty: q, p_purpose: purpose.trim() || undefined, p_due: item.kind === "returnable" ? due : undefined }), "Handover recorded", onClose);
+  return (
+    <Modal title={`Hand out ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Record handover</Btn></>}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Who is taking it?" required className="sm:col-span-2">
+          <Select value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">{staff.isLoading ? "Loading staff…" : "Choose a staff member…"}</option>
+            {(staff.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="How many?" required hint={`${item.qty_available} available`}><TextInput type="number" inputMode="numeric" min={1} max={item.qty_available} step={1} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+        {item.kind === "returnable" && <Field label="Return by" required><TextInput type="date" value={due} min={todayStr()} onChange={(e) => setDue(e.target.value)} /></Field>}
+        <Field label="What is it for?" className="sm:col-span-2"><TextInput value={purpose} maxLength={200} onChange={(e) => setPurpose(e.target.value)} placeholder="Optional" /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function ReceiveModal({ item, onClose }: { item: StoreItem; onClose: () => void }) {
+  const [qty, setQty] = useState("1");
+  const [note, setNote] = useState("");
+  const q = Number(qty);
+  const save = useAct(() => callRpc("receive_store_stock", { p_item: item.id, p_qty: q, p_note: note.trim() || undefined }), "Stock added", onClose);
+  return (
+    <Modal title={`Add stock · ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!Number.isInteger(q) || q < 1} busy={save.isPending}>Add stock</Btn></>}>
+      <div className="grid grid-cols-1 gap-3">
+        <Field label="Units received" required hint={`Now ${item.qty_total}`}><TextInput type="number" inputMode="numeric" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} autoFocus /></Field>
+        <Field label="Note"><TextInput value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Optional — supplier, delivery note" /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function ReturnModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
+  const [cond, setCond] = useState<"good" | "damaged" | "lost">("good");
+  const [note, setNote] = useState("");
+  const save = useAct(() => callRpc("return_store_item", { p_id: loan.id, p_condition: cond, p_note: note.trim() || undefined }), "Return recorded", onClose);
+  const opts = [
+    { id: "good", label: "Good", hint: "Back in stock", on: "border-pine-600 bg-pine-50 text-pine-800" },
+    { id: "damaged", label: "Damaged", hint: "Written off", on: "border-gold-500 bg-gold-100 text-gold-700" },
+    { id: "lost", label: "Lost", hint: "Written off", on: "border-rust-500 bg-rust-100 text-rust-700" },
+  ] as const;
+  return (
+    <Modal title="Receive return" kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} busy={save.isPending}>Record return</Btn></>}>
+      <p className="mb-3 break-words text-[13.5px] text-ink"><b>{loan.qty} × {loan.item_name}</b> from {loan.borrower_name}</p>
+      <Field label="Condition" required>
+        <div className="grid grid-cols-3 gap-2">
+          {opts.map((o) => (
+            <button key={o.id} type="button" onClick={() => setCond(o.id)}
+              className={`cursor-pointer rounded-lg border px-2 py-2.5 text-center transition-colors ${cond === o.id ? o.on : "border-mist bg-card text-ink hover:bg-paper"}`}>
+              <span className="block text-[13px] font-bold">{o.label}</span>
+              <span className="block text-[11px] text-soft">{o.hint}</span>
+            </button>
+          ))}
+        </div>
+      </Field>
+      <div className="mt-3"><Field label="Note"><TextInput value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={cond === "good" ? "Optional" : "What happened?"} /></Field></div>
+    </Modal>
+  );
+}
+
+function DeclineModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const save = useAct(() => callRpc("decide_store_request", { p_id: loan.id, p_approve: false, p_note: note.trim() || undefined }), "Request declined", onClose);
+  return (
+    <Modal title="Decline request" kicker="Store" onClose={onClose} closeOnBackdrop={false}
+      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={() => save.mutate(undefined)} busy={save.isPending}>Decline</Btn></>}>
+      <p className="mb-3 break-words text-[13.5px] text-ink"><b>{loan.qty} × {loan.item_name}</b> for {loan.borrower_name}</p>
+      <Field label="Reason" hint="Shown to the requester"><TextInput value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Already booked for that day" autoFocus /></Field>
+    </Modal>
+  );
+}
+
+const MOVE_LABEL: Record<string, { label: string; tone: "pine" | "gold" | "rust" | "steel" }> = {
+  received: { label: "Received", tone: "pine" }, issued: { label: "Handed out", tone: "steel" }, returned: { label: "Returned", tone: "pine" },
+  damaged: { label: "Damaged", tone: "gold" }, lost: { label: "Lost", tone: "rust" }, adjust: { label: "Corrected", tone: "steel" },
+};
+
+function HistoryModal({ item, onClose }: { item: StoreItem; onClose: () => void }) {
+  const moves = useQuery({ queryKey: ["store-moves", item.id], queryFn: () => callRpc<Move[]>("get_store_movements", { p_item: item.id, p_limit: 100 }) });
+  return (
+    <Modal title={item.name} kicker="Item history" onClose={onClose} footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
+      {moves.isLoading ? <SkeletonRows rows={3} />
+        : !moves.data?.length ? <p className="py-6 text-center text-[13px] text-soft">Nothing recorded for this item yet.</p>
+        : (
+          <ul className="divide-y divide-mist">
+            {moves.data.map((m) => {
+              const meta = MOVE_LABEL[m.kind] ?? { label: m.kind, tone: "steel" as const };
+              return (
+                <li key={m.id} className="flex flex-col gap-1 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2"><Chip tone={meta.tone}>{meta.label}</Chip><b className="text-[13.5px] text-ink">× {m.qty}</b></span>
+                    <span className="text-[12px] text-soft">{day(m.created_at)}</span>
+                  </div>
+                  <p className="break-words text-[12.5px] text-soft">
+                    {m.person_name ? `${m.person_name} · ` : ""}{m.by_name ? `by ${m.by_name} · ` : ""}total after: {m.total_after}
+                  </p>
+                  {m.note && <p className="break-words text-[12.5px] text-soft">{m.note}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+    </Modal>
+  );
+}

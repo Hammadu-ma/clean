@@ -379,6 +379,59 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   set_expense_category_active: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_active: { type: "boolean" } } },
   delete_expense_category: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 } } },
   void_expense: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_reason: { type: "string", maxLength: 200 } } },
+
+  /* School store (0114) */
+  get_store_items: {
+    read: true, rateLimit: 240,
+    args: { p_search: SEARCH, p_category: { type: "string", optional: true, maxLength: 60 }, p_include_inactive: { type: "boolean", optional: true } },
+  },
+  get_store_summary: { read: true, rateLimit: 120, args: {} },
+  get_store_loans: {
+    read: true, rateLimit: 240,
+    args: {
+      p_scope: { type: "string", optional: true, maxLength: 20 }, p_mine: { type: "boolean", optional: true },
+      p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET,
+    },
+  },
+  get_store_movements: { read: true, rateLimit: 120, args: { p_item: { type: "string", maxLength: 64 }, p_limit: LIMIT } },
+  get_store_staff: { read: true, rateLimit: 60, args: {} },
+  save_store_item: {
+    read: false, rateLimit: 60,
+    args: {
+      p_id: { type: "string", optional: true, maxLength: 64 }, p_name: { type: "string", maxLength: 120 },
+      p_category: { type: "string", optional: true, maxLength: 60 }, p_location: { type: "string", optional: true, maxLength: 120 },
+      p_kind: { type: "string", maxLength: 20 }, p_qty: { type: "number", min: 0, max: 1_000_000 },
+      p_low: { type: "number", optional: true, min: 0, max: 1_000_000 }, p_notes: { type: "string", optional: true, maxLength: 500 },
+    },
+  },
+  set_store_item_active: { read: false, rateLimit: 60, args: { p_id: { type: "string", maxLength: 64 }, p_active: { type: "boolean" } } },
+  receive_store_stock: {
+    read: false, rateLimit: 60,
+    args: { p_item: { type: "string", maxLength: 64 }, p_qty: { type: "number", min: 1, max: 1_000_000 }, p_note: { type: "string", optional: true, maxLength: 300 } },
+  },
+  request_store_item: {
+    read: false, rateLimit: 60,
+    args: {
+      p_item: { type: "string", maxLength: 64 }, p_qty: { type: "number", min: 1, max: 1_000_000 },
+      p_purpose: { type: "string", optional: true, maxLength: 200 }, p_due: { type: "date", optional: true },
+    },
+  },
+  cancel_store_request: { read: false, rateLimit: 60, args: { p_id: { type: "string", maxLength: 64 } } },
+  decide_store_request: {
+    read: false, rateLimit: 120,
+    args: { p_id: { type: "string", maxLength: 64 }, p_approve: { type: "boolean" }, p_note: { type: "string", optional: true, maxLength: 300 } },
+  },
+  issue_store_item: {
+    read: false, rateLimit: 120,
+    args: {
+      p_item: { type: "string", maxLength: 64 }, p_borrower: { type: "string", maxLength: 64 }, p_qty: { type: "number", min: 1, max: 1_000_000 },
+      p_purpose: { type: "string", optional: true, maxLength: 200 }, p_due: { type: "date", optional: true },
+    },
+  },
+  return_store_item: {
+    read: false, rateLimit: 120,
+    args: { p_id: { type: "string", maxLength: 64 }, p_condition: { type: "string", optional: true, maxLength: 12 }, p_note: { type: "string", optional: true, maxLength: 300 } },
+  },
   /* Library inventory (0090) */
   library_list_books: { read: true, rateLimit: 240, args: { p_search: SEARCH, p_grade: { type: "string", optional: true, maxLength: 40 }, p_include_archived: { type: "boolean", optional: true }, p_limit: LIMIT, p_offset: OFFSET } },
   library_list_transactions: { read: true, rateLimit: 240, args: { p_status: { type: "string", optional: true, maxLength: 20 }, p_student_id: { type: "string", optional: true, maxLength: 128 }, p_book_id: { type: "string", optional: true, maxLength: 64 }, p_limit: LIMIT, p_offset: OFFSET } },

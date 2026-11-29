@@ -610,21 +610,21 @@ export function Stat({ label, value, sub, icon, tone = "pine", onClick, relaxed 
     none: "",
   }[mode];
   const labelRel = {
-    always: "order-1 mt-0 min-w-[6.5rem] flex-1 whitespace-normal text-[13px] leading-snug",
-    mobile: "max-sm:order-1 max-sm:mt-0 max-sm:min-w-[6.5rem] max-sm:flex-1 max-sm:whitespace-normal max-sm:text-[13px] max-sm:leading-snug sm:truncate",
-    none: "truncate",
+    always: "order-1 mt-0 min-w-[6.5rem] flex-1 whitespace-normal break-words text-[13px] leading-snug",
+    mobile: "max-sm:order-1 max-sm:mt-0 max-sm:min-w-[6.5rem] max-sm:flex-1 max-sm:whitespace-normal max-sm:text-[13px] max-sm:leading-snug sm:whitespace-normal sm:break-words sm:line-clamp-2 sm:leading-snug",
+    none: "whitespace-normal break-words line-clamp-2 leading-snug",
   }[mode];
   return (
     <button
       onClick={onClick}
       disabled={!onClick}
-      className={`anim-rise flex min-w-0 max-w-full items-center gap-3.5 rounded-xl border border-mist bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(13,33,26,0.05)] transition-all duration-200 ${onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-pine-300 hover:shadow-md" : "cursor-default"} ${className}`}
+      className={`anim-rise flex min-w-0 max-w-full items-center gap-3.5 whitespace-normal rounded-xl border border-mist bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(13,33,26,0.05)] transition-all duration-200 ${onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-pine-300 hover:shadow-md" : "cursor-default"} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
       {icon && <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>{icon}</span>}
       <span className={`min-w-0 flex-1 ${rowCls}`}>
         <span className={`block max-w-full font-display ${valueSize} font-extrabold leading-[1.1] tracking-tight tabular-nums text-ink ${numeric ? "whitespace-nowrap" : "line-clamp-3 break-words"} ${valueRel}`}>{value}</span>
-        <span className={`mt-1 block text-[11.5px] font-bold text-soft ${labelRel}}`}>{t(label)}{sub ? <span className="font-medium text-soft/70"> · {t(sub)}</span> : null}</span>
+        <span className={`mt-1 block text-[11.5px] font-bold text-soft ${labelRel}`}>{t(label)}{sub ? <span className="font-medium text-soft/70"> · {t(sub)}</span> : null}</span>
       </span>
     </button>
   );

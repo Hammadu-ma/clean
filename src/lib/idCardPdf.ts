@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import type { Student } from "../types";
 import { drawLogoTile, type PdfLogo } from "./pdfLogo";
+import { code128Bars } from "./code128";
 
 /** ISO/IEC 7810 ID-1 (CR80) card, mm. */
 export const CARD_W = 85.6;
@@ -62,6 +63,21 @@ export function drawCardFront(doc: jsPDF, ox: number, oy: number, d: CardData, l
   doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
 }
 
+/** Code 128 barcode of the student ID as vector bars, with the ID printed under it.
+ *  Left edge at x; the bars are scaled to fit 52 mm and never thinner than 0.28 mm. */
+function drawBarcode(doc: jsPDF, x: number, y: number, text: string) {
+  const code = code128Bars(text);
+  if (!code) return;
+  const quiet = 10;                                  // Code 128 needs 10 modules of blank on each side
+  const mod = Math.min(0.4, 52 / (code.modules + quiet * 2));
+  doc.setFillColor(255, 255, 255); doc.rect(x, y - 0.5, (code.modules + quiet * 2) * mod, 13.5, "F");
+  doc.setFillColor(0, 0, 0);
+  for (const b of code.bars) doc.rect(x + (quiet + b.x) * mod, y, b.w * mod, 9, "F");
+  doc.setFont("courier", "bold"); doc.setFontSize(6); doc.setTextColor(...INK);
+  doc.text(text, x + ((code.modules + quiet * 2) * mod) / 2, y + 12, { align: "center" });
+  doc.setFont("helvetica", "normal");               // leave the font as the caller had it
+}
+
 /** Back face with its top-left corner at (ox, oy) mm. */
 export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, logo: PdfLogo | null) {
   const W = CARD_W, s = d.student, g = s.guardian;
@@ -76,6 +92,7 @@ export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, lo
   doc.text(`${g.relation}: ${g.father}`, ox + 6, oy + 19, { maxWidth: W - 12 });
   doc.text(`Phone: ${g.phone ?? "—"}`, ox + 6, oy + 23.5);
   doc.text(`Address: ${(g.address || s.address || "—").slice(0, 60)}`, ox + 6, oy + 28, { maxWidth: W - 12 });
+  drawBarcode(doc, ox + 6, oy + 31, s.regId);
   doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
   doc.setFontSize(5.5); doc.setTextColor(...GREY);
   doc.text("Registrar signature", ox + 65, oy + 46.5, { align: "center" });

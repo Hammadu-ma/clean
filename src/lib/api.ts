@@ -933,7 +933,7 @@ export async function fileMessageReport(args: { messageId: string; conversationI
 
 export interface StaffMember {
   id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string;
-  status: "active" | "disabled"; email: string | null; phone: string | null;
+  status: "active" | "disabled"; phone: string | null;
   staff_no: string | null; photo_path: string | null;
 }
 

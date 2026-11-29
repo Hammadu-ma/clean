@@ -123,7 +123,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', p.id, 'full_name', p.full_name, 'username', p.username, 'role', p.role,
         'role_name', coalesce(rd.name, initcap(p.role)), 'status', p.status,
-        'email', p.email, 'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path)
+        'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path)
         order by p.staff_no)
       from public.profiles p left join public.role_defs rd on rd.id = p.role_def_id
       where p.role in ('admin','teacher')), '[]'::jsonb);
@@ -133,7 +133,7 @@ begin
     select jsonb_agg(jsonb_build_object(
       'id', p.id, 'full_name', p.full_name, 'username', p.username, 'role', p.role,
       'role_name', coalesce(rd.name, initcap(p.role)), 'status', p.status,
-      'email', p.email, 'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path))
+      'phone', p.phone, 'staff_no', p.staff_no, 'photo_path', p.photo_path))
     from public.profiles p left join public.role_defs rd on rd.id = p.role_def_id
     where p.id = auth.uid() and p.role in ('admin','teacher')), '[]'::jsonb);
 end $$;

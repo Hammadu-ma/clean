@@ -490,7 +490,7 @@ function CardBarcode({ text }: { text: string }) {
   if (!code) return null;
   const quiet = 10, total = code.modules + quiet * 2;
   return (
-    <div className="w-[170px] bg-white text-center">
+    <div className="w-[150px] bg-white text-left">
       <svg viewBox={`0 0 ${total} 30`} className="block h-[26px] w-full" preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={`Barcode ${text}`}>
         {code.bars.map((b, i) => <rect key={i} x={quiet + b.x} y={0} width={b.w} height={30} fill="#000" />)}
       </svg>

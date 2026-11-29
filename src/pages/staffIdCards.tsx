@@ -96,7 +96,7 @@ export function StaffIdCardsModal({ onClose, onlyId }: { onClose: () => void; on
         {staff.length === 0 && <p className="col-span-full py-6 text-center text-[12px] text-soft">{dir.isPending ? "Loading…" : "No staff accounts yet."}</p>}
       </div>
       <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[11.5px] text-soft">
-        Print the <b>fronts</b> file first, then put the same pages back and print the <b>backs</b> — or print both sides (flip on the long edge) at 100% / actual size. The barcode on the back holds the staff ID.
+        Print the <b>fronts</b> file first, then put the same pages back and print the <b>backs</b> — or print both sides (flip on the long edge) at 100% / actual size. The barcode on the front holds the staff ID.
       </p>
     </Modal>
   );

@@ -89,19 +89,20 @@ export function drawCardFront(doc: jsPDF, ox: number, oy: number, d: CardData, l
   doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
 }
 
-/** Code 128 barcode of the student ID as vector bars, with the ID printed under it.
- *  Left edge at x; the bars are scaled to fit 52 mm and never thinner than 0.28 mm. */
-function drawBarcode(doc: jsPDF, x: number, y: number, text: string) {
+/** Code 128 barcode as vector bars. The first bar starts exactly at x (so it lines up with the
+ *  text next to it) and the barcode is never wider than maxW mm or thinner than ~0.2 mm per module.
+ *  `label` prints the text under it, left-aligned with the bars. */
+function drawBarcode(doc: jsPDF, x: number, y: number, text: string, o: { maxW: number; h: number; label?: boolean }) {
   const code = code128Bars(text);
   if (!code) return;
-  const quiet = 10;                                  // Code 128 needs 10 modules of blank on each side
-  const mod = Math.min(0.4, 52 / (code.modules + quiet * 2));
-  doc.setFillColor(255, 255, 255); doc.rect(x, y - 0.5, (code.modules + quiet * 2) * mod, 13.5, "F");
+  const mod = Math.min(0.4, o.maxW / code.modules);
   doc.setFillColor(0, 0, 0);
-  for (const b of code.bars) doc.rect(x + (quiet + b.x) * mod, y, b.w * mod, 9, "F");
-  doc.setFont("courier", "bold"); doc.setFontSize(6); doc.setTextColor(...INK);
-  doc.text(text, x + ((code.modules + quiet * 2) * mod) / 2, y + 12, { align: "center" });
-  doc.setFont("helvetica", "normal");               // leave the font as the caller had it
+  for (const b of code.bars) doc.rect(x + b.x * mod, y, b.w * mod, o.h, "F");
+  if (o.label) {
+    doc.setFont("courier", "bold"); doc.setFontSize(6); doc.setTextColor(...INK);
+    doc.text(text, x, y + o.h + 3.2);
+    doc.setFont("helvetica", "normal");               // leave the font as the caller had it
+  }
 }
 
 /** Back face with its top-left corner at (ox, oy) mm. */
@@ -118,7 +119,7 @@ export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, lo
   doc.text(`${g.relation}: ${g.father}`, ox + 6, oy + 19, { maxWidth: W - 12 });
   doc.text(`Phone: ${g.phone ?? "—"}`, ox + 6, oy + 23.5);
   doc.text(`Address: ${(g.address || s.address || "—").slice(0, 60)}`, ox + 6, oy + 28, { maxWidth: W - 12 });
-  drawBarcode(doc, ox + 6, oy + 31, s.regId);
+  drawBarcode(doc, ox + 6, oy + 31, s.regId, { maxW: 40, h: 9, label: true });
   doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
   doc.setFontSize(5.5); doc.setTextColor(...GREY);
   doc.text("Registrar signature", ox + 65, oy + 46.5, { align: "center" });
@@ -232,8 +233,8 @@ export function drawStaffFront(doc: jsPDF, ox: number, oy: number, d: StaffCardD
   }
   doc.setFontSize(6.5); doc.setTextColor(...GREY);
   if (d.phone) doc.text(d.phone, ox + 31, y);
-  doc.setFontSize(5.5);
-  doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
+  // Barcode of the staff ID: bottom strip, left edge aligned with the text column (x = 31).
+  drawBarcode(doc, ox + 31, oy + 45.5, d.staffNo, { maxW: W - 36, h: 7 });
 }
 
 export function drawStaffBack(doc: jsPDF, ox: number, oy: number, d: StaffCardData, logo: PdfLogo | null) {
@@ -248,9 +249,9 @@ export function drawStaffBack(doc: jsPDF, ox: number, oy: number, d: StaffCardDa
   doc.setFont("helvetica", "normal"); doc.setFontSize(7);
   doc.text("It must be worn or shown on request while on school premises.", ox + 6, oy + 19, { maxWidth: W - 12 });
   doc.text("Report a lost card to the school office immediately.", ox + 6, oy + 24, { maxWidth: W - 12 });
-  drawBarcode(doc, ox + 6, oy + 31, d.staffNo);
   doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
   doc.setFontSize(5.5); doc.setTextColor(...GREY);
+  doc.text(d.motto || "", ox + 6, oy + 36, { maxWidth: 40 });
   doc.text("Authorised signature", ox + 65, oy + 46.5, { align: "center" });
   doc.text("If found, please return to the school office.", ox + 6, oy + 50);
 }

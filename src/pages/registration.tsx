@@ -494,7 +494,6 @@ function CardBarcode({ text }: { text: string }) {
       <svg viewBox={`0 0 ${total} 30`} className="block h-[26px] w-full" preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={`Barcode ${text}`}>
         {code.bars.map((b, i) => <rect key={i} x={quiet + b.x} y={0} width={b.w} height={30} fill="#000" />)}
       </svg>
-      <p className="font-mono text-[8px] font-bold leading-none text-ink">{text}</p>
     </div>
   );
 }

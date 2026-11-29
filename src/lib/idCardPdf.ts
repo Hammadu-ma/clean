@@ -119,7 +119,7 @@ export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, lo
   doc.text(`${g.relation}: ${g.father}`, ox + 6, oy + 19, { maxWidth: W - 12 });
   doc.text(`Phone: ${g.phone ?? "—"}`, ox + 6, oy + 23.5);
   doc.text(`Address: ${(g.address || s.address || "—").slice(0, 60)}`, ox + 6, oy + 28, { maxWidth: W - 12 });
-  drawBarcode(doc, ox + 6, oy + 31, s.regId, { maxW: 40, h: 9, label: true });
+  drawBarcode(doc, ox + 6, oy + 31, s.regId, { maxW: 40, h: 9 });
   doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
   doc.setFontSize(5.5); doc.setTextColor(...GREY);
   doc.text("Registrar signature", ox + 65, oy + 46.5, { align: "center" });

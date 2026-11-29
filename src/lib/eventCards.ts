@@ -63,14 +63,15 @@ export function templateCard(id: string): EventCardContent {
   return { template: t.id, ...t.card };
 }
 
-export interface CardContext { school: string; motto: string; event: string; date: string; time?: string; place?: string; family: string }
+export interface CardContext { school: string; motto: string; event: string; date: string; time?: string; place?: string; family: string; students?: string }
 
-/** {school} {event} {date} {time} {place} {family}. Unknown {words} are left as typed. */
+/** {school} {event} {date} {time} {place} {family} {students}. Unknown {words} are left as typed. */
 export function fillCard(text: string, c: CardContext): string {
   const map: Record<string, string> = {
     school: c.school, event: c.event, date: c.date, time: c.time ?? "", place: c.place ?? "", family: c.family,
+    students: c.students || "your children",
   };
-  return text.replace(/\{(school|event|date|time|place|family)\}/g, (_, k: string) => map[k]);
+  return text.replace(/\{(school|event|date|time|place|family|students)\}/g, (_, k: string) => map[k]);
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -133,4 +134,27 @@ ${CARD_CSS}
 </style></head><body>${html}<script>window.onload=function(){setTimeout(function(){window.print()},250)}</script></body></html>`);
   w.document.close();
   return true;
+}
+
+/** All the cards at once, two per A4 landscape sheet, for any script. Opens the print dialog
+ *  ("Save as PDF" there to download). */
+export function printEventCardsBulk(htmls: string[]): boolean {
+  const w = window.open("", "_blank", "width=1000,height=800");
+  if (!w) return false;
+  const sheets: string[] = [];
+  for (let i = 0; i < htmls.length; i += 2) sheets.push(`<section class="sheet">${htmls[i]}${htmls[i + 1] ?? ""}</section>`);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Family cards</title><style>
+@page{size:A4 landscape;margin:0}
+html,body{margin:0;background:#fff}
+${CARD_CSS}
+.sheet{width:297mm;height:210mm;display:flex;align-items:center;justify-content:space-around;page-break-after:always;break-after:page;overflow:hidden}
+.evc{width:138mm;max-width:none;height:196mm;min-height:0;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+</style></head><body>${sheets.join("")}<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script></body></html>`);
+  w.document.close();
+  return true;
+}
+
+/** True when the text uses characters the built-in PDF fonts can't draw (Amharic, Arabic, ...). */
+export function needsUnicodePrint(...texts: string[]): boolean {
+  return texts.some((t) => /[^\u0000-\u00ff\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac]/.test(t));
 }

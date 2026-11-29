@@ -26,7 +26,7 @@ const GREY: [number, number, number] = [120, 130, 122];
 /** Fit text into `width` mm: shrink the font from maxFs towards minFs until it fits in
  *  `maxLines` lines. Still too long at minFs: cut it and end with "…". The font size is
  *  left set to the size used, so the caller can read it back from doc.getFontSize(). */
-function fitText(doc: jsPDF, text: string, width: number, maxLines: number, maxFs: number, minFs: number): { lines: string[]; fits: boolean } {
+export function fitText(doc: jsPDF, text: string, width: number, maxLines: number, maxFs: number, minFs: number): { lines: string[]; fits: boolean } {
   const clean = text.replace(/\s+/g, " ").trim();
   for (let fs = maxFs; fs >= minFs - 1e-6; fs -= 0.5) {
     doc.setFontSize(fs);

@@ -23,8 +23,9 @@ import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage"
 import { AccessDenied } from "./Auth";
 import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
 import { AddLoginsModal } from "./addLogins";
+import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
-import { changeUserPassword, updateMyProfile, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
+import { changeUserPassword, setStaffPhoto, updateMyProfile, useStaffExtras, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
@@ -2388,6 +2389,10 @@ export function TeachersPage() {
   const { db, currentUser, yearId, update, toast } =
     useApp();
   const confirm = useConfirm();
+  const staffExtras = useStaffExtras();
+  const qcStaff = useQueryClient();
+  const [idCardsFor, setIdCardsFor] = useState<null | "all" | string>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const [editT, setEditT] = useState<{
     id?: string;
@@ -2473,6 +2478,7 @@ export function TeachersPage() {
       }
     });
 
+    window.setTimeout(() => void qcStaff.invalidateQueries({ queryKey: ["staff-extras"] }), 1500);
     toast(
       editT.id
         ? "Teacher updated."
@@ -2480,6 +2486,31 @@ export function TeachersPage() {
     );
 
     setEditT(null);
+  };
+
+  const uploadStaffPhoto = async (teacherId: string, file: File) => {
+    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (!isStorageConfigured) { toast("Photo upload needs file storage to be connected.", "warn"); return; }
+    setPhotoBusy(true);
+    try {
+      const { key } = await uploadFile({ file, ownerType: "staff_photo", ownerId: teacherId });
+      await setStaffPhoto(teacherId, key);
+      await qcStaff.invalidateQueries({ queryKey: ["staff-extras"] });
+      toast("Staff photo saved.");
+    } catch (e) {
+      toast(`Photo upload failed: ${e instanceof Error ? e.message : String(e)}`, "warn");
+    } finally { setPhotoBusy(false); }
+  };
+
+  const removeStaffPhoto = async (teacherId: string) => {
+    setPhotoBusy(true);
+    try {
+      await setStaffPhoto(teacherId, "");
+      await qcStaff.invalidateQueries({ queryKey: ["staff-extras"] });
+      toast("Staff photo removed.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't remove the photo.", "warn");
+    } finally { setPhotoBusy(false); }
   };
 
   const removeTeacher = async (id: string) => {
@@ -2568,6 +2599,12 @@ export function TeachersPage() {
             Add teacher
           </Btn>
         )}
+        {canManageTeachers && (
+          <Btn variant="soft" onClick={() => setIdCardsFor("all")}>
+            <CreditCard className="h-4 w-4" />
+            Staff ID cards
+          </Btn>
+        )}
       </PageHead>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -2595,16 +2632,7 @@ export function TeachersPage() {
                   key={t.id}
                   className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50"
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pine-800 font-display text-[12px] font-bold text-white">
-                    {t.name
-                      .replace(
-                        /^(Mr\.|Ms\.|Mrs\.)\s*/,
-                        ""
-                      )
-                      .split(" ")
-                      .map((w) => w[0])
-                      .join("")}
-                  </span>
+                  <StaffAvatar teacher={t} photoKey={staffExtras.data?.get(t.id)?.photo_path} />
 
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-[13.5px] font-bold text-ink">
@@ -2632,6 +2660,7 @@ export function TeachersPage() {
                     </p>
 
                     <p className="text-[11.5px] text-soft">
+                      {staffExtras.data?.get(t.id)?.staff_no ? `${staffExtras.data.get(t.id)!.staff_no} · ` : ""}
                       {t.specialty || "—"} ·{" "}
                       {load.length} sections · {t.email}
                     </p>
@@ -2639,6 +2668,13 @@ export function TeachersPage() {
 
                   {canManageTeachers && (
                     <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        title="ID card"
+                        onClick={() => setIdCardsFor(t.id)}
+                        className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700"
+                      >
+                        <CreditCard className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         onClick={() =>
                           setEditT({
@@ -2844,6 +2880,10 @@ export function TeachersPage() {
         </Panel>
       </div>
 
+      {idCardsFor && canManageTeachers && (
+        <StaffIdCardsModal onClose={() => setIdCardsFor(null)} onlyId={idCardsFor === "all" ? undefined : idCardsFor} />
+      )}
+
       {editT && canManageTeachers && (
         <Modal
           title={
@@ -2925,6 +2965,28 @@ export function TeachersPage() {
                 }
               />
             </Field>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3 rounded-xl border border-mist p-3">
+            {editT.id ? (
+              <>
+                <StaffAvatar teacher={db.teachers.find((x) => x.id === editT.id) ?? { id: editT.id, name: editT.name }} photoKey={staffExtras.data?.get(editT.id)?.photo_path} size={56} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-bold text-ink">Staff photo</p>
+                  <p className="text-[11px] text-soft">Shown on the roster and printed on the staff ID card. JPG or PNG, up to 5 MB.</p>
+                </div>
+                <label className={`cursor-pointer rounded-lg bg-pine-800 px-3 py-1.5 text-[12px] font-bold text-white ${photoBusy ? "pointer-events-none opacity-60" : ""}`}>
+                  {photoBusy ? "Uploading…" : staffExtras.data?.get(editT.id)?.photo_path ? "Replace" : "Upload"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={photoBusy}
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && editT.id) void uploadStaffPhoto(editT.id, f); }} />
+                </label>
+                {staffExtras.data?.get(editT.id)?.photo_path && (
+                  <Btn size="sm" variant="ghost" disabled={photoBusy} onClick={() => void removeStaffPhoto(editT.id!)}>Remove</Btn>
+                )}
+              </>
+            ) : (
+              <p className="text-[11.5px] text-soft">Save the teacher first, then edit them to add a photo. They get their staff ID number automatically.</p>
+            )}
           </div>
 
           <p className="mt-3 text-[11px] text-soft">

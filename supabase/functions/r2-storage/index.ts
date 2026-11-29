@@ -30,15 +30,17 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 // Add new owner types here as the app grows (staff photos, a school logo, …).
 // Keep this list in sync with the `when` branches in the SQL functions.
-const ALLOWED_OWNER_TYPES = new Set(["student_photo", "student_document", "fee_receipt", "school_logo"]);
+const ALLOWED_OWNER_TYPES = new Set(["student_photo", "student_document", "fee_receipt", "school_logo", "staff_photo"]);
 const MAX_UPLOAD_BYTES: Record<string, number> = {
   student_photo: 5 * 1024 * 1024,
+  staff_photo: 5 * 1024 * 1024,
   student_document: 20 * 1024 * 1024,
   fee_receipt: 10 * 1024 * 1024,
   school_logo: 5 * 1024 * 1024,
 };
 const ALLOWED_MIME: Record<string, RegExp> = {
   student_photo: /^image\/(jpeg|png|webp)$/,
+  staff_photo: /^image\/(jpeg|png|webp)$/,
   student_document: /^(image\/(jpeg|png|webp)|application\/pdf)$/,
   fee_receipt: /^(image\/(jpeg|png|webp)|application\/pdf)$/,
   school_logo: /^image\/(svg\+xml|jpeg|png|webp)$/,

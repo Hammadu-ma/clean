@@ -73,6 +73,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     },
   },
   teacher_section_counts: { read: true, args: { p_year_id: ID } },
+  staff_extras: { read: true, args: {} },
   get_student_results: { read: true, args: { p_student_id: ID, p_year_id: ID, p_published_only: { type: "boolean", optional: true } } },
   get_student_detail: {
     read: true,
@@ -591,6 +592,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   save_subject: { read: false, rateLimit: 60, args: { p_payload: { type: "json", maxKeys: 10 } } },
   delete_subject: { read: false, rateLimit: 30, args: { p_subject_id: { type: "string", maxLength: 128 } } },
   save_teacher: { read: false, rateLimit: 60, args: { p_payload: { type: "json", maxKeys: 10 } } },
+  set_staff_photo: { read: false, rateLimit: 60, args: { p_teacher_id: { type: "string", maxLength: 128 }, p_photo_path: { type: "string", maxLength: 400 } } },
   delete_teacher: { read: false, rateLimit: 30, args: { p_teacher_id: { type: "string", maxLength: 128 } } },
   save_assignment: { read: false, rateLimit: 60, args: { p_payload: { type: "json", maxKeys: 10 } } },
   delete_assignment: { read: false, rateLimit: 30, args: { p_assignment_id: { type: "string", maxLength: 128 } } },

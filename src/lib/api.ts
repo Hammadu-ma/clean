@@ -931,6 +931,25 @@ export async function fileMessageReport(args: { messageId: string; conversationI
   });
 }
 
+export interface StaffExtra { id: string; staff_no: string | null; photo_path: string | null }
+
+/** Staff ID numbers and photo keys, by teacher id. Kept out of the main bootstrap. */
+export function useStaffExtras() {
+  return useQuery({
+    queryKey: ["staff-extras"] as const,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const rows = await rpc<StaffExtra[]>("staff_extras", {});
+      return new Map((rows ?? []).map((r) => [r.id, r] as const));
+    },
+  });
+}
+
+/** Saves (or, with an empty key, clears) a staff member's photo. */
+export function setStaffPhoto(teacherId: string, photoKey: string) {
+  return callWrite("set_staff_photo", { p_teacher_id: teacherId, p_photo_path: photoKey });
+}
+
 export function useTeacherSectionCounts() {
   const { yearId } = useAcademicYear();
   return useQuery({

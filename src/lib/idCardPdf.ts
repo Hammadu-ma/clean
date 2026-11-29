@@ -115,6 +115,10 @@ function cutLine(doc: jsPDF, x: number, y: number) {
  * lands exactly behind its front.
  */
 export function buildCardSheets(cards: CardData[], side: "front" | "back", logo: PdfLogo | null): jsPDF {
+  return layoutSheets(cards, side, (doc, x, y, c) => (side === "front" ? drawCardFront : drawCardBack)(doc, x, y, c, logo));
+}
+
+function layoutSheets<T>(cards: T[], side: "front" | "back", draw: (doc: jsPDF, x: number, y: number, c: T) => void): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   const gridW = COLS * CARD_W + (COLS - 1) * GAP_X;
   const gridH = ROWS * CARD_H + (ROWS - 1) * GAP_Y;
@@ -125,8 +129,83 @@ export function buildCardSheets(cards: CardData[], side: "front" | "back", logo:
     const row = Math.floor(pos / COLS);
     const col = side === "back" ? COLS - 1 - (pos % COLS) : pos % COLS;
     const x = x0 + col * (CARD_W + GAP_X), y = y0 + row * (CARD_H + GAP_Y);
-    (side === "front" ? drawCardFront : drawCardBack)(doc, x, y, c, logo);
+    draw(doc, x, y, c);
     cutLine(doc, x, y);
   });
   return doc;
+}
+
+/* ---- Staff ID cards: same size and layout rules, navy header so they are never mistaken for student cards ---- */
+const NAVY: [number, number, number] = [30, 55, 90];
+
+export interface StaffCardData {
+  name: string;
+  staffNo: string;
+  title: string;      // specialty / role
+  phone?: string;
+  email?: string;
+  school: string;
+  motto: string;
+  /** Photo as a JPEG/PNG data URL (already downsized). */
+  photo?: string;
+}
+
+export function drawStaffFront(doc: jsPDF, ox: number, oy: number, d: StaffCardData, logo: PdfLogo | null) {
+  const W = CARD_W;
+  doc.setFillColor(255, 255, 255); doc.rect(ox, oy, W, CARD_H, "F");
+  doc.setFillColor(...NAVY); doc.rect(ox, oy, W, 15, "F");
+  doc.setFillColor(...GOLD); doc.rect(ox, oy + 15, W, 1.2, "F");
+  const hasLogo = drawLogoTile(doc, logo, ox + 3, oy + 2, 11);
+  const cx = ox + (hasLogo ? (W + 14) / 2 : W / 2);
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold");
+  let fs = 9.5; doc.setFontSize(fs);
+  while (fs > 6 && doc.getTextWidth(d.school.toUpperCase()) > W - 20) { fs -= 0.5; doc.setFontSize(fs); }
+  doc.text(d.school.toUpperCase(), cx, oy + 6.5, { align: "center" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(6);
+  doc.text("STAFF IDENTITY CARD", cx, oy + 11, { align: "center" });
+
+  if (d.photo) {
+    const fmt = d.photo.includes("image/png") ? "PNG" : "JPEG";
+    try { doc.addImage(d.photo, fmt, ox + 6, oy + 20, 21, 26); } catch { /* unsupported image */ }
+  } else {
+    doc.setDrawColor(180, 190, 182); doc.setLineWidth(0.4); doc.rect(ox + 6, oy + 20, 21, 26);
+    doc.setFontSize(7); doc.setTextColor(140, 150, 142);
+    doc.text("PHOTO", ox + 16.5, oy + 34, { align: "center" });
+  }
+
+  doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+  doc.text(d.name, ox + 31, oy + 24, { maxWidth: W - 34 });
+  doc.setFont("courier", "bold"); doc.setFontSize(8); doc.setTextColor(...NAVY);
+  doc.text(d.staffNo, ox + 31, oy + 30);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...INK);
+  if (d.title) doc.text(d.title, ox + 31, oy + 35, { maxWidth: W - 34 });
+  doc.setFontSize(6.5); doc.setTextColor(...GREY);
+  if (d.phone) doc.text(d.phone, ox + 31, oy + 41);
+  if (d.email) doc.text(d.email, ox + 31, oy + 45, { maxWidth: W - 34 });
+  doc.setFontSize(5.5);
+  doc.text(d.motto || "", ox + W / 2, oy + 51.5, { align: "center" });
+}
+
+export function drawStaffBack(doc: jsPDF, ox: number, oy: number, d: StaffCardData, logo: PdfLogo | null) {
+  const W = CARD_W;
+  doc.setFillColor(255, 255, 255); doc.rect(ox, oy, W, CARD_H, "F");
+  doc.setFillColor(...NAVY); doc.rect(ox, oy, W, 8, "F");
+  const hasLogo = drawLogoTile(doc, logo, ox + 2, oy + 1, 6);
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(7);
+  doc.text(d.school.toUpperCase(), ox + (hasLogo ? (W + 8) / 2 : W / 2), oy + 5, { align: "center" });
+  doc.setTextColor(...INK); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+  doc.text("This card identifies a member of staff", ox + 6, oy + 14);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7);
+  doc.text("It must be worn or shown on request while on school premises.", ox + 6, oy + 19, { maxWidth: W - 12 });
+  doc.text("Report a lost card to the school office immediately.", ox + 6, oy + 24, { maxWidth: W - 12 });
+  drawBarcode(doc, ox + 6, oy + 31, d.staffNo);
+  doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(ox + 50, oy + 44, ox + 80, oy + 44);
+  doc.setFontSize(5.5); doc.setTextColor(...GREY);
+  doc.text("Authorised signature", ox + 65, oy + 46.5, { align: "center" });
+  doc.text("If found, please return to the school office.", ox + 6, oy + 50);
+}
+
+/** Staff cards on A4, 6 per page, with the same front/back alignment rules as student cards. */
+export function buildStaffCardSheets(cards: StaffCardData[], side: "front" | "back", logo: PdfLogo | null): jsPDF {
+  return layoutSheets(cards, side, (doc, x, y, c) => (side === "front" ? drawStaffFront : drawStaffBack)(doc, x, y, c, logo));
 }

@@ -74,6 +74,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   },
   teacher_section_counts: { read: true, args: { p_year_id: ID } },
   staff_directory: { read: true, args: {} },
+  get_staff_profile: { read: true, rateLimit: 120, args: { p_key: { type: "string", maxLength: 64 } } },
   get_student_results: { read: true, args: { p_student_id: ID, p_year_id: ID, p_published_only: { type: "boolean", optional: true } } },
   get_student_detail: {
     read: true,

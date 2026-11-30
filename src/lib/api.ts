@@ -931,6 +931,51 @@ export async function fileMessageReport(args: { messageId: string; conversationI
   });
 }
 
+export interface StaffProfile {
+  person: {
+    account_id: string | null; teacher_id: string | null; full_name: string; role: "admin" | "teacher"; role_name: string;
+    status: "active" | "disabled" | null; staff_no: string | null; photo_path: string | null; specialty: string | null;
+    email?: string | null; phone?: string | null; joined: string | null; last_seen?: string | null; self: boolean;
+  };
+  teaching: null | {
+    assignments: { class_name: string; section_name: string; subject_name: string; subject_color: string | null; students: number }[];
+    unique_students: number;
+    schedule: { day: number; period: number; class_name: string; section_name: string; subject_name: string; room: string | null }[];
+    homework: { title: string; due: string | null; class_name: string; section_name: string; subject_name: string }[];
+  };
+  attendance: null | {
+    from: string; to: string; school_days: number; present: number; late: number; excused: number; absent: number; pct: number | null;
+    recent: { day: string; status: string; method: string | null; checked_in_at: string | null; note: string | null }[];
+  };
+  payroll: null | {
+    base_salary: number | null;
+    items: { kind: "allowance" | "deduction"; label: string; amount: number }[];
+    bank: { bank_name: string | null; account_holder: string | null; account_masked: string | null } | null;
+    payslips: { period: string; status: "draft" | "paid"; paid_at: string | null; base_salary: number; allowances: number; deductions: number; extra_deduction: number; net: number }[];
+  };
+  library: null | {
+    borrowed_now: number; overdue: number; returned: number; lost: number;
+    recent: { title: string; status: string; due_date: string | null; created_at: string; returned_at: string | null; overdue: boolean }[];
+  };
+  store: null | {
+    out_units: number; overdue: number; pending: number; total: number;
+    recent: { item_name: string; qty: number; status: string; consumed: boolean; requested_at: string; due_date: string | null; returned_at: string | null; return_condition: string | null; overdue: boolean }[];
+  };
+  activity: null | { action: string; target: string | null; detail: string | null; at: string }[];
+  access: { contact: boolean; attendance: boolean; payroll: boolean; library: boolean; store: boolean; activity: boolean; has_account: boolean };
+}
+
+/** One staff member (a teacher or any account), by account id or teacher id. The server only returns the
+ *  sections this person may see, and says which in `access`. */
+export function useStaffProfile(key: string | undefined) {
+  return useQuery({
+    queryKey: ["staff-profile", key] as const,
+    enabled: !!key,
+    staleTime: 30_000,
+    queryFn: () => rpc<StaffProfile>("get_staff_profile", { p_key: key! }),
+  });
+}
+
 export interface StaffMember {
   id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string;
   status: "active" | "disabled"; phone: string | null;

@@ -2595,9 +2595,9 @@ export function TeachersPage() {
               return (
                 <li
                   key={t.id}
-                  className={`group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50 ${account ? "cursor-pointer" : ""}`}
-                  title={account ? "Open staff profile" : undefined}
-                  onClick={account ? () => navTeacher(`/admin/staff/${account.id}`) : undefined}
+                  className="group flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50"
+                  title="Open staff profile"
+                  onClick={() => navTeacher(`/admin/staff/${account?.id ?? t.id}`)}
                 >
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pine-800 font-display text-[12px] font-bold text-white">
                     {t.name

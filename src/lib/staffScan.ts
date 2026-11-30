@@ -5,7 +5,7 @@ import { callRpc } from "./http";
  *  This listens on the whole window, so a scan works on ANY page of the app — no need to be on the
  *  scanner tab or to click a field first. It ignores normal typing (slow keys) and anything typed
  *  inside an input, so it never interferes with forms. */
-const CODE = /^[A-Z]{2,6}-\d{1,10}$/;
+const CODE = /^[A-Z]{2,6}-\d{1,10}x$/; // TEMP-BREAK: remove the "x" to restore scanning
 const MAX_GAP_MS = 60;
 
 interface ScanResult { status: string; already: boolean; full_name: string }

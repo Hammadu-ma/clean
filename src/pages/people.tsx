@@ -2389,6 +2389,7 @@ export function TeachersPage() {
   const { db, currentUser, yearId, update, toast } =
     useApp();
   const confirm = useConfirm();
+  const navTeacher = useNavigate();
 
   const [editT, setEditT] = useState<{
     id?: string;
@@ -2594,7 +2595,9 @@ export function TeachersPage() {
               return (
                 <li
                   key={t.id}
-                  className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50"
+                  className={`group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50 ${account ? "cursor-pointer" : ""}`}
+                  title={account ? "Open staff profile" : undefined}
+                  onClick={account ? () => navTeacher(`/admin/staff/${account.id}`) : undefined}
                 >
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pine-800 font-display text-[12px] font-bold text-white">
                     {t.name
@@ -2639,7 +2642,7 @@ export function TeachersPage() {
                   </div>
 
                   {canManageTeachers && (
-                    <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() =>
                           setEditT({
@@ -3558,6 +3561,7 @@ export function UsersPage() {
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const staffDir = useStaffDirectory();
+  const navStaff = useNavigate();
   const qcStaff = useQueryClient();
   const [staffCardsOpen, setStaffCardsOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -4260,7 +4264,11 @@ export function UsersPage() {
                   className="transition-colors hover:bg-pine-50/50"
                 >
                   <td className={tdCls()}>
-                    <span className="flex items-center gap-3">
+                    <span
+                      className={`flex items-center gap-3 ${u.role === "admin" || u.role === "teacher" ? "cursor-pointer" : ""}`}
+                      title={u.role === "admin" || u.role === "teacher" ? "Open staff profile" : undefined}
+                      onClick={u.role === "admin" || u.role === "teacher" ? () => navStaff(`/admin/staff/${u.id}`) : undefined}
+                    >
                       {u.role === "admin" || u.role === "teacher" ? (
                         <StaffAvatar id={u.id} name={u.name} role={u.role} photoKey={staffDir.data?.byId.get(u.id)?.photo_path} size={34} />
                       ) : (

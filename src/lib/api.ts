@@ -931,6 +931,36 @@ export async function fileMessageReport(args: { messageId: string; conversationI
   });
 }
 
+export interface StaffProfile {
+  can: { attendance: boolean; payroll: boolean; library: boolean; store: boolean; devices: boolean; manage_payroll: boolean };
+  overview: {
+    id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string; status: "active" | "disabled";
+    email: string | null; phone: string | null; staff_no: string | null; photo_path: string | null; teacher_id: string | null;
+    created_at: string; specialty: string | null; last_active: string | null;
+  };
+  teaching: { year: string | null; assignments: { class: string; section: string; subject: string }[] };
+  attendance?: { counts: Record<string, number>; recent: { day: string; status: string; method: string | null; checked_in_at: string | null; note: string | null }[] };
+  payroll?: {
+    base_salary?: number | null;
+    bank?: { bank_name: string | null; account_number: string | null; account_holder: string | null } | null;
+    items?: { kind: "allowance" | "deduction"; label: string; amount: number }[];
+    payslips: { period: string; status: "draft" | "paid"; paid_at: string | null; base_salary: number; allowances: number; deductions: number; extra_deduction: number; net: number }[];
+  };
+  library?: { title: string; author: string | null; qty: number; status: string; due_date: string | null; borrowed_at: string | null; returned_at: string | null; open: boolean }[];
+  store?: { item: string; kind: string; qty: number; status: string; purpose: string | null; due_date: string | null; issued_at: string | null; returned_at: string | null; consumed: boolean; open: boolean }[];
+  devices?: { device_name: string | null; os: string | null; browser: string | null; city: string | null; country: string | null; last_active_at: string; created_at: string; active: boolean }[];
+}
+
+/** Everything about one staff account in a single call; the server only includes the sections this person may see. */
+export function useStaffProfile(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["staff-profile", userId] as const,
+    enabled: !!userId,
+    staleTime: 30_000,
+    queryFn: () => rpc<StaffProfile>("get_staff_profile", { p_user_id: userId! }),
+  });
+}
+
 export interface StaffMember {
   id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string;
   status: "active" | "disabled"; phone: string | null;

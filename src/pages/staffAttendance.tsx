@@ -266,7 +266,6 @@ export function StaffAttendancePage() {
           onChange={(id) => setTab(id as typeof tab)}
           tabs={[
             { id: "qr", label: "Daily QR", icon: <QrCode className="h-3.5 w-3.5" /> },
-            { id: "scanner", label: "ID scanner", icon: <ScanLine className="h-3.5 w-3.5" /> },
             { id: "register", label: "Register", icon: <CalendarCheck2 className="h-3.5 w-3.5" /> },
             { id: "summary", label: "Summary", icon: <Users className="h-3.5 w-3.5" /> },
           ]}

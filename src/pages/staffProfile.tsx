@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Activity, BookOpen, CalendarCheck2, CreditCard, Info, Landmark, Layers, Package, UserRound, Wallet } from "lucide-react";
 import { Btn, Chip, EmptyState, Panel, SkeletonRows, Tabs, tdCls, thCls } from "../ui";
 import { fmtDate, fmtStamp, useApp } from "../store";
@@ -63,6 +63,7 @@ function Tile({ label, value, tone = "pine", sub }: { label: string; value: Reac
 export function StaffProfilePage() {
   const { key } = useParams();
   const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
   const { db, currentUser } = useApp();
   const q = useStaffProfile(key);
   const [tab, setTab] = useState("overview");
@@ -85,22 +86,29 @@ export function StaffProfilePage() {
   const att = d.attendance;
   const latest = d.payroll?.payslips?.[0];
   const accountId = p.account_id;
-  const canCard = !!accountId && (hasPermission(db, currentUser, "users.manage") || currentUser?.id === accountId);
+  // Opened from the Store page (or by a store/library manager without staff rights): show only what they borrowed.
+  const borrowingOnly = params.get("focus") === "borrowing" || !!ac.limited;
+  const canCard = !borrowingOnly && !!accountId && (hasPermission(db, currentUser, "users.manage") || currentUser?.id === accountId);
 
   /* figures shown in the strip under the header: the most useful four this viewer can see */
   const tiles: { label: string; value: ReactNode; tone?: "pine" | "rust" | "gold" | "ink"; sub?: string }[] = [];
-  if (d.teaching) {
+  if (d.teaching && !borrowingOnly) {
     tiles.push({ label: "Students taught", value: d.teaching.unique_students });
     tiles.push({ label: "Class-subjects", value: d.teaching.assignments.length, tone: "ink" });
   }
-  if (att) tiles.push({ label: "Attendance · 30 days", value: att.pct == null ? "—" : `${att.pct}%`, tone: att.pct != null && att.pct < 80 ? "rust" : "pine", sub: `${att.absent} absent of ${att.school_days} days` });
+  if (att && !borrowingOnly) tiles.push({ label: "Attendance · 30 days", value: att.pct == null ? "—" : `${att.pct}%`, tone: att.pct != null && att.pct < 80 ? "rust" : "pine", sub: `${att.absent} absent of ${att.school_days} days` });
   if (d.library) tiles.push({ label: "Library books out", value: d.library.borrowed_now, tone: d.library.overdue ? "rust" : "gold", sub: d.library.overdue ? `${d.library.overdue} overdue` : undefined });
   if (d.store) tiles.push({ label: "Store items out", value: n(d.store.out_units), tone: d.store.overdue ? "rust" : "ink", sub: d.store.overdue ? `${d.store.overdue} overdue` : d.store.pending ? `${d.store.pending} requested` : undefined });
-  if (d.payroll) tiles.push({ label: "Latest net pay", value: latest ? money(latest.net) : "—", tone: "ink", sub: latest?.period });
+  if (d.payroll && !borrowingOnly) tiles.push({ label: "Latest net pay", value: latest ? money(latest.net) : "—", tone: "ink", sub: latest?.period });
   const strip = tiles.slice(0, 4);
   const stripCols = strip.length >= 4 ? "sm:grid-cols-4" : strip.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
 
-  const tabs = [
+  const tabs = borrowingOnly
+    ? [
+        ...(d.store ? [{ id: "store", label: "Store", icon: <Package className="h-3.5 w-3.5" /> }] : []),
+        ...(d.library ? [{ id: "library", label: "Library", icon: <BookOpen className="h-3.5 w-3.5" /> }] : []),
+      ]
+    : [
     { id: "overview", label: "Overview", icon: <UserRound className="h-3.5 w-3.5" /> },
     ...(d.teaching ? [{ id: "teaching", label: "Teaching", icon: <Layers className="h-3.5 w-3.5" /> }] : []),
     ...(att ? [{ id: "attendance", label: "Attendance", icon: <CalendarCheck2 className="h-3.5 w-3.5" /> }] : []),
@@ -109,7 +117,7 @@ export function StaffProfilePage() {
     ...(d.store ? [{ id: "store", label: "Store", icon: <Package className="h-3.5 w-3.5" /> }] : []),
     ...(d.activity ? [{ id: "activity", label: "Activity", icon: <Activity className="h-3.5 w-3.5" /> }] : []),
   ];
-  const active = tabs.some((t) => t.id === tab) ? tab : "overview";
+  const active = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? "overview");
 
   /* timetable grid: periods down the side, weekdays across */
   const sched = d.teaching?.schedule ?? [];
@@ -148,9 +156,20 @@ export function StaffProfilePage() {
         )}
       </Panel>
 
-      <div className="anim-rise mt-4"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
+      {tabs.length > 0 && <div className="anim-rise mt-4"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>}
 
-      {!ac.has_account && (
+      {borrowingOnly && !ac.limited && (
+        <p className="anim-rise mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mist bg-paper px-4 py-2.5 text-[12.5px] text-soft">
+          <span>Showing only what this person has borrowed from the store and library.</span>
+          <Btn size="sm" variant="soft" onClick={() => setParams({})}>Open full profile</Btn>
+        </p>
+      )}
+
+      {borrowingOnly && tabs.length === 0 && (
+        <Panel className="anim-rise mt-4"><EmptyState icon={<Package className="h-5 w-5" />} title="Nothing borrowed to show" body="This teacher has no login, so store and library borrowing isn't recorded for them." /></Panel>
+      )}
+
+      {!ac.has_account && !borrowingOnly && (
         <p className="anim-rise mt-4 flex items-start gap-2 rounded-xl border border-gold-200 bg-gold-100/60 px-4 py-3 text-[12.5px] text-ink">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-700" />
           This teacher has no login yet, so attendance, payroll, library, store and a staff ID aren't tracked. Give them a login from Users &amp; roles to turn these on.

@@ -397,6 +397,14 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   },
   get_store_movements: { read: true, rateLimit: 120, args: { p_item: { type: "string", maxLength: 64 }, p_limit: LIMIT } },
   get_store_staff: { read: true, rateLimit: 60, args: {} },
+  get_store_borrowers: { read: true, rateLimit: 120, args: { p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET } },
+  get_store_history: {
+    read: true, rateLimit: 120,
+    args: {
+      p_outcome: { type: "string", optional: true, maxLength: 20 }, p_days: { type: "number", optional: true, min: 1, max: 3650 },
+      p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET,
+    },
+  },
   save_store_item: {
     read: false, rateLimit: 60,
     args: {

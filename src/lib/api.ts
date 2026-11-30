@@ -962,7 +962,7 @@ export interface StaffProfile {
     recent: { item_name: string; qty: number; status: string; consumed: boolean; requested_at: string; due_date: string | null; returned_at: string | null; return_condition: string | null; overdue: boolean }[];
   };
   activity: null | { action: string; target: string | null; detail: string | null; at: string }[];
-  access: { contact: boolean; attendance: boolean; payroll: boolean; library: boolean; store: boolean; activity: boolean; has_account: boolean };
+  access: { limited?: boolean; contact: boolean; attendance: boolean; payroll: boolean; library: boolean; store: boolean; activity: boolean; has_account: boolean };
 }
 
 /** One staff member (a teacher or any account), by account id or teacher id. The server only returns the

@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, ArrowRightLeft, Boxes, Check, ClipboardList, History, Inbox, MapPin, Package, PackageCheck, PackagePlus,
-  PackageX, Pencil, Plus, Search, Send, Undo2, X,
+  PackageX, Pencil, Plus, Search, Send, Undo2, Users, X,
 } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Stat, Tabs, TextInput, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Stat, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
@@ -72,7 +73,27 @@ function loanChip(l: Loan) {
 }
 
 /* ------------------------------------------------------------------- page */
-type TabId = "items" | "requests" | "out" | "mine" | "history";
+type TabId = "items" | "requests" | "out" | "borrowers" | "mine" | "history";
+
+interface Borrower {
+  borrower_id: string; name: string; role_name: string; staff_no: string | null; units_out: number; overdue: number;
+  pending: number; total: number; last_activity: string | null; items_out: string | null;
+}
+type Outcome = "returned" | "damaged" | "lost" | "handed_out" | "declined" | "cancelled";
+interface HistRow {
+  id: string; item_name: string; item_kind: Kind; borrower_id: string; borrower_name: string; qty: number; purpose: string | null;
+  outcome: Outcome; requested_at: string; issued_at: string | null; returned_at: string | null; due_date: string | null;
+  return_condition: string | null; return_note: string | null; decision_note: string | null;
+  issued_by_name: string | null; returned_by_name: string | null; decided_by_name: string | null; closed_at: string;
+}
+interface History { counts: Partial<Record<Outcome, number>>; rows: HistRow[] }
+const OUTCOMES: { id: Outcome; label: string }[] = [
+  { id: "returned", label: "Returned" }, { id: "damaged", label: "Damaged" }, { id: "lost", label: "Lost" },
+  { id: "handed_out", label: "Handed out" }, { id: "declined", label: "Declined" }, { id: "cancelled", label: "Cancelled" },
+];
+const PERIODS: { id: string; label: string }[] = [
+  { id: "", label: "All time" }, { id: "30", label: "Last 30 days" }, { id: "90", label: "Last 90 days" }, { id: "365", label: "Last year" },
+];
 
 export function StorePage() {
   const { db, currentUser } = useApp();
@@ -92,8 +113,13 @@ export function StorePage() {
   const [returnFor, setReturnFor] = useState<Loan | null>(null);
   const [declineFor, setDeclineFor] = useState<Loan | null>(null);
   const [page, setPage] = useState(0);
+  const [outcome, setOutcome] = useState<"" | Outcome>("");
+  const [period, setPeriod] = useState("");
+  const nav = useNavigate();
   const confirm = useConfirm();
   const q = useDebounced(search);
+  // Opens the staff member's profile focused on what they borrowed (Store and Library tabs only).
+  const openBorrower = (id: string) => nav(`/admin/staff/${id}?focus=borrowing`);
 
   const summary = useQuery({ queryKey: ["store-summary"], queryFn: () => callRpc<Summary>("get_store_summary", {}), enabled: canView, refetchInterval: 60_000 });
   const items = useQuery({
@@ -102,11 +128,22 @@ export function StorePage() {
     enabled: canView,
   });
   const allItems = useQuery({ queryKey: ["store-items", "", "", false], queryFn: () => callRpc<StoreItem[]>("get_store_items", { p_include_inactive: false }), enabled: canView });
-  const scope = tab === "requests" ? "pending" : tab === "out" ? "out" : tab === "history" ? "closed" : "all";
+  const scope = tab === "requests" ? "pending" : tab === "out" ? "out" : "all";
+  const loanTab = tab === "requests" || tab === "out" || tab === "mine";
   const loans = useQuery({
     queryKey: ["store-loans", scope, tab === "mine", q, page],
     queryFn: () => callRpc<Loan[]>("get_store_loans", { p_scope: scope, p_mine: tab === "mine", p_search: q || undefined, p_limit: 50, p_offset: page * 50 }),
-    enabled: canView && tab !== "items",
+    enabled: canView && loanTab,
+  });
+  const borrowers = useQuery({
+    queryKey: ["store-borrowers", q],
+    queryFn: () => callRpc<Borrower[]>("get_store_borrowers", { p_search: q || undefined, p_limit: 200 }),
+    enabled: canView && canManage && tab === "borrowers",
+  });
+  const history = useQuery({
+    queryKey: ["store-history", outcome, period, q, page],
+    queryFn: () => callRpc<History>("get_store_history", { p_outcome: outcome || "all", p_days: period ? Number(period) : undefined, p_search: q || undefined, p_limit: 50, p_offset: page * 50 }),
+    enabled: canView && canManage && tab === "history",
   });
 
   const approve = useAct((id: string) => callRpc("decide_store_request", { p_id: id, p_approve: true }), "Approved — item handed over");
@@ -122,7 +159,7 @@ export function StorePage() {
         { id: "items", label: "Items", icon: <Boxes className="h-3.5 w-3.5" /> },
         { id: "requests", label: s?.pending ? `Requests (${s.pending})` : "Requests", icon: <Inbox className="h-3.5 w-3.5" /> },
         { id: "out", label: s?.overdue ? `Out now (${s.overdue} overdue)` : "Out now", icon: <ArrowRightLeft className="h-3.5 w-3.5" /> },
-        { id: "mine", label: "My borrowings", icon: <ClipboardList className="h-3.5 w-3.5" /> },
+        { id: "borrowers", label: "Borrowers", icon: <Users className="h-3.5 w-3.5" /> },
         { id: "history", label: "History", icon: <History className="h-3.5 w-3.5" /> },
       ]
     : [
@@ -166,7 +203,7 @@ export function StorePage() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
-          <TextInput className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder={tab === "items" ? "Search items, category or location" : "Search item or person"} />
+          <TextInput className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder={tab === "items" ? "Search items, category or location" : tab === "borrowers" ? "Search a person" : "Search item or person"} />
         </div>
         {tab === "items" && (
           <>
@@ -235,8 +272,50 @@ export function StorePage() {
         )
       )}
 
+      {/* --------------------------------------------------------- borrowers */}
+      {tab === "borrowers" && canManage && (
+        borrowers.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        : !borrowers.data?.length ? (
+          <Panel>
+            <EmptyState icon={<Users className="h-5 w-5" />} title={q ? "No one matches" : "Nobody has borrowed yet"}
+              body={q ? "Try a different name." : "Staff who borrow from the store will be listed here, with what they have out."} />
+          </Panel>
+        ) : (
+          <Panel className="anim-rise overflow-hidden">
+            <ul className="divide-y divide-mist/70">
+              {borrowers.data.map((b) => (
+                <li key={b.borrower_id} onClick={() => openBorrower(b.borrower_id)}
+                  className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-pine-50/60 sm:px-5">
+                  <UserAvatar name={b.name} role="teacher" size={38} />
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="truncate text-[14px] font-bold text-ink">{b.name}</p>
+                    <p className="truncate text-[11.5px] text-soft">
+                      {[b.staff_no, b.role_name].filter(Boolean).join(" · ")}
+                    </p>
+                    {b.items_out && <p className="mt-0.5 truncate text-[12px] text-ink">Has: {b.items_out}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {b.units_out > 0 ? <Chip tone="steel">{b.units_out} out</Chip> : <Chip tone="gray">Nothing out</Chip>}
+                    {b.overdue > 0 && <Chip tone="rust">{b.overdue} overdue</Chip>}
+                    {b.pending > 0 && <Chip tone="gold">{b.pending} requested</Chip>}
+                    <span className="text-[11.5px] text-soft">{b.total} in total{b.last_activity ? ` · last ${day(b.last_activity)}` : ""}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )
+      )}
+
+      {/* ----------------------------------------------------------- history */}
+      {tab === "history" && canManage && (
+        <HistoryView data={history.data} loading={history.isLoading} outcome={outcome} period={period} page={page}
+          onOutcome={(o) => { setOutcome(o); setPage(0); }} onPeriod={(v) => { setPeriod(v); setPage(0); }}
+          onPage={setPage} onOpen={openBorrower} />
+      )}
+
       {/* ------------------------------------------------------------ loans */}
-      {tab !== "items" && (
+      {loanTab && (
         loans.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
         : !loans.data?.length ? (
           <Panel>
@@ -253,7 +332,9 @@ export function StorePage() {
                   <span className="shrink-0">{loanChip(l)}</span>
                 </div>
                 <p className="break-words text-[12.5px] text-soft">
-                  {tab !== "mine" && <b className="font-semibold text-ink">{l.borrower_name}</b>}
+                  {tab !== "mine" && (canManage
+                    ? <button type="button" onClick={() => openBorrower(l.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 hover:underline">{l.borrower_name}</button>
+                    : <b className="font-semibold text-ink">{l.borrower_name}</b>)}
                   {tab !== "mine" && l.purpose ? " · " : ""}{l.purpose}
                 </p>
                 <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-soft">
@@ -281,7 +362,7 @@ export function StorePage() {
           </div>
         )
       )}
-      {tab !== "items" && (page > 0 || (loans.data?.length ?? 0) === 50) && (
+      {loanTab && (page > 0 || (loans.data?.length ?? 0) === 50) && (
         <div className="mt-3 flex items-center justify-center gap-2">
           <Btn size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
           <span className="text-[12.5px] text-soft">Page {page + 1}</span>
@@ -486,5 +567,79 @@ function HistoryModal({ item, onClose }: { item: StoreItem; onClose: () => void 
           </ul>
         )}
     </Modal>
+  );
+}
+
+/* ----------------------------------------------------------- history view */
+function outcomeChip(o: Outcome) {
+  switch (o) {
+    case "returned": return <Chip tone="pine">Returned</Chip>;
+    case "damaged": return <Chip tone="gold">Returned damaged</Chip>;
+    case "lost": return <Chip tone="rust">Lost</Chip>;
+    case "handed_out": return <Chip tone="steel">Handed out</Chip>;
+    case "declined": return <Chip tone="rust">Declined</Chip>;
+    default: return <Chip tone="steel">Cancelled</Chip>;
+  }
+}
+
+function HistoryView({ data, loading, outcome, period, page, onOutcome, onPeriod, onPage, onOpen }: {
+  data: History | undefined; loading: boolean; outcome: "" | Outcome; period: string; page: number;
+  onOutcome: (o: "" | Outcome) => void; onPeriod: (v: string) => void; onPage: (fn: (p: number) => number) => void; onOpen: (id: string) => void;
+}) {
+  const counts = data?.counts ?? {};
+  const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
+  const rows = data?.rows ?? [];
+  const pill = (active: boolean) =>
+    `cursor-pointer rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${active ? "border-pine-700 bg-pine-800 text-white" : "border-mist bg-card text-ink hover:border-pine-300"}`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={pill(outcome === "")} onClick={() => onOutcome("")}>All · {total}</button>
+        {OUTCOMES.filter((o) => (counts[o.id] ?? 0) > 0 || outcome === o.id).map((o) => (
+          <button key={o.id} type="button" className={pill(outcome === o.id)} onClick={() => onOutcome(o.id)}>{o.label} · {counts[o.id] ?? 0}</button>
+        ))}
+        <Select value={period} onChange={(e) => onPeriod(e.target.value)} className="ml-auto w-40" aria-label="Period">
+          {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </Select>
+      </div>
+
+      {loading ? <Panel><SkeletonRows rows={4} /></Panel>
+      : rows.length === 0 ? (
+        <Panel>
+          <EmptyState icon={<History className="h-5 w-5" />} title="No history for this filter"
+            body="Returned, lost, handed-out, declined and cancelled records appear here." />
+        </Panel>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {rows.map((r) => (
+            <Panel key={r.id} className={`anim-rise flex min-w-0 flex-col gap-2 p-4 ${r.outcome === "lost" ? "border-rust-300" : ""}`}>
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 break-words text-[14.5px] font-bold leading-snug text-ink">{r.qty} × {r.item_name}</p>
+                <span className="shrink-0">{outcomeChip(r.outcome)}</span>
+              </div>
+              <p className="break-words text-[12.5px] text-soft">
+                <button type="button" onClick={() => onOpen(r.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 hover:underline">{r.borrower_name}</button>
+                {r.purpose ? ` · ${r.purpose}` : ""}
+              </p>
+              <ol className="space-y-0.5 border-l-2 border-mist pl-3 text-[12px] text-soft">
+                <li>Requested {day(r.requested_at)}</li>
+                {r.decided_by_name && r.outcome === "declined" && <li>Declined {r.decided_by_name ? `by ${r.decided_by_name}` : ""}</li>}
+                {r.issued_at && <li>{r.outcome === "handed_out" ? "Handed out" : "Issued"} {day(r.issued_at)}{r.issued_by_name ? ` by ${r.issued_by_name}` : ""}{r.due_date && r.outcome !== "handed_out" ? ` · due ${day(r.due_date)}` : ""}</li>}
+                {r.returned_at && <li>Received back {day(r.returned_at)}{r.returned_by_name ? ` by ${r.returned_by_name}` : ""}</li>}
+              </ol>
+              {(r.return_note || r.decision_note) && <p className="break-words rounded-lg bg-paper px-3 py-2 text-[12.5px] text-soft">{r.return_note || r.decision_note}</p>}
+            </Panel>
+          ))}
+        </div>
+      )}
+
+      {(page > 0 || rows.length === 50) && (
+        <div className="flex items-center justify-center gap-2">
+          <Btn size="sm" variant="outline" disabled={page === 0} onClick={() => onPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+          <span className="text-[12.5px] text-soft">Page {page + 1}</span>
+          <Btn size="sm" variant="outline" disabled={rows.length < 50} onClick={() => onPage((p) => p + 1)}>Next</Btn>
+        </div>
+      )}
+    </div>
   );
 }

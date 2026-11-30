@@ -10,6 +10,7 @@ import { BarChart3,
 import { SelectField } from "./pickers";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments } from "./lib/api";
+import { useGlobalStaffScan } from "./lib/staffScan";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
 import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
 import { peekSession } from "./lib/session";
@@ -170,7 +171,7 @@ function Clock() {
 }
 
 export function AppShell() {
-  const { db, currentUser: realUser, sessionChecked, yearId, setYear, ui, dismissToast, update } = useApp();
+  const { db, currentUser: realUser, sessionChecked, yearId, setYear, ui, dismissToast, update, toast } = useApp();
   const { t, lang } = useT();
   const cal = useCalendar();
   // Notifications are global header state, so keep exactly one live notification
@@ -259,6 +260,8 @@ export function AppShell() {
   // blanking the screen. Only the page content shows loading skeletons. The
   // hint is rendering-only: real access is still decided by the server.
   const hint = !realUser && !sessionChecked ? peekSession() : null;
+  // Staff ID-card barcode scanner works on every page for people who can manage staff attendance.
+  useGlobalStaffScan(Boolean(realUser) && hasPermission(db, realUser ?? null, "staff_attendance.manage"), toast);
   if (!realUser && !hint) return <Navigate to="/login" replace />;
   const currentUser: AppUser = realUser ?? {
     id: "", name: hint!.name, username: "", password: "", role: hint!.role, roleId: hint!.role,

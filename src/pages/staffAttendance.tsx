@@ -169,7 +169,7 @@ export function StaffAttendancePage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
-  const [tab, setTab] = useState<"qr" | "register" | "summary">("qr");
+  const [tab, setTab] = useState<"qr" | "scanner" | "register" | "summary">("qr");
   const { settings, today: schoolDay, settingsUnavailable } = useSchoolDay(allowed);
   // A date the admin picked by hand wins; otherwise follow the school day (so it flips at the reset).
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -327,6 +327,8 @@ export function StaffAttendancePage() {
         </div>
       )}
 
+      {tab === "scanner" && <IdScannerStation onDone={() => { void qc.invalidateQueries({ queryKey: ["staff-att-day"] }); void qc.invalidateQueries({ queryKey: ["staff-att-summary"] }); }} />}
+
       {tab === "register" && (
         <Panel>
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-mist p-4">
@@ -469,6 +471,92 @@ export function StaffAttendancePage() {
   );
 }
 
+
+
+/* ------------------------------------------------- ID-card barcode scanner station */
+interface ScanResult { status: Status; checked_in_at: string | null; already: boolean; full_name: string; staff_no: string }
+interface ScanLog { id: number; code: string; ok: boolean; name?: string; status?: Status; already?: boolean; msg?: string; at: string }
+
+/** USB/Bluetooth 2D scanners behave as a keyboard: they type the card's code, then press Enter.
+ *  The input below stays focused so every scan lands in it without clicking. */
+function IdScannerStation({ onDone }: { onDone: () => void }) {
+  const { t } = useT();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const seq = useRef(0);
+  const lastRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<ScanLog[]>([]);
+  const last = log[0];
+
+  const focus = () => inputRef.current?.focus();
+  useEffect(() => { focus(); }, []);
+
+  const submit = async (raw: string) => {
+    const code = raw.trim().toUpperCase();
+    setValue("");
+    if (!code) return;
+    const now = Date.now();
+    // Scanners can double-fire; ignore the same card within 2 seconds.
+    if (lastRef.current.code === code && now - lastRef.current.at < 2000) return;
+    lastRef.current = { code, at: now };
+    setBusy(true);
+    const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    try {
+      const r = await callRpc<ScanResult>("staff_scan_check_in", { p_staff_no: code });
+      setLog((l) => [{ id: ++seq.current, code, ok: true, name: r.full_name, status: r.status, already: r.already, at }, ...l].slice(0, 30));
+      onDone();
+    } catch (e) {
+      setLog((l) => [{ id: ++seq.current, code, ok: false, msg: errText(e), at }, ...l].slice(0, 30));
+    } finally { setBusy(false); focus(); }
+  };
+
+  const tone = !last ? "border-mist" : !last.ok ? "border-rust" : last.already ? "border-gold" : "border-emerald-500";
+  return (
+    <Panel>
+      <div className="space-y-4 p-4" onClick={focus}>
+        <p className="text-[12.5px] leading-snug text-soft">{t("Scan a staff ID card with the barcode scanner. The person is marked Present (or Late, by the check-in times) straight away. Keep this tab open and focused.")}</p>
+        <input
+          ref={inputRef}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(value); } }}
+          onBlur={() => setTimeout(() => { if (document.activeElement === document.body) focus(); }, 150)}
+          placeholder={t("Waiting for scan… (or type STF-0001 and press Enter)")}
+          autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={busy}
+          className="w-full rounded-lg border border-mist bg-transparent px-3 py-2.5 text-[15px] font-semibold tracking-wide text-ink outline-none focus:border-gold"
+        />
+        <div className={`grid min-h-[120px] place-items-center rounded-xl border-2 ${tone} px-4 py-5 text-center`}>
+          {!last ? (
+            <span className="text-soft"><ScanLine className="mx-auto mb-2 h-10 w-10" /><span className="text-[13px] font-semibold">{t("Ready to scan")}</span></span>
+          ) : last.ok ? (
+            <span>
+              <CheckCircle2 className="mx-auto mb-1 h-9 w-9 text-emerald-600" />
+              <span className="block text-[20px] font-bold text-ink">{last.name}</span>
+              <span className="block text-[13px] font-semibold text-soft">{last.code} · {STATUS_LABEL[last.status!]}{last.already ? ` · ${t("already checked in")}` : ""}</span>
+            </span>
+          ) : (
+            <span>
+              <AlertTriangle className="mx-auto mb-1 h-9 w-9 text-rust" />
+              <span className="block text-[15px] font-bold text-ink">{last.msg}</span>
+              <span className="block text-[12px] text-soft">{last.code}</span>
+            </span>
+          )}
+        </div>
+        {log.length > 1 && (
+          <ul className="divide-y divide-mist rounded-lg border border-mist text-[13px]">
+            {log.slice(1).map((l) => (
+              <li key={l.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 truncate"><b className="text-ink">{l.ok ? l.name : l.code}</b>{!l.ok && <span className="text-soft"> — {l.msg}</span>}</span>
+                <span className="shrink-0 text-soft">{l.ok ? STATUS_LABEL[l.status!] : "✕"} · {l.at}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Panel>
+  );
+}
 
 /* ------------------------------------------------------- in-app QR scanner */
 /** Pulls the check-in token out of a scanned link (or a bare token). */

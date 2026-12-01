@@ -255,6 +255,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   get_staff_checkin_token: { read: false, rateLimit: 60, args: {} },
   regenerate_staff_checkin_token: { read: false, rateLimit: 10, args: {} },
   staff_check_in: { read: false, rateLimit: 20, args: { p_token: { type: "string", maxLength: 128 } } },
+  staff_scan_check_in: { read: false, rateLimit: 240, args: { p_staff_no: { type: "string", maxLength: 40 } } },
   get_staff_attendance_day: { read: true, args: { p_day: { type: "date" } } },
   set_staff_attendance: {
     read: false,

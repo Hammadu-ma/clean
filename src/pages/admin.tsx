@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { RotateCcw, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Maximize2, Minimize2, RotateCcw, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
 import { useApp, useLazyGroups, fmtDate, timeAgo, uid } from "../store";
 import {
   PERMISSION_CATALOG, PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS, getRoleProfile, hasPermission, isSuperAdmin, pushAudit,
@@ -159,16 +160,85 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
     setDraft({ ...draft, permissions: [...basePerms] });
   };
 
+  const [permQuery, setPermQuery] = useState("");
+  const [permFull, setPermFull] = useState(false);
+  useEffect(() => {
+    if (!permFull) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setPermFull(false); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [permFull]);
+  const visibleGroups = useMemo(() => {
+    const q = permQuery.trim().toLowerCase();
+    if (!q) return [...grouped.entries()];
+    return [...grouped.entries()]
+      .map(([cat, perms]) => [cat, cat.toLowerCase().includes(q) ? perms : perms.filter((p) => `${p.name} ${p.description} ${p.id}`.toLowerCase().includes(q))] as [string, typeof PERMISSION_CATALOG])
+      .filter(([, perms]) => perms.length > 0);
+  }, [grouped, permQuery]);
+  const visibleCount = visibleGroups.reduce((n, [, perms]) => n + perms.length, 0);
+
   const togglePerm = (id: string) => {
     if (!canEditPerms) return;
     setDraft({ ...draft, permissions: draft.permissions.includes(id) ? draft.permissions.filter((p) => p !== id) : [...draft.permissions, id] });
   };
   const toggleAll = (cat: string) => {
     if (!canEditPerms) return;
-    const ids = PERMISSION_CATALOG.filter((p) => p.category === cat).map((p) => p.id);
+    const ids = (visibleGroups.find(([c]) => c === cat)?.[1] ?? []).map((p) => p.id);
     const allOn = ids.every((id) => draft.permissions.includes(id));
     setDraft({ ...draft, permissions: allOn ? draft.permissions.filter((p) => !ids.includes(p)) : [...new Set([...draft.permissions, ...ids])] });
   };
+
+  const permsBlock = (full: boolean) => (
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Permissions — {draft.permissions.length} selected</p>
+          <div className="flex items-center gap-1.5">
+          {!full && <Btn size="sm" variant="ghost" onClick={() => setPermFull(true)} title="Open the permissions full screen"><Maximize2 className="h-3.5 w-3.5" /> Full screen</Btn>}
+          {canEditPerms && basePerms && (
+            <Btn size="sm" variant="ghost" onClick={resetPerms} disabled={isAtDefault} title="Restore the basic permissions for this role (applies when you press Save)">
+              <RotateCcw className="h-3.5 w-3.5" /> Reset permissions
+            </Btn>
+          )}
+          </div>
+        </div>
+        <div className="relative mb-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+          <TextInput value={permQuery} onChange={(e) => setPermQuery(e.target.value)} placeholder="Search permissions (name, description or id)…" className="!pl-9" />
+        </div>
+        <div className={`space-y-3 rounded-lg border border-mist p-3 ${full ? "" : "max-h-[42vh] overflow-y-auto"}`}>
+          {visibleCount === 0 && <p className="py-6 text-center text-[12.5px] text-soft">No permission matches “{permQuery}”.</p>}
+          {visibleGroups.map(([cat, perms]) => {
+            const allOn = perms.every((p) => draft.permissions.includes(p.id));
+            return (
+              <div key={cat}>
+                <button onClick={() => toggleAll(cat)} className="mb-1.5 flex w-full cursor-pointer items-center justify-between rounded-md bg-paper px-2 py-1 text-left transition-colors hover:bg-pine-50">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-pine-800">{cat}</span>
+                  <span className="text-[10.5px] font-semibold text-soft">{perms.filter((p) => draft.permissions.includes(p.id)).length}/{perms.length}</span>
+                </button>
+                <div className={`grid gap-1 ${full ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+                  {perms.map((p) => {
+                    const on = draft.permissions.includes(p.id);
+                    return (
+                      <button key={p.id} onClick={() => togglePerm(p.id)} disabled={!canEditPerms}
+                        className={`flex cursor-pointer items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-all disabled:cursor-not-allowed ${on ? "border-pine-600 bg-pine-50" : "border-mist bg-card hover:border-pine-300"}`}>
+                        <span className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${on ? "border-pine-700 bg-pine-700 text-white" : "border-mist bg-card"}`}>
+                          {on && <X className="hidden" />}<span className={`text-[9px] font-bold ${on ? "" : "text-transparent"}`}>✓</span>
+                        </span>
+                        <span>
+                          <span className="block text-[11.5px] font-semibold leading-tight text-ink">{p.name}</span>
+                          <span className="block text-[10px] leading-snug text-soft">{p.description}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[10.5px] text-soft">{isFull ? "This role has full access to every module." : "Grant only what the role needs — least privilege is enforced everywhere."}</p>
+      </div>
+  );
 
   return (
     <Modal title={draft.id ? `Edit role — ${draft.name}` : "New role"} kicker="Permission collection" onClose={onClose} wide
@@ -202,47 +272,20 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
         </p>
       )}
 
-      <div className="mt-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Permissions — {draft.permissions.length} selected</p>
-          {canEditPerms && basePerms && (
-            <Btn size="sm" variant="ghost" onClick={resetPerms} disabled={isAtDefault} title="Restore the basic permissions for this role (applies when you press Save)">
-              <RotateCcw className="h-3.5 w-3.5" /> Reset permissions
-            </Btn>
-          )}
-        </div>
-        <div className="max-h-[42vh] space-y-3 overflow-y-auto rounded-lg border border-mist p-3">
-          {[...grouped.entries()].map(([cat, perms]) => {
-            const allOn = perms.every((p) => draft.permissions.includes(p.id));
-            return (
-              <div key={cat}>
-                <button onClick={() => toggleAll(cat)} className="mb-1.5 flex w-full cursor-pointer items-center justify-between rounded-md bg-paper px-2 py-1 text-left transition-colors hover:bg-pine-50">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-pine-800">{cat}</span>
-                  <span className="text-[10.5px] font-semibold text-soft">{perms.filter((p) => draft.permissions.includes(p.id)).length}/{perms.length}</span>
-                </button>
-                <div className="grid gap-1 sm:grid-cols-2">
-                  {perms.map((p) => {
-                    const on = draft.permissions.includes(p.id);
-                    return (
-                      <button key={p.id} onClick={() => togglePerm(p.id)} disabled={!canEditPerms}
-                        className={`flex cursor-pointer items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-all disabled:cursor-not-allowed ${on ? "border-pine-600 bg-pine-50" : "border-mist bg-card hover:border-pine-300"}`}>
-                        <span className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${on ? "border-pine-700 bg-pine-700 text-white" : "border-mist bg-card"}`}>
-                          {on && <X className="hidden" />}<span className={`text-[9px] font-bold ${on ? "" : "text-transparent"}`}>✓</span>
-                        </span>
-                        <span>
-                          <span className="block text-[11.5px] font-semibold leading-tight text-ink">{p.name}</span>
-                          <span className="block text-[10px] leading-snug text-soft">{p.description}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-2 text-[10.5px] text-soft">{isFull ? "This role has full access to every module." : "Grant only what the role needs — least privilege is enforced everywhere."}</p>
-      </div>
+      {permsBlock(false)}
+      {permFull && createPortal(
+        <div className="fixed inset-0 z-[300] flex flex-col bg-paper">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mist bg-card px-4 py-3">
+            <p className="text-[13px] font-bold text-ink">{draft.name || "New role"} — Permissions</p>
+            <div className="flex items-center gap-2">
+              <Btn size="sm" variant="ghost" onClick={() => setPermFull(false)}><Minimize2 className="h-3.5 w-3.5" /> Exit full screen</Btn>
+              <Btn size="sm" onClick={onSave}><ShieldCheck className="h-4 w-4" /> Save role</Btn>
+            </div>
+          </div>
+          <div className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto p-4">{permsBlock(true)}</div>
+        </div>,
+        document.body,
+      )}
     </Modal>
   );
 }

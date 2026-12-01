@@ -109,8 +109,22 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
       </PageHead>
       {bulkIdOpen && <BulkIdCardsModal onClose={() => setBulkIdOpen(false)} />}
 
-      <Panel className="anim-rise overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
+      <div className="grid gap-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            { l: "Enrolled", v: studentsQuery.total, c: "from-pine-800 to-pine-600 text-white" },
+            { l: "Grades", v: db.classes.length, c: "from-gold-100 to-gold-100/40 text-ink" },
+            { l: "Boys · this page", v: rows.filter((r) => r.gender === "Male").length, c: "from-pine-100 to-pine-50 text-pine-800" },
+            { l: "Girls · this page", v: rows.filter((r) => r.gender === "Female").length, c: "from-mist to-white text-ink" },
+          ].map((t) => (
+            <div key={t.l} className={`anim-rise rounded-2xl bg-gradient-to-br p-4 shadow-sm ring-1 ring-black/5 ${t.c}`}>
+              <p className="font-display text-[28px] font-extrabold leading-none">{t.v}</p>
+              <p className="mt-1.5 text-[11.5px] font-semibold uppercase tracking-wide opacity-75">{t.l}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-black/5">
           <div className="relative min-w-[200px] flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
             <TextInput value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search name or student ID…" className="!pl-9" />
@@ -126,74 +140,62 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
         </div>
 
         {studentsQuery.isPending && !rows.length ? (
-          <div className="p-3"><SkeletonPanel rows={6} /></div>
+          <Panel className="p-3"><SkeletonPanel rows={6} /></Panel>
         ) : rows.length === 0 ? (
-          <EmptyState icon={<Users className="h-5 w-5" />} title="No students match" body={scoped ? "No students are linked to your account yet." : "Adjust the filters or register a new student."} />
+          <Panel><EmptyState icon={<Users className="h-5 w-5" />} title="No students match" body={scoped ? "No students are linked to your account yet." : "Adjust the filters or register a new student."} /></Panel>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px]">
-              <thead className="border-b border-mist bg-paper/60">
-                <tr>
-                  <th className={thCls()}>Student</th>
-                  <th className={thCls()}>Placement</th>
-                  <th className={`${thCls()} hidden md:table-cell`}>Guardian</th>
-                  <th className={`${thCls()} hidden sm:table-cell`}>Admitted</th>
-                  <th className={thCls()}>Attendance</th>
-                  <th className={thCls()}></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-mist/70">
-                {rows.map((s) => {
-                  const att = attendanceStats(db, s.id);
-                  const g = guardianOfStudent(db, s.id);
-                  return (
-                    <tr key={s.id} onClick={() => nav(profilePath(s.id))} className="cursor-pointer transition-colors hover:bg-pine-50/70">
-                      <td className={tdCls()}>
-                        <span className="flex items-center gap-3">
-                          <Avatar student={s} size={34} />
-                          <span>
-                            <span className="block font-bold text-ink">{fullName(s)}</span>
-                            <span className="font-mono text-[11px] text-soft">{s.regId}</span>
-                          </span>
-                        </span>
-                      </td>
-                      <td className={tdCls()}><Chip tone="pine">{sectionShort(db, s.enrollment!.classId, s.enrollment!.sectionId)}</Chip></td>
-                      <td className={`${tdCls()} hidden text-soft md:table-cell`}>{g ? g.name : s.guardian.father}</td>
-                      <td className={`${tdCls()} hidden text-soft sm:table-cell`}>{fmtDate(s.admission.date)}</td>
-                      <td className={tdCls()}>
-                        <span className="flex items-center gap-2">
-                          {groupsLoaded ? (
-                            <Ring pct={att.pct} size={34} stroke={4} label={`${Math.round(att.pct)}`} color={att.pct >= 90 ? "var(--color-pine-600)" : att.pct >= 75 ? "var(--color-gold-500)" : "var(--color-rust-500)"} />
-                          ) : (
-                            <Skel className="h-[34px] w-[34px] rounded-full" />
-                          )}
-                        </span>
-                      </td>
-                      <td className={`${tdCls()} text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
-                        <span className="inline-flex items-center gap-1">
-                          <Chip tone="gray">View <Eye className="h-3 w-3" /></Chip>
-                          {canDeleteStudent && (
-                            <button
-                              type="button"
-                              onClick={() => removeStudent(s)}
-                              className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"
-                              title={`Delete ${shortName(s)}`}
-                              aria-label={`Delete ${shortName(s)}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {rows.map((s) => {
+              const att = attendanceStats(db, s.id);
+              const g = guardianOfStudent(db, s.id);
+              const female = s.gender === "Female";
+              return (
+                <div key={s.id} onClick={() => nav(profilePath(s.id))}
+                  className="group anim-rise relative cursor-pointer overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 transition-all hover:-translate-y-0.5 hover:shadow-lg">
+                  <div className={`h-16 bg-gradient-to-r ${female ? "from-gold-500 via-gold-400 to-gold-300" : "from-pine-800 via-pine-700 to-pine-500"}`} />
+                  {canDeleteStudent && (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); removeStudent(s); }}
+                      className="absolute right-2 top-2 cursor-pointer rounded-full bg-white/90 p-1.5 text-rust-600 shadow hover:bg-white"
+                      title={`Delete ${shortName(s)}`} aria-label={`Delete ${shortName(s)}`}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <div className="px-5 pb-4">
+                    <div className="-mt-8 flex items-end justify-between">
+                      <span className="rounded-full ring-4 ring-white"><Avatar student={s} size={64} /></span>
+                      <span className="mb-1">
+                        {groupsLoaded ? (
+                          <Ring pct={att.pct} size={42} stroke={4} label={`${Math.round(att.pct)}`} color={att.pct >= 90 ? "var(--color-pine-600)" : att.pct >= 75 ? "var(--color-gold-500)" : "var(--color-rust-500)"} />
+                        ) : (
+                          <Skel className="h-[42px] w-[42px] rounded-full" />
+                        )}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 truncate font-display text-[15.5px] font-bold text-ink">{fullName(s)}</h3>
+                    <p className="font-mono text-[11.5px] text-soft">{s.regId}</p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <Chip tone="pine">{sectionShort(db, s.enrollment!.classId, s.enrollment!.sectionId)}</Chip>
+                      <Chip tone="gray">{s.gender}</Chip>
+                    </div>
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-mist pt-3">
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-wide text-soft">Guardian</p>
+                        <p className="truncate text-[12.5px] font-semibold text-ink">{g ? g.name : s.guardian.father}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-wide text-soft">Admitted</p>
+                        <p className="truncate text-[12.5px] font-semibold text-ink">{fmtDate(s.admission.date)}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
+
         {rows.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mist bg-paper/40 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/5">
             <p className="text-[11px] font-semibold text-soft">{studentsQuery.total} student{studentsQuery.total === 1 ? "" : "s"}</p>
             <div className="flex items-center gap-2">
               <Btn size="sm" variant="ghost" disabled={page <= 0 || studentsQuery.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
@@ -202,7 +204,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
             </div>
           </div>
         )}
-      </Panel>
+      </div>
 
       {regOpen && <RegistrationWizard onClose={() => setRegOpen(false)} onSaved={(id) => nav(`/admin/students/${id}`)} />}
     </div>

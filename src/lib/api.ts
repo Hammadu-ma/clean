@@ -1187,3 +1187,35 @@ export function usePrefetch() {
       }),
   };
 }
+
+/* ---------- staff who are also parents ---------- */
+export interface MyChild {
+  studentId: string; regNo: string; name: string; photoPath: string | null; relation: string;
+  classId: string | null; sectionId: string | null; rollNumber: number | string | null;
+  feesTotal: number; feesPaid: number; present: number; absent: number; excused: number;
+}
+
+/** The signed-in person's linked children (empty when none). Used to show "My children" to staff. */
+export function useMyChildren(enabled = true) {
+  const { yearId } = useAcademicYear();
+  return useQuery({
+    queryKey: ["my-children", yearId] as const,
+    enabled,
+    staleTime: 60_000,
+    queryFn: () => rpc<MyChild[]>("my_children", { p_year_id: yearId }),
+  });
+}
+
+/** Admin: replace the set of students a staff account is a parent of. */
+export async function setStaffChildren(profileId: string, studentIds: string[], relation = "Parent") {
+  await callWrite("set_staff_children", { p_profile: profileId, p_children: studentIds, p_relation: relation });
+}
+
+export interface StaffChild { studentId: string; regNo: string; name: string; relation: string }
+export function useStaffChildren(profileId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["staff-children", profileId] as const,
+    enabled: enabled && !!profileId,
+    queryFn: () => rpc<StaffChild[]>("staff_children", { p_profile: profileId! }),
+  });
+}

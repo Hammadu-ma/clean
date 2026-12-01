@@ -7,6 +7,7 @@ import { hasPermission } from "../rbac";
 import { DAYS } from "../data/seed";
 import { useStaffProfile, type StaffProfile } from "../lib/api";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
+import { StaffChildrenCard } from "./staffChildren";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const money = (v: unknown) => `${n(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
@@ -208,6 +209,7 @@ export function StaffProfilePage() {
                 <p className="text-[12px] text-soft">No login yet. They are on record as a teacher only.</p>
               )}
             </Card>
+            {p.account_id && <StaffChildrenCard accountId={p.account_id} />}
           </div>
         )}
 

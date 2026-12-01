@@ -9,7 +9,7 @@ import { BarChart3,
 } from "lucide-react";
 import { SelectField } from "./pickers";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
-import { useAdminPendingFeePayments } from "./lib/api";
+import { useAdminPendingFeePayments, useMyChildren } from "./lib/api";
 import { useGlobalStaffScan } from "./lib/staffScan";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
 import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
@@ -316,7 +316,11 @@ export function AppShell() {
       seenExtra.add(it.to);
       return true;
     });
-  const groups = extraItems.length ? [...ownGroups, { group: "Additional access", items: extraItems }] : ownGroups;
+  const baseGroups = extraItems.length ? [...ownGroups, { group: "Additional access", items: extraItems }] : ownGroups;
+  // Staff who are also parents get a "My children" link (only when children are linked to them).
+  const myKids = useMyChildren(currentUser.role === "teacher" || currentUser.role === "admin");
+  const familyGroup: NavGroup = { group: "Family", items: [{ to: "/my-children", label: "My children", icon: <HeartHandshake className="h-4 w-4" /> }] };
+  const groups: NavGroup[] = myKids.data?.length ? [...baseGroups, familyGroup] : baseGroups;
 
   const unreadMsgs = totalUnreadMessages(db, currentUser);
   const unreadNotifs = unreadNotifications(db, currentUser);

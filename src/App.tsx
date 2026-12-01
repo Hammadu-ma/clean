@@ -59,6 +59,9 @@ const { StaffAttendancePage, StaffCheckInPage, StaffQrFullscreenPage, StaffScann
 const staffProfile = named(() => import("./pages/staffProfile"));
 const { StaffProfilePage } = staffProfile;
 
+const myChildren = named(() => import("./pages/myChildren"));
+const { MyChildrenPage } = myChildren;
+
 const payroll = named(() => import("./pages/payroll"));
 const { PayrollPage, MyPayslipsPage } = payroll;
 const expenses = named(() => import("./pages/expenses"));
@@ -194,6 +197,7 @@ export default function App() {
             <Route path="/admin/students/dropped" element={<Guard roles={["admin"]} required="students.view permission"><DroppedStudentsPage /></Guard>} />
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
             <Route path="/admin/import-export" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><BulkStudentsPage /></Guard>} />
+            <Route path="/my-children" element={<Guard roles={["admin", "teacher"]} required="A child linked to your account"><MyChildrenPage /></Guard>} />
             <Route path="/admin/staff/:key" element={<Guard roles={["admin", "teacher"]} required="Staff account"><StaffProfilePage /></Guard>} />
             <Route path="/admin/teachers" element={<Navigate to="/admin/staff" replace />} />
             <Route path="/admin/staff" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />

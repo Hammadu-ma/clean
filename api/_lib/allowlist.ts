@@ -778,6 +778,14 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     },
   },
 
+  my_children: { read: true, args: { p_year_id: ID } },
+  staff_children: { read: true, args: { p_profile: { type: "string", maxLength: 64 } } },
+  set_staff_children: {
+    read: false,
+    rateLimit: 60,
+    args: { p_profile: { type: "string", maxLength: 64 }, p_children: { type: "string[]" }, p_relation: { type: "string", optional: true, maxLength: 40 } },
+  },
+
   update_user_account: {
     read: false,
     rateLimit: 60,

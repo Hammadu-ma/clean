@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import QRCode from "qrcode";
 import { ShieldAlert, ShieldCheck, Loader2 } from "lucide-react";
 import { useApp } from "../store";
 import { isSuperAdmin } from "../rbac";
@@ -53,8 +54,12 @@ export function TwoFactorPanel() {
   };
 
   const start = () => run(async () => {
-    const r = await mfaCall<{ factorId: string; qr: string; secret: string }>({ action: "enroll" });
-    setSetup(r); setCode("");
+    const r = await mfaCall<{ factorId: string; uri: string; secret: string }>({
+      action: "enroll",
+      issuer: db.settings.schoolName?.trim() || "Matif Mati Academy",
+    });
+    const qr = await QRCode.toDataURL(r.uri, { margin: 1, width: 360 });
+    setSetup({ factorId: r.factorId, secret: r.secret, qr }); setCode("");
   });
   const confirm = () => run(async () => {
     await mfaCall({ action: "verify-enroll", factorId: setup!.factorId, code });

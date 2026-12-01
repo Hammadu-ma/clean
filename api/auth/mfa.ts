@@ -23,7 +23,7 @@ export const config = { runtime: "edge" };
  * Only role "admin" (which includes Super Admin) can use this.
  */
 
-type Profile = { role: string; full_name: string };
+type Profile = { role: string; full_name: string; username: string };
 
 const CODE_RE = /^\d{6}$/;
 
@@ -52,12 +52,12 @@ export default async function handler(req: Request): Promise<Response> {
   const ctx = await authenticate(req);
   if (!ctx) return fail("unauthenticated", "Session expired. Please sign in again.");
 
-  const body = await readJson<{ action?: string; code?: string; factorId?: string; userId?: string }>(req, 2048);
+  const body = await readJson<{ action?: string; code?: string; factorId?: string; userId?: string; issuer?: string }>(req, 2048);
   if (!body?.action) return fail("invalid_request", "Malformed request.");
 
   const { data: me } = await ctx.db
     .from("profiles")
-    .select("role, full_name")
+    .select("role, full_name, username")
     .eq("id", ctx.userId)
     .maybeSingle<Profile>();
   if (!me || me.role !== "admin") return fail("forbidden", "Two-factor authentication is for administrators.");
@@ -88,12 +88,17 @@ export default async function handler(req: Request): Promise<Response> {
         for (const f of all?.factors ?? []) {
           if (f.status !== "verified") await adminClient().auth.admin.mfa.deleteFactor({ id: f.id, userId: ctx.userId });
         }
-        const { data, error } = await c.auth.mfa.enroll({ factorType: "totp", friendlyName: `school-${Date.now()}` });
+        // Name shown in the authenticator app. Supabase would otherwise use the
+        // site URL (localhost:3000) and the internal login email.
+        const issuer = String(body.issuer ?? "").replace(/[:%\r\n]/g, "").trim().slice(0, 60) || "Matif Mati Academy";
+        const { data, error } = await c.auth.mfa.enroll({ factorType: "totp", issuer, friendlyName: `school-${Date.now()}` });
         if (error || !data) {
           console.error("[mfa] enroll failed:", error?.message);
           return fail("upstream_error", "Could not start setup. Please try again.");
         }
-        return json({ ok: true, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri });
+        const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(me.username)}`;
+        const uri = `otpauth://totp/${label}?secret=${data.totp.secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+        return json({ ok: true, factorId: data.id, secret: data.totp.secret, uri });
       }
 
       case "verify-enroll": {

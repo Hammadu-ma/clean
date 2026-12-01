@@ -2521,25 +2521,34 @@ export function TeachersPage() {
       <div className="grid gap-5">
         {(() => {
           type Row = { key: string; navId?: string; name: string; teaching: boolean; roleLabel: string; sub: string; email: string; phone: string; active: boolean | null; sections: number; subjects: number; teacherId?: string; photo?: string | null };
-          const rows: Row[] = [
-            ...db.teachers.map((t): Row => {
-              const load = db.assignments.filter((x) => x.yearId === yearId && x.teacherId === t.id);
-              const account = db.users.find((u) => u.teacherId === t.id);
-              return {
-                key: t.id, navId: account?.id ?? t.id, name: t.name, teaching: true, roleLabel: "Teacher",
-                sub: t.specialty || "Teacher", email: t.email ?? "", phone: t.phone ?? "",
-                active: account ? account.status === "active" : null,
-                sections: new Set(load.map((x) => x.sectionId)).size, subjects: new Set(load.map((x) => x.subjectId)).size,
-                teacherId: t.id, photo: account ? staffDirT.data?.byId.get(account.id)?.photo_path : null,
-              };
-            }),
-            ...db.users.filter((u) => u.role === "admin" && !u.teacherId).map((u): Row => ({
-              key: u.id, navId: u.id, name: u.name, teaching: false,
-              roleLabel: db.roles.find((r) => r.id === u.roleId)?.name ?? "Staff",
-              sub: db.roles.find((r) => r.id === u.roleId)?.name ?? "Staff", email: u.email ?? "", phone: u.phone ?? "",
-              active: u.status === "active", sections: 0, subjects: 0, photo: staffDirT.data?.byId.get(u.id)?.photo_path,
-            })),
-          ];
+          const dirList = staffDirT.data?.list ?? [];
+          const linked = new Set<string>();
+          const fromDir = dirList.map((m): Row => {
+            const acct = db.users.find((u) => u.id === m.id);
+            const tid = acct?.teacherId ?? db.teachers.find((t) => t.name === m.full_name)?.id;
+            if (tid) linked.add(tid);
+            const t = tid ? db.teachers.find((x) => x.id === tid) : undefined;
+            const load = tid ? db.assignments.filter((x) => x.yearId === yearId && x.teacherId === tid) : [];
+            const teaching = m.role === "teacher" || !!t;
+            return {
+              key: m.id, navId: m.id, name: m.full_name, teaching, roleLabel: m.role_name,
+              sub: m.role_name, email: acct?.email ?? t?.email ?? m.username ?? "", phone: m.phone ?? t?.phone ?? "",
+              active: m.status === "active",
+              sections: new Set(load.map((x) => x.sectionId)).size, subjects: new Set(load.map((x) => x.subjectId)).size,
+              teacherId: tid, photo: m.photo_path,
+            };
+          });
+          // Teacher records that have no login account yet.
+          const noLogin = db.teachers.filter((t) => !linked.has(t.id)).map((t): Row => {
+            const load = db.assignments.filter((x) => x.yearId === yearId && x.teacherId === t.id);
+            return {
+              key: t.id, navId: t.id, name: t.name, teaching: true, roleLabel: "Teacher", sub: t.specialty || "Teacher",
+              email: t.email ?? "", phone: t.phone ?? "", active: null,
+              sections: new Set(load.map((x) => x.sectionId)).size, subjects: new Set(load.map((x) => x.subjectId)).size,
+              teacherId: t.id, photo: null,
+            };
+          });
+          const rows: Row[] = [...fromDir, ...noLogin];
           const q = staffQ.trim().toLowerCase();
           const shown = rows.filter((r) =>
             (staffFilter === "all" || (staffFilter === "teaching" ? r.teaching : !r.teaching)) &&

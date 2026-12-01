@@ -2403,29 +2403,6 @@ export function TeachersPage() {
     email: string;
   } | null>(null);
 
-  // Defaults come from whatever exists in the database — never from fixed ids.
-  const [asg, setAsg] = useState(() => {
-    const c = db.classes[0];
-    return {
-      classId: c?.id ?? "",
-      sectionId: c?.sections[0]?.id ?? "",
-      subjectId: db.subjects[0]?.id ?? "",
-      teacherId: db.teachers[0]?.id ?? "",
-    };
-  });
-  // Data loads after first render; fill any blank (or no-longer-valid) pick
-  // once the real classes / subjects / teachers arrive.
-  useEffect(() => {
-    setAsg((p) => {
-      const cls = db.classes.find((c) => c.id === p.classId) ?? db.classes[0];
-      const sec = cls?.sections.find((x) => x.id === p.sectionId) ?? cls?.sections[0];
-      const sub = db.subjects.find((x) => x.id === p.subjectId) ?? db.subjects[0];
-      const tea = db.teachers.find((x) => x.id === p.teacherId) ?? db.teachers[0];
-      const next = { classId: cls?.id ?? "", sectionId: sec?.id ?? "", subjectId: sub?.id ?? "", teacherId: tea?.id ?? "" };
-      return next.classId === p.classId && next.sectionId === p.sectionId && next.subjectId === p.subjectId && next.teacherId === p.teacherId ? p : next;
-    });
-  }, [db.classes, db.subjects, db.teachers]);
-
   if (
     !hasPermission(db, currentUser, "teachers.view")
   ) {
@@ -2442,15 +2419,6 @@ export function TeachersPage() {
     currentUser,
     "teachers.manage"
   );
-
-  const canManageAssignments = hasPermission(
-    db,
-    currentUser,
-    "academics.manage"
-  );
-
-  const classesInSection =
-    getClass(db, asg.classId)?.sections ?? [];
 
   const saveTeacher = () => {
     if (!editT || !editT.name.trim()) {
@@ -2525,38 +2493,12 @@ export function TeachersPage() {
     toast("Teacher removed.");
   };
 
-  const setAssignment = () => {
-    update((d) => {
-      const existing = d.assignments.find(
-        (a) =>
-          a.yearId === yearId &&
-          a.classId === asg.classId &&
-          a.sectionId === asg.sectionId &&
-          a.subjectId === asg.subjectId
-      );
-
-      if (existing) {
-        existing.teacherId = asg.teacherId;
-      } else {
-        d.assignments.push({
-          id: uid(),
-          yearId,
-          ...asg,
-        });
-      }
-    });
-
-    toast(
-      "Assignment saved — timetables, marks access and communication follow it automatically."
-    );
-  };
-
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead
         kicker="People"
         title="Staff"
-        sub="Everyone who works at the school — teachers and non-teaching staff — plus the subject-assignment board that powers marks access, timetables and communication."
+        sub="Everyone who works at the school — teachers and non-teaching staff."
       >
         {canManageTeachers && (
           <Btn
@@ -2688,178 +2630,6 @@ export function TeachersPage() {
             </Panel>
           );
         })()}
-
-        <Panel className="anim-rise overflow-hidden">
-          <div className="border-b border-mist px-5 py-3.5">
-            <h2 className="font-display text-[15px] font-bold">
-              Teacher–subject assignments
-            </h2>
-
-            <p className="text-[11.5px] text-soft">
-              AY{" "}
-              {
-                db.years.find(
-                  (y) => y.id === yearId
-                )?.name
-              }{" "}
-              · Grade → Section → Subject → Teacher
-            </p>
-          </div>
-
-          {canManageAssignments && (
-            <>
-              <div className="grid grid-cols-2 gap-3 p-5">
-                <Field label="Grade">
-                  <Select
-                    value={asg.classId}
-                    onChange={(e) =>
-                      setAsg((p) => ({
-                        ...p,
-                        classId: e.target.value,
-                        sectionId:
-                          db.classes.find(
-                            (c) =>
-                              c.id ===
-                              e.target.value
-                          )?.sections[0]?.id ??
-                          "",
-                      }))
-                    }
-                  >
-                    {db.classes.map((c) => (
-                      <option
-                        key={c.id}
-                        value={c.id}
-                      >
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-
-                <Field label="Section">
-                  <Select
-                    value={asg.sectionId}
-                    onChange={(e) =>
-                      setAsg((p) => ({
-                        ...p,
-                        sectionId:
-                          e.target.value,
-                      }))
-                    }
-                  >
-                    {classesInSection.map((s) => (
-                      <option
-                        key={s.id}
-                        value={s.id}
-                      >
-                        Section {s.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-
-                <Field label="Subject">
-                  <Select
-                    value={asg.subjectId}
-                    onChange={(e) =>
-                      setAsg((p) => ({
-                        ...p,
-                        subjectId:
-                          e.target.value,
-                      }))
-                    }
-                  >
-                    {db.subjects.map((s) => (
-                      <option
-                        key={s.id}
-                        value={s.id}
-                      >
-                        {s.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-
-                <Field label="Teacher">
-                  <Select
-                    value={asg.teacherId}
-                    onChange={(e) =>
-                      setAsg((p) => ({
-                        ...p,
-                        teacherId:
-                          e.target.value,
-                      }))
-                    }
-                  >
-                    {db.teachers.map((t) => (
-                      <option
-                        key={t.id}
-                        value={t.id}
-                      >
-                        {t.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-
-              <div className="px-5 pb-4">
-                <Btn onClick={setAssignment}>
-                  <BadgeCheck className="h-4 w-4" />
-                  Save assignment
-                </Btn>
-              </div>
-            </>
-          )}
-
-          <div className="max-h-[300px] overflow-y-auto border-t border-mist">
-            <ul className="divide-y divide-mist/70">
-              {db.assignments
-                .filter((a) => a.yearId === yearId)
-                .map((a) => (
-                  <li
-                    key={a.id}
-                    className="flex items-center gap-2 px-5 py-2 text-[12px]"
-                  >
-                    <span
-                      className="h-4 w-1 rounded-full"
-                      style={{
-                        background:
-                          getSubject(db, a.subjectId)
-                            ?.color,
-                      }}
-                    />
-                    <span className="font-bold text-ink">
-                      {sectionShort(
-                        db,
-                        a.classId,
-                        a.sectionId
-                      )}
-                    </span>
-                    <span className="text-soft">
-                      ·{" "}
-                      {
-                        getSubject(
-                          db,
-                          a.subjectId
-                        )?.name
-                      }
-                    </span>
-                    <span className="ml-auto font-semibold text-pine-800">
-                      {
-                        db.teachers.find(
-                          (t) =>
-                            t.id ===
-                            a.teacherId
-                        )?.name
-                      }
-                    </span>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        </Panel>
       </div>
 
       {editT && canManageTeachers && (

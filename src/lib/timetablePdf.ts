@@ -14,11 +14,11 @@ export interface TimetableSheet {
 export interface TimetableMeta { schoolName: string; motto: string; year: string; logo: PdfLogo | null; lang: Lang; schoolColors?: boolean }
 
 const L = {
-  en: { title: "CLASS TIMETABLE", cls: "Class", year: "Academic year", period: "Period", subject: "Subject", teacher: "Teacher", weekly: "Per week", director: "Director", head: "Academic Head", stamp: "Stamp", issued: "Issued",
+  en: { title: "CLASS TIMETABLE", cls: "Class", year: "Academic year", period: "Period", subject: "Subject", teacher: "Teacher", weekly: "Per week", director: "Director", head: "Academic Head", issued: "Issued",
     days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
-  om: { title: "SAGANTAA SA'AATII", cls: "Kutaa", year: "Waggaa barnootaa", period: "Wayitii", subject: "Gosa barnootaa", teacher: "Barsiisaa", weekly: "Torbanitti", director: "Daarektara", head: "Itti gaafatamaa Barnootaa", stamp: "Chaappaa", issued: "Guyyaa",
+  om: { title: "SAGANTAA SA'AATII", cls: "Kutaa", year: "Waggaa barnootaa", period: "Wayitii", subject: "Gosa barnootaa", teacher: "Barsiisaa", weekly: "Torbanitti", director: "Daarektara", head: "Itti gaafatamaa Barnootaa", issued: "Guyyaa",
     days: ["Wiixata", "Kibxata", "Roobii", "Kamisa", "Jimaata", "Sanbata", "Dilbata"] },
-  am: { title: "የክፍል ጊዜ ሰሌዳ", cls: "ክፍል", year: "የትምህርት ዘመን", period: "ክፍለ ጊዜ", subject: "የትምህርት ዓይነት", teacher: "መምህር", weekly: "በሳምንት", director: "ርዕሰ መምህር", head: "የትምህርት ክፍል ኃላፊ", stamp: "ማህተም", issued: "የተሰጠበት ቀን",
+  am: { title: "የክፍል ጊዜ ሰሌዳ", cls: "ክፍል", year: "የትምህርት ዘመን", period: "ክፍለ ጊዜ", subject: "የትምህርት ዓይነት", teacher: "መምህር", weekly: "በሳምንት", director: "ርዕሰ መምህር", head: "የትምህርት ክፍል ኃላፊ", issued: "የተሰጠበት ቀን",
     days: ["ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ", "እሑድ"] },
 } as const;
 
@@ -161,15 +161,12 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
     }
   }
 
-  // Signatures, stamp, issue date
+  // Signatures (space between them is left blank for the stamp), issue date
   const sy = H - 17;
   [[t.director, M], [t.head, W - M - 75]].forEach(([label, x]) => {
     line(x as number, sy, (x as number) + 75, sy, T.ink, 0.3);
     text(label as string, (x as number) + 37.5, sy + 4, 3.2, { bold: true, maxW: 75 });
   });
-  g.setLineDash([1.2, 1.2]); g.strokeStyle = T.mist; g.lineWidth = 0.3;
-  g.beginPath(); g.arc(W / 2, H - 17, 11, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-  text(t.stamp, W / 2, H - 17, 3, { color: T.soft });
   text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: T.soft, align: "right" });
   return canvas;
 }

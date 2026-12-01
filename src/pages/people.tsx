@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck, Baby, BookOpen, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
-  FileText as Notebook, Mail, Phone, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
+  FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
 } from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
 import {
@@ -2602,93 +2602,90 @@ export function TeachersPage() {
           const shown = rows.filter((r) =>
             (staffFilter === "all" || (staffFilter === "teaching" ? r.teaching : !r.teaching)) &&
             (!q || `${r.name} ${r.sub} ${r.email} ${r.phone} ${r.roleLabel}`.toLowerCase().includes(q)));
-          const nTeach = rows.filter((r) => r.teaching).length;
-          const nActive = rows.filter((r) => r.active).length;
-          const tiles = [
-            { l: "Total staff", v: rows.length, c: "from-pine-800 to-pine-600 text-white" },
-            { l: "Teaching", v: nTeach, c: "from-pine-100 to-pine-50 text-pine-800" },
-            { l: "Non-teaching", v: rows.length - nTeach, c: "from-gold-100 to-gold-100/40 text-ink" },
-            { l: "Active logins", v: nActive, c: "from-mist to-white text-ink" },
-          ];
           return (
-            <>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {tiles.map((t) => (
-                  <div key={t.l} className={`anim-rise rounded-2xl bg-gradient-to-br p-4 shadow-sm ring-1 ring-black/5 ${t.c}`}>
-                    <p className="font-display text-[28px] font-extrabold leading-none">{t.v}</p>
-                    <p className="mt-1.5 text-[11.5px] font-semibold uppercase tracking-wide opacity-75">{t.l}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-black/5">
-                <div className="flex gap-1 rounded-full bg-mist p-1">
-                  {([["all", "All", rows.length], ["teaching", "Teaching", nTeach], ["other", "Non-teaching", rows.length - nTeach]] as const).map(([k, l, n]) => (
-                    <button key={k} onClick={() => setStaffFilter(k)}
-                      className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all ${staffFilter === k ? "bg-pine-800 text-white shadow" : "text-soft hover:text-ink"}`}>
-                      {l} <span className="opacity-60">{n}</span>
-                    </button>
-                  ))}
+            <Panel className="anim-rise overflow-hidden">
+              <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+                  <TextInput value={staffQ} onChange={(e) => setStaffQ(e.target.value)} placeholder="Search name, role, email or phone…" className="!pl-9" />
                 </div>
-                <div className="relative ml-auto min-w-[160px] flex-1 sm:max-w-xs">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" />
-                  <input value={staffQ} onChange={(e) => setStaffQ(e.target.value)} placeholder="Search name, subject, email…"
-                    className="w-full rounded-full border border-mist bg-white py-2 pl-9 pr-3 text-[12.5px] outline-none focus:border-pine-400" />
-                </div>
+                <Select value={staffFilter} onChange={(e) => setStaffFilter(e.target.value as "all" | "teaching" | "other")} className="!w-44">
+                  <option value="all">All staff</option>
+                  <option value="teaching">Teaching</option>
+                  <option value="other">Non-teaching</option>
+                </Select>
               </div>
 
               {shown.length === 0 ? (
-                <Panel className="p-10 text-center text-[13px] text-soft">No staff match your search.</Panel>
+                <EmptyState icon={<Users className="h-5 w-5" />} title="No staff match" body="Adjust the search or filter." />
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {shown.map((r) => {
-                    const canOpen = canOpenStaffProfile(db, currentUser, r.navId);
-                    const dbT = r.teacherId ? db.teachers.find((x) => x.id === r.teacherId) : undefined;
-                    return (
-                      <div key={r.key}
-                        onClick={canOpen ? () => navTeacher(`/admin/staff/${r.navId}`) : undefined}
-                        title={canOpen ? "Open staff profile" : undefined}
-                        className={`group anim-rise relative overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 transition-all ${canOpen ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-lg" : ""}`}>
-                        <div className={`h-16 bg-gradient-to-r ${r.teaching ? "from-pine-800 via-pine-700 to-pine-500" : "from-gold-500 via-gold-400 to-gold-300"}`} />
-                        {canManageTeachers && dbT && (
-                          <div className="absolute right-2 top-2 flex gap-1" onClick={(e) => e.stopPropagation()}>
-                            <button aria-label="Edit" onClick={() => setEditT({ id: dbT.id, name: dbT.name, specialty: dbT.specialty ?? "", phone: dbT.phone ?? "", email: dbT.email ?? "" })}
-                              className="cursor-pointer rounded-full bg-white/90 p-1.5 text-pine-800 shadow hover:bg-white"><Pencil className="h-3.5 w-3.5" /></button>
-                            <button aria-label="Remove" onClick={() => removeTeacher(dbT.id)}
-                              className="cursor-pointer rounded-full bg-white/90 p-1.5 text-rust-600 shadow hover:bg-white"><Trash2 className="h-3.5 w-3.5" /></button>
-                          </div>
-                        )}
-                        <div className="px-5 pb-4">
-                          <div className="-mt-8 flex items-end justify-between">
-                            <span className="rounded-full ring-4 ring-white">
-                              <StaffAvatar id={r.navId ?? r.key} name={r.name} role={r.teaching ? "teacher" : "admin"} photoKey={r.photo} size={64} />
-                            </span>
-                            <span className={`mb-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold ${r.active === null ? "bg-mist text-soft" : r.active ? "bg-pine-100 text-pine-800" : "bg-rust-100 text-rust-600"}`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${r.active === null ? "bg-soft" : r.active ? "bg-pine-600" : "bg-rust-600"}`} />
-                              {r.active === null ? "No login" : r.active ? "Active" : "Disabled"}
-                            </span>
-                          </div>
-                          <h3 className="mt-3 truncate font-display text-[15.5px] font-bold text-ink">{r.name}</h3>
-                          <p className="truncate text-[12.5px] font-medium text-pine-700">{r.sub}</p>
-                          <div className="mt-3 space-y-1.5 text-[12px] text-soft">
-                            <p className="flex items-center gap-2 truncate"><Mail className="h-3.5 w-3.5 shrink-0" />{r.email || "—"}</p>
-                            <p className="flex items-center gap-2 truncate"><Phone className="h-3.5 w-3.5 shrink-0" />{r.phone || "—"}</p>
-                          </div>
-                          {r.teaching ? (
-                            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-mist pt-3 text-center">
-                              <div><p className="font-display text-[17px] font-extrabold text-ink">{r.sections}</p><p className="text-[10.5px] font-semibold uppercase tracking-wide text-soft">Sections</p></div>
-                              <div><p className="font-display text-[17px] font-extrabold text-ink">{r.subjects}</p><p className="text-[10.5px] font-semibold uppercase tracking-wide text-soft">Subjects</p></div>
-                            </div>
-                          ) : (
-                            <div className="mt-4 border-t border-mist pt-3"><Chip tone="gray">{r.roleLabel}</Chip></div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px]">
+                    <thead className="border-b border-mist bg-paper/60">
+                      <tr>
+                        <th className={thCls()}>Staff</th>
+                        <th className={thCls()}>Role</th>
+                        <th className={`${thCls()} hidden md:table-cell`}>Contact</th>
+                        <th className={`${thCls()} hidden sm:table-cell`}>Teaching load</th>
+                        <th className={thCls()}>Status</th>
+                        <th className={thCls()}></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-mist/70">
+                      {shown.map((r) => {
+                        const canOpen = canOpenStaffProfile(db, currentUser, r.navId);
+                        const dbT = r.teacherId ? db.teachers.find((x) => x.id === r.teacherId) : undefined;
+                        return (
+                          <tr key={r.key} onClick={canOpen ? () => navTeacher(`/admin/staff/${r.navId}`) : undefined}
+                            className={`transition-colors hover:bg-pine-50/70 ${canOpen ? "cursor-pointer" : ""}`}>
+                            <td className={tdCls()}>
+                              <span className="flex items-center gap-3">
+                                <StaffAvatar id={r.navId ?? r.key} name={r.name} role={r.teaching ? "teacher" : "admin"} photoKey={r.photo} size={34} />
+                                <span className="min-w-0">
+                                  <span className="block font-bold text-ink">{r.name}</span>
+                                  <span className="block truncate font-mono text-[11px] text-soft">{r.email || "—"}</span>
+                                </span>
+                              </span>
+                            </td>
+                            <td className={tdCls()}>
+                              <Chip tone={r.teaching ? "pine" : "gray"}>{r.sub}</Chip>
+                            </td>
+                            <td className={`${tdCls()} hidden text-soft md:table-cell`}>{r.phone || "—"}</td>
+                            <td className={`${tdCls()} hidden text-soft sm:table-cell`}>
+                              {r.teaching ? `${r.sections} section${r.sections === 1 ? "" : "s"} · ${r.subjects} subject${r.subjects === 1 ? "" : "s"}` : "—"}
+                            </td>
+                            <td className={tdCls()}>
+                              <Chip tone={r.active === null ? "gray" : r.active ? "pine" : "rust"}>
+                                {r.active === null ? "No login" : r.active ? "Active" : "Disabled"}
+                              </Chip>
+                            </td>
+                            <td className={`${tdCls()} text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
+                              <span className="inline-flex items-center gap-1">
+                                {canOpen && <Chip tone="gray">View <Eye className="h-3 w-3" /></Chip>}
+                                {canManageTeachers && dbT && (
+                                  <>
+                                    <button type="button" aria-label="Edit" title="Edit"
+                                      onClick={() => setEditT({ id: dbT.id, name: dbT.name, specialty: dbT.specialty ?? "", phone: dbT.phone ?? "", email: dbT.email ?? "" })}
+                                      className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-pine-100 hover:text-pine-800"><Pencil className="h-3.5 w-3.5" /></button>
+                                    <button type="button" aria-label="Remove" title="Remove" onClick={() => removeTeacher(dbT.id)}
+                                      className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                                  </>
+                                )}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
-            </>
+              {shown.length > 0 && (
+                <div className="border-t border-mist bg-paper/40 px-4 py-3">
+                  <p className="text-[11px] font-semibold text-soft">{shown.length} staff member{shown.length === 1 ? "" : "s"}</p>
+                </div>
+              )}
+            </Panel>
           );
         })()}
 

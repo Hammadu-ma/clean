@@ -24,6 +24,7 @@ import { AccessDenied } from "./Auth";
 import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
 import { AddLoginsModal } from "./addLogins";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
+import { canOpenStaffProfile } from "./staffProfile";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
 import { changeUserPassword, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
@@ -2595,9 +2596,9 @@ export function TeachersPage() {
               return (
                 <li
                   key={t.id}
-                  className="group flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors hover:bg-pine-50/50"
-                  title="Open staff profile"
-                  onClick={() => navTeacher(`/admin/staff/${account?.id ?? t.id}`)}
+                  className={`group flex items-center gap-3 px-5 py-3 transition-colors ${canOpenStaffProfile(db, currentUser, account?.id) ? "cursor-pointer hover:bg-pine-50/50" : ""}`}
+                  title={canOpenStaffProfile(db, currentUser, account?.id) ? "Open staff profile" : undefined}
+                  onClick={canOpenStaffProfile(db, currentUser, account?.id) ? () => navTeacher(`/admin/staff/${account?.id ?? t.id}`) : undefined}
                 >
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pine-800 font-display text-[12px] font-bold text-white">
                     {t.name
@@ -4265,9 +4266,9 @@ export function UsersPage() {
                 >
                   <td className={tdCls()}>
                     <span
-                      className={`flex items-center gap-3 ${u.role === "admin" || u.role === "teacher" ? "cursor-pointer" : ""}`}
-                      title={u.role === "admin" || u.role === "teacher" ? "Open staff profile" : undefined}
-                      onClick={u.role === "admin" || u.role === "teacher" ? () => navStaff(`/admin/staff/${u.id}`) : undefined}
+                      className={`flex items-center gap-3 ${(u.role === "admin" || u.role === "teacher") && canOpenStaffProfile(db, currentUser, u.id) ? "cursor-pointer" : ""}`}
+                      title={(u.role === "admin" || u.role === "teacher") && canOpenStaffProfile(db, currentUser, u.id) ? "Open staff profile" : undefined}
+                      onClick={(u.role === "admin" || u.role === "teacher") && canOpenStaffProfile(db, currentUser, u.id) ? () => navStaff(`/admin/staff/${u.id}`) : undefined}
                     >
                       {u.role === "admin" || u.role === "teacher" ? (
                         <StaffAvatar id={u.id} name={u.name} role={u.role} photoKey={staffDir.data?.byId.get(u.id)?.photo_path} size={34} />

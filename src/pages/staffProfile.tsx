@@ -58,6 +58,14 @@ function Tile({ label, value, tone = "pine", sub }: { label: string; value: Reac
   );
 }
 
+/** Staff profiles hold sensitive information: only people with a staff_profile.* permission (Super Admin by
+ *  default), or the person themself, can open one. The server re-checks every section. */
+export function canOpenStaffProfile(db: Parameters<typeof hasPermission>[0], user: Parameters<typeof hasPermission>[1], targetAccountId?: string | null) {
+  if (!user) return false;
+  if (targetAccountId && targetAccountId === user.id) return true;
+  return ["overview", "attendance", "payroll", "library", "store", "activity"].some((x) => hasPermission(db, user, `staff_profile.${x}`));
+}
+
 /** One staff member: a teacher (with or without a login) or any other staff account. The server returns only the
  *  sections this viewer may see (`access`), and only those tabs are shown. */
 export function StaffProfilePage() {
@@ -101,7 +109,7 @@ export function StaffProfilePage() {
   const stripCols = strip.length >= 4 ? "sm:grid-cols-4" : strip.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
 
   const tabs = [
-    { id: "overview", label: "Overview", icon: <UserRound className="h-3.5 w-3.5" /> },
+    ...(ac.overview ? [{ id: "overview", label: "Overview", icon: <UserRound className="h-3.5 w-3.5" /> }] : []),
     ...(d.teaching ? [{ id: "teaching", label: "Teaching", icon: <Layers className="h-3.5 w-3.5" /> }] : []),
     ...(att ? [{ id: "attendance", label: "Attendance", icon: <CalendarCheck2 className="h-3.5 w-3.5" /> }] : []),
     ...(d.payroll ? [{ id: "payroll", label: "Payroll", icon: <Wallet className="h-3.5 w-3.5" /> }] : []),
@@ -109,7 +117,7 @@ export function StaffProfilePage() {
     ...(d.store ? [{ id: "store", label: "Store", icon: <Package className="h-3.5 w-3.5" /> }] : []),
     ...(d.activity ? [{ id: "activity", label: "Activity", icon: <Activity className="h-3.5 w-3.5" /> }] : []),
   ];
-  const active = tabs.some((t) => t.id === tab) ? tab : "overview";
+  const active = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id ?? "";
 
   /* timetable grid: periods down the side, weekdays across */
   const sched = d.teaching?.schedule ?? [];
@@ -148,7 +156,7 @@ export function StaffProfilePage() {
         )}
       </Panel>
 
-      <div className="anim-rise mt-4"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
+      {tabs.length > 1 && <div className="anim-rise mt-4"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>}
 
       {!ac.has_account && (
         <p className="anim-rise mt-4 flex items-start gap-2 rounded-xl border border-gold-200 bg-gold-100/60 px-4 py-3 text-[12.5px] text-ink">
@@ -162,8 +170,8 @@ export function StaffProfilePage() {
           <div className="grid gap-4 md:grid-cols-3">
             <Card title="Contact">
               <dl className="space-y-2.5 text-[13px]">
-                <Detail label="Phone">{ac.contact ? p.phone : "Hidden"}</Detail>
-                <Detail label="Email">{ac.contact ? p.email : "Hidden"}</Detail>
+                <Detail label="Phone">{ac.overview ? p.phone : "Hidden"}</Detail>
+                <Detail label="Email">{ac.overview ? p.email : "Hidden"}</Detail>
               </dl>
             </Card>
             <Card title="Position">

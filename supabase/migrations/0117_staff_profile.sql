@@ -1,32 +1,57 @@
-/* 0117 — get_staff_profile(p_key): everything about one staff member in a single call.
+/* ===========================================================================
+   0117 — staff profile (teachers and other staff)
+   ---------------------------------------------------------------------------
+   get_staff_profile(p_key) returns everything the staff profile page shows in
+   ONE call. p_key is a login-account id (uuid) or a teacher-record id (text),
+   so teachers who have no login yet still get a profile.
 
-   This function was already applied to the live database on 2026-11-29 as the migration
-   "staff_profile" but was never committed to the repo. This file records it so the repo and
-   the database match. It is safe to run again (create or replace; same result).
+   SENSITIVE BY DEFAULT: every section needs its own permission, and by default
+   only the Super Admin role (all permissions) holds them. Grant per role in
+   Roles & permissions (category "Staff profiles"):
 
-   p_key is an account id (uuid) or a teacher id, so a teacher with no login can be opened too.
-   Each section is returned only if the caller may see it, and `access` says which:
-     contact    : self, admin, teachers.manage, users.manage   (email and phone)
-     attendance : self, staff_attendance.manage
-     payroll    : payroll.manage, or self with payroll.view_self (bank number is always masked)
-     library    : self, library.manage
-     store      : self, store.manage
-     activity   : audit.view
-   Everyone else needs teachers.view or users.manage to open a profile at all. */
+     staff_profile.overview    contact, classes, timetable, homework, account status
+     staff_profile.attendance  attendance (last 30 days)
+     staff_profile.payroll     salary, bank (masked), payslips (paid only unless payroll.manage)
+     staff_profile.library     staff library borrowing
+     staff_profile.store       store borrowings
+     staff_profile.activity    recent audit activity
 
-CREATE OR REPLACE FUNCTION public.get_staff_profile(p_key text)
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
+   A person always sees their OWN attendance, library and store records, and their
+   own paid payslips (payroll.view_self). Someone with none of the permissions
+   (and not looking at themself) cannot open a staff profile at all; someone with
+   only one (e.g. library) sees just a minimal header plus that one section.
+   Sections the viewer may not see come back null and the page hides them.
+   Already applied to the live database (migrations "staff_profile" then "staff_profile_permissions");
+   this file is the record of the FINAL state, so re-running it is safe and does not loosen anything.
+   Read-only function; permissions and grants use on-conflict-do-nothing.
+   =========================================================================== */
+insert into public.permissions (id, name, description, category) values
+  ('staff_profile.overview',   'Staff profile: overview',   'Open staff profiles and see contact details, classes, timetable and account status.', 'Staff profiles'),
+  ('staff_profile.attendance', 'Staff profile: attendance', 'See a staff member''s attendance on their profile.',                               'Staff profiles'),
+  ('staff_profile.payroll',    'Staff profile: payroll',    'See a staff member''s salary, bank (masked) and payslips on their profile.',         'Staff profiles'),
+  ('staff_profile.library',    'Staff profile: library',    'See what a staff member has borrowed from the library.',                             'Staff profiles'),
+  ('staff_profile.store',      'Staff profile: store',      'See what a staff member has borrowed from the store.',                               'Staff profiles'),
+  ('staff_profile.activity',   'Staff profile: activity',   'See a staff member''s recent activity from the audit log.',                          'Staff profiles')
+on conflict (id) do nothing;
+
+-- Super Admin (all permissions) already has everything. Only the roles that run the library / store
+-- get the matching section; nobody else gets any by default.
+insert into public.role_permissions (role_def_id, permission_id)
+select r.id, 'staff_profile.library' from public.role_defs r where r.name = 'Record Officer'
+on conflict do nothing;
+insert into public.role_permissions (role_def_id, permission_id)
+select r.id, 'staff_profile.store' from public.role_defs r
+where r.id = 'admin' or exists (select 1 from public.role_permissions rp where rp.role_def_id = r.id and rp.permission_id = 'store.manage')
+on conflict do nothing;
+
+create or replace function public.get_staff_profile(p_key text)
+returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
 declare
   me uuid := auth.uid();
   prof public.profiles%rowtype;
   tch public.teachers%rowtype;
   self boolean := false;
-  adm boolean := public.is_admin();
-  can_contact boolean; can_att boolean; can_pay boolean; can_lib boolean; can_store boolean; can_act boolean;
+  can_over boolean; can_att boolean; can_pay boolean; can_lib boolean; can_store boolean; can_act boolean;
   yr text := public.current_year_id()::text;
   today date := public._store_today();
   lo date := public._store_today() - 29;
@@ -35,6 +60,7 @@ declare
 begin
   if me is null then raise exception 'not authenticated' using errcode = '42501'; end if;
 
+  -- resolve the key: account uuid first, then a teacher-record id
   if p_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     select * into prof from public.profiles where id = p_key::uuid and role in ('admin', 'teacher');
   end if;
@@ -47,16 +73,15 @@ begin
   end if;
 
   self := prof.id is not null and prof.id = me;
-  if not (self or adm or public.has_perm('teachers.view') or public.has_perm('users.manage')) then
+  can_over  := self or public.has_perm('staff_profile.overview');
+  can_att   := prof.id is not null and (self or public.has_perm('staff_profile.attendance'));
+  can_pay   := prof.id is not null and (public.has_perm('staff_profile.payroll') or (self and public.has_perm('payroll.view_self')));
+  can_lib   := prof.id is not null and (self or public.has_perm('staff_profile.library'));
+  can_store := prof.id is not null and (self or public.has_perm('staff_profile.store'));
+  can_act   := prof.id is not null and public.has_perm('staff_profile.activity');
+  if not (can_over or can_att or can_pay or can_lib or can_store or can_act) then
     raise exception 'You do not have permission to view staff profiles.' using errcode = '42501';
   end if;
-
-  can_contact := self or adm or public.has_perm('teachers.manage') or public.has_perm('users.manage');
-  can_att     := prof.id is not null and (self or public.has_perm('staff_attendance.manage'));
-  can_pay     := prof.id is not null and (public.has_perm('payroll.manage') or (self and public.has_perm('payroll.view_self')));
-  can_lib     := prof.id is not null and (self or public.has_perm('library.manage'));
-  can_store   := prof.id is not null and (self or public.has_perm('store.manage'));
-  can_act     := prof.id is not null and public.has_perm('audit.view');
 
   person := jsonb_build_object(
     'account_id', prof.id, 'teacher_id', tch.id,
@@ -65,14 +90,15 @@ begin
     'role_name', coalesce((select rd.name from public.role_defs rd where rd.id = prof.role_def_id), initcap(coalesce(prof.role, 'teacher'))),
     'status', prof.status, 'staff_no', prof.staff_no, 'photo_path', prof.photo_path,
     'specialty', tch.specialty,
-    'email', case when can_contact then coalesce(nullif(prof.email, ''), tch.email) end,
-    'phone', case when can_contact then coalesce(nullif(prof.phone, ''), tch.phone) end,
-    'joined', prof.created_at,
-    'last_seen', case when prof.id is not null and (adm or public.has_perm('users.manage'))
+    'email', case when can_over then coalesce(nullif(prof.email, ''), tch.email) end,
+    'phone', case when can_over then coalesce(nullif(prof.phone, ''), tch.phone) end,
+    'joined', case when can_over then prof.created_at end,
+    'last_seen', case when can_over and prof.id is not null
                       then (select max(ds.last_active_at) from public.device_sessions ds where ds.user_id = prof.id) end,
     'self', self);
 
-  if tch.id is not null then
+  -- classes, timetable and homework (needs a teacher record)
+  if can_over and tch.id is not null then
     teaching := jsonb_build_object(
       'assignments', coalesce((
         select jsonb_agg(jsonb_build_object(
@@ -193,9 +219,9 @@ begin
 
   return jsonb_build_object(
     'person', person, 'teaching', teaching, 'attendance', att, 'payroll', pay, 'library', lib, 'store', sto, 'activity', act,
-    'access', jsonb_build_object('contact', can_contact, 'attendance', can_att, 'payroll', can_pay, 'library', can_lib,
+    'access', jsonb_build_object('overview', can_over, 'attendance', can_att, 'payroll', can_pay, 'library', can_lib,
                                  'store', can_store, 'activity', can_act, 'has_account', prof.id is not null));
-end $function$;
+end $$;
 
 revoke execute on function public.get_staff_profile(text) from public, anon;
 grant execute on function public.get_staff_profile(text) to authenticated;

@@ -25,6 +25,8 @@ import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/b
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
 import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
 import { printPdf } from "../lib/printPdf";
+import { downloadTimetablePdf, type TimetableSheet } from "../lib/timetablePdf";
+import { getLang } from "../lib/i18n";
 import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl } from "../lib/storage";
 import { buildCertificateReportPdf, buildCertificateReportsPdf, type CertData } from "../lib/reportCertificatePdf";
@@ -1465,6 +1467,7 @@ export function TimetablePage() {
   const [editCell, setEditCell] = useState<{ day: number; period: number } | null>(null);
   const [editDays, setEditDays] = useState(false);
   const [editPeriods, setEditPeriods] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const activeDays = [...(db.settings.workingDays?.length ? db.settings.workingDays : [0, 1, 2, 3, 4])].sort((a, b) => a - b);
   const activePeriods = [...(db.settings.periods?.length ? db.settings.periods : DEFAULT_PERIODS)].sort((a, b) => a.period - b.period);
@@ -1477,11 +1480,48 @@ export function TimetablePage() {
   const removedDays = db.timetable.filter((t) => t.classId === classId && t.sectionId === sectionId && !activeDays.includes(t.day));
   const removedPeriods = db.timetable.filter((t) => t.classId === classId && t.sectionId === sectionId && !activePeriodNums.has(t.period));
 
+  const year = db.years.find((y) => y.active);
+  const sheetFor = (cId: string, sId: string): TimetableSheet => {
+    const c = getClass(db, cId);
+    return {
+      title: `${c?.name ?? ""} · ${c?.sections.find((s) => s.id === sId)?.name ?? ""}`,
+      days: activeDays,
+      periods: activePeriods,
+      cell: (day, period) => {
+        const e = db.timetable.find((t) => t.classId === cId && t.sectionId === sId && t.day === day && t.period === period);
+        const subj = e ? getSubject(db, e.subjectId) : null;
+        if (!e || !subj) return null;
+        return { subject: subj.name, color: subj.color, room: e.room, teacher: teacherFor(db, year?.id ?? "", cId, sId, e.subjectId)?.name ?? "" };
+      },
+    };
+  };
+  const exportPdf = async (all: boolean) => {
+    const pairs = all
+      ? db.classes.flatMap((c) => c.sections.map((s) => [c.id, s.id])).filter(([c, s]) => db.timetable.some((t) => t.classId === c && t.sectionId === s))
+      : [[classId, sectionId]];
+    if (!pairs.length) { toast("No timetable to export yet."); return; }
+    setExporting(true);
+    try {
+      const sheets = pairs.map(([c, s]) => sheetFor(c, s));
+      const name = all ? "all-classes" : sheets[0].title.replace(/[\\/:*?"<>|·\s]+/g, "-");
+      await downloadTimetablePdf(sheets, {
+        schoolName: db.settings.schoolName, motto: db.settings.motto, year: year?.name ?? "",
+        logo: await loadSchoolLogo(db.settings), lang: getLang(),
+      }, `timetable-${name}.pdf`);
+    } catch {
+      toast("Could not create the PDF. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead kicker="Academics" title="Timetable" sub={`One grid per class & section — ${activeDays.map((d) => WEEKDAYS[d]).join(", ")}, ${activePeriods.length} periods a day.`}>
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => setClassId(e.target.value)}>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false)}><FileDown className="h-4 w-4" /> {exporting ? "Preparing…" : "PDF"}</Btn>
+        {canManage && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(true)}><FileDown className="h-4 w-4" /> All classes PDF</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setEditDays(true)}><CalendarRange className="h-4 w-4" /> Working days</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Periods</Btn>}
       </PageHead>

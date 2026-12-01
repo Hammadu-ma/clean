@@ -1,0 +1,152 @@
+import type { Lang } from "./i18n";
+import type { PdfLogo } from "./pdfLogo";
+
+/** Timetable PDF. Pages are drawn on a canvas so the browser shapes Ethiopic text
+ *  (jsPDF's built-in fonts can't), then placed on A4 landscape pages. */
+
+export interface TimetableCell { subject: string; teacher: string; room: string; color: string }
+export interface TimetableSheet {
+  title: string; // "Grade 5 · A"
+  days: number[]; // 0 = Monday
+  periods: { period: number; time: string }[];
+  cell: (day: number, period: number) => TimetableCell | null;
+}
+export interface TimetableMeta { schoolName: string; motto: string; year: string; logo: PdfLogo | null; lang: Lang }
+
+const L = {
+  en: { title: "CLASS TIMETABLE", cls: "Class", year: "Academic year", period: "Period", subject: "Subject", teacher: "Teacher", weekly: "Per week", director: "Director", head: "Academic Head", stamp: "Stamp", issued: "Issued",
+    days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
+  om: { title: "SAGANTAA SA'AATII", cls: "Kutaa", year: "Waggaa barnootaa", period: "Wayitii", subject: "Gosa barnootaa", teacher: "Barsiisaa", weekly: "Torbanitti", director: "Daarektara", head: "Itti gaafatamaa Barnootaa", stamp: "Chaappaa", issued: "Guyyaa",
+    days: ["Wiixata", "Kibxata", "Roobii", "Kamisa", "Jimaata", "Sanbata", "Dilbata"] },
+  am: { title: "የክፍል ጊዜ ሰሌዳ", cls: "ክፍል", year: "የትምህርት ዘመን", period: "ክፍለ ጊዜ", subject: "የትምህርት ዓይነት", teacher: "መምህር", weekly: "በሳምንት", director: "ርዕሰ መምህር", head: "የትምህርት ክፍል ኃላፊ", stamp: "ማህተም", issued: "የተሰጠበት ቀን",
+    days: ["ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ", "እሑድ"] },
+} as const;
+
+const C = { pine: "#16352a", gold: "#eeb73f", ink: "#1b2620", soft: "#5d6b62", mist: "#c9d2c6", paper: "#f3f5f0" };
+const FONT = `"Noto Sans Ethiopic","Noto Sans",Nyala,"Segoe UI",Roboto,Arial,sans-serif`;
+const W = 297, H = 210, M = 10, PX = 8; // page in mm, canvas pixels per mm
+
+export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: CanvasImageSource | null): HTMLCanvasElement {
+  const t = L[m.lang];
+  const canvas = document.createElement("canvas");
+  canvas.width = W * PX; canvas.height = H * PX;
+  const g = canvas.getContext("2d")!;
+  g.scale(PX, PX);
+  g.textBaseline = "middle";
+  const rect = (x: number, y: number, w: number, h: number, fill: string) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string = C.mist, width = 0.25) => {
+    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  };
+  /** Text shrinks to fit maxW, so long names are never clipped. */
+  const text = (str: string, x: number, y: number, size: number, o: { color?: string; bold?: boolean; align?: CanvasTextAlign; maxW?: number } = {}) => {
+    const set = (px: number) => { g.font = `${o.bold ? 700 : 400} ${px}px ${FONT}`; };
+    set(size);
+    const width = g.measureText(str).width;
+    if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
+    g.fillStyle = o.color ?? C.ink; g.textAlign = o.align ?? "center";
+    g.fillText(str, x, y);
+  };
+
+  rect(0, 0, W, H, "#ffffff");
+
+  // Letterhead
+  if (logo && m.logo) {
+    const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
+    g.drawImage(logo, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
+  }
+  text(m.schoolName || "School", W / 2, 12, 7, { bold: true, color: C.pine, maxW: W - 70 });
+  if (m.motto) text(m.motto, W / 2, 19, 3.4, { color: C.soft, maxW: W - 70 });
+  line(M, 31, W - M, 31, C.pine, 0.8);
+  line(M, 32.4, W - M, 32.4, C.gold, 0.5);
+  text(t.title, W / 2, 38, 5, { bold: true });
+  text(`${t.cls}: ${s.title}`, M, 38, 3.8, { bold: true, align: "left", maxW: 90 });
+  text(`${t.year}: ${m.year}`, W - M, 38, 3.8, { bold: true, align: "right", maxW: 90 });
+
+  // Subject summary (measured first so the grid can use the remaining height)
+  const summary = new Map<string, TimetableCell & { n: number }>();
+  for (const p of s.periods) for (const d of s.days) {
+    const c = s.cell(d, p.period);
+    if (!c) continue;
+    const key = `${c.subject}|${c.teacher}`;
+    summary.set(key, { ...c, n: (summary.get(key)?.n ?? 0) + 1 });
+  }
+  const items = [...summary.values()];
+  const perCol = Math.ceil(items.length / 3);
+  const rowS = Math.min(4.4, 32 / Math.max(perCol, 1));
+  const summaryH = items.length ? 5.5 + perCol * rowS : 0;
+
+  // Grid
+  const top = 44, bottom = H - 30 - summaryH - 3;
+  const gw = W - M * 2, firstW = 28, headH = 9;
+  const colW = (gw - firstW) / s.days.length;
+  const rowH = Math.min(18, (bottom - top - headH) / s.periods.length);
+  const gridH = headH + rowH * s.periods.length;
+  rect(M, top, gw, headH, C.pine);
+  text(t.period, M + firstW / 2, top + headH / 2, 3.5, { bold: true, color: "#ffffff", maxW: firstW - 3 });
+  s.days.forEach((d, i) => text(t.days[d], M + firstW + colW * (i + 0.5), top + headH / 2, 3.8, { bold: true, color: "#ffffff", maxW: colW - 3 }));
+  s.periods.forEach((p, r) => {
+    const y = top + headH + rowH * r;
+    if (r % 2) rect(M, y, gw, rowH, C.paper);
+    text(`P${p.period}`, M + firstW / 2, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true });
+    text(p.time, M + firstW / 2, y + rowH * 0.7, Math.min(3, rowH * 0.24), { color: C.soft, maxW: firstW - 3 });
+    s.days.forEach((d, i) => {
+      const x = M + firstW + colW * i, cx = x + colW / 2;
+      const c = s.cell(d, p.period);
+      if (!c) return text("—", cx, y + rowH / 2, 3.2, { color: C.soft });
+      rect(x + 0.6, y + 0.8, 1.2, rowH - 1.6, c.color);
+      text(c.subject, cx, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true, maxW: colW - 6 });
+      text([c.teacher, c.room].filter(Boolean).join(" · "), cx, y + rowH * 0.72, Math.min(2.8, rowH * 0.22), { color: C.soft, maxW: colW - 6 });
+    });
+    line(M, y + rowH, M + gw, y + rowH);
+  });
+  line(M, top, M, top + gridH);
+  for (let i = 0; i <= s.days.length; i++) line(M + firstW + colW * i, top, M + firstW + colW * i, top + gridH);
+
+  // Summary in three columns
+  if (items.length) {
+    const y0 = top + gridH + 5, blockW = gw / 3;
+    for (let col = 0; col < Math.ceil(items.length / perCol); col++) {
+      const x = M + blockW * col;
+      text(t.subject, x + 3, y0, 2.8, { bold: true, color: C.pine, align: "left", maxW: 34 });
+      text(t.teacher, x + 40, y0, 2.8, { bold: true, color: C.pine, align: "left", maxW: 34 });
+      text(t.weekly, x + blockW - 5, y0, 2.8, { bold: true, color: C.pine, align: "right", maxW: 16 });
+      line(x, y0 + 2.4, x + blockW - 4, y0 + 2.4, C.pine, 0.3);
+      items.slice(col * perCol, (col + 1) * perCol).forEach((it, r) => {
+        const y = y0 + 3 + rowS * (r + 0.5), size = Math.min(2.8, rowS * 0.7);
+        rect(x, y - 1, 1.8, 2, it.color);
+        text(it.subject, x + 3, y, size, { align: "left", maxW: 35 });
+        text(it.teacher, x + 40, y, size, { align: "left", maxW: blockW - 56 });
+        text(String(it.n), x + blockW - 5, y, size, { align: "right" });
+      });
+    }
+  }
+
+  // Signatures, stamp, issue date
+  const sy = H - 17;
+  [[t.director, M], [t.head, W - M - 75]].forEach(([label, x]) => {
+    line(x as number, sy, (x as number) + 75, sy, C.ink, 0.3);
+    text(label as string, (x as number) + 37.5, sy + 4, 3.2, { bold: true, maxW: 75 });
+  });
+  g.setLineDash([1.2, 1.2]); g.strokeStyle = C.mist; g.lineWidth = 0.3;
+  g.beginPath(); g.arc(W / 2, H - 17, 11, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  text(t.stamp, W / 2, H - 17, 3, { color: C.soft });
+  text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: C.soft, align: "right" });
+  return canvas;
+}
+
+export async function downloadTimetablePdf(sheets: TimetableSheet[], meta: TimetableMeta, fileName: string): Promise<void> {
+  const { jsPDF } = await import("jspdf");
+  let logo: HTMLImageElement | null = null;
+  if (meta.logo) {
+    const img = new Image();
+    img.src = meta.logo.dataUrl;
+    try { await img.decode(); logo = img; } catch { /* export without logo */ }
+  }
+  await document.fonts?.ready;
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
+  sheets.forEach((s, i) => {
+    if (i) doc.addPage();
+    doc.addImage(renderTimetablePage(s, meta, logo).toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, H);
+  });
+  doc.save(fileName);
+}

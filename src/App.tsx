@@ -206,7 +206,7 @@ export default function App() {
             <Route path="/admin/marks-import" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><BulkMarksPage /></Guard>} />
             <Route path="/admin/assignments" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="assignments.view permission"><AssignmentsPage /></Guard>} />
             <Route path="/admin/homework" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="homework.view permission"><HomeworkPage /></Guard>} />
-            <Route path="/admin/reports" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="results.view permission"><ReportsPage /></Guard>} />
+            <Route path="/admin/reports" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="reports.view permission"><ReportsPage /></Guard>} />
             <Route path="/admin/staff-attendance" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.manage permission"><StaffAttendancePage /></Guard>} />
             <Route path="/check-in" element={<Guard roles={["admin", "teacher"]} required="staff_attendance.checkin permission"><StaffCheckInPage /></Guard>} />
             <Route path="/admin/payment-analysis" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentAnalysisPage /></Guard>} />

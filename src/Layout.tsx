@@ -66,7 +66,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/marks-import", label: "Marks import", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "exams.view" },
         { to: "/admin/assignments", label: "Assignments", icon: <ClipboardList className="h-4 w-4" />, perm: "assignments.view" },
         { to: "/admin/homework", label: "Homework", icon: <PenLine className="h-4 w-4" />, perm: "homework.view" },
-        { to: "/admin/reports", label: "Reports", icon: <FileBarChart2 className="h-4 w-4" />, perm: "results.view" },
+        { to: "/admin/reports", label: "Reports", icon: <FileBarChart2 className="h-4 w-4" />, perm: "reports.view" },
       ],
     },
     {

@@ -2644,8 +2644,8 @@ export function ReportsPage() {
   const rosterQuery = useStudents({ classId: classId || undefined, sectionId: sectionId || undefined, search: q, page, pageSize: 50 });
 
   if (role === "student" || role === "guardian") return <ReportCardViewer />;
-  if (!hasPermission(db, currentUser, "results.view")) {
-    return <AccessDenied required="results.view" reason="You don't have permission to view results." />;
+  if (!hasPermission(db, currentUser, "reports.view")) {
+    return <AccessDenied required="reports.view" reason="You don't have permission to view reports." />;
   }
 
   const roster = rosterQuery.rows.map((r) => studentRowToStudent(r));

@@ -101,6 +101,13 @@ export default async function handler(req: Request): Promise<Response> {
     const { data, error } = await auth.auth.signInWithPassword({ email, password });
 
     let session = data?.session ?? null;
+    // A wrong password is a 400 from Supabase. A 5xx / network failure means
+    // Supabase itself is struggling, and telling the person their password is
+    // wrong then sends them off to reset a perfectly good one.
+    if (error && ((error.status ?? 0) >= 500 || /fetch|network|timeout/i.test(error.message ?? ""))) {
+      console.error("[login] auth service unavailable:", { status: error.status, message: error.message });
+      return fail("upstream_error", "Sign-in service is temporarily unavailable. Please try again in a moment.");
+    }
     if (error || !session || !data.user) {
       // The client only ever sees GENERIC. The real reason goes to the
       // function log so "wrong password" can be told apart from "Database

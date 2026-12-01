@@ -138,7 +138,21 @@ export default async function handler(req: Request): Promise<Response> {
         if (v.error) return fail("invalid_request", "That code isn't right or has expired.");
         const { error } = await c.auth.mfa.unenroll({ factorId });
         if (error) return fail("upstream_error", "Could not turn off 2FA. Please try again.");
-        return json({ ok: true });
+        // Verifying a code rotates this session's tokens, which makes the ones in
+        // the browser's cookies stale. Hand the browser the new ones, otherwise
+        // the very next request is a 401 and the person is signed out.
+        const { data: s } = await c.auth.getSession();
+        if (!s.session) return json({ ok: true });
+        const csrf = newCsrfToken();
+        return withCookies(
+          json({ ok: true, csrfToken: csrf }),
+          sessionCookies(
+            { accessToken: s.session.access_token, refreshToken: s.session.refresh_token },
+            csrf,
+            { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
+            s.session.expires_in ?? 3600
+          )
+        );
       }
 
       case "admins":

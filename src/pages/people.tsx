@@ -26,7 +26,7 @@ import { AddLoginsModal } from "./addLogins";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
 import { canOpenStaffProfile } from "./staffProfile";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
-import { changeUserPassword, createUserAccount, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
+import { changeUserPassword, createUserAccount, updateUserAccount, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
@@ -2448,6 +2448,9 @@ export function TeachersPage() {
 
   const [editT, setEditT] = useState<{
     id?: string;
+    acctId?: string;
+    acctRole?: "admin" | "teacher";
+    status?: "active" | "disabled";
     kind?: "teacher" | "staff";
     name: string;
     specialty: string;
@@ -2470,10 +2473,10 @@ export function TeachersPage() {
     setPhotoFile(null);
     setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return null; });
   }, [editT]);
-  const editAcctId = editT?.id
+  const editAcctId = editT?.acctId ?? (editT?.id
     ? db.users.find((u) => u.teacherId === editT.id)?.id
       ?? staffDirT.data?.list.find((m) => m.full_name === db.teachers.find((t) => t.id === editT.id)?.name)?.id
-    : undefined;
+    : undefined);
   const editAcctPhoto = editAcctId ? staffDirT.data?.byId.get(editAcctId)?.photo_path : null;
 
   const uploadPhotoFor = async (userId: string, file: File) => {
@@ -2563,7 +2566,37 @@ export function TeachersPage() {
     }
   };
 
+  const saveAccountEdit = async () => {
+    if (!editT?.acctId) return;
+    const name = editT.name.trim();
+    if (!name) { toast("Name is required.", "warn"); return; }
+    setSavingStaff(true);
+    try {
+      await updateUserAccount({
+        id: editT.acctId, full_name: name, phone: editT.phone.trim(),
+        ...(editT.email.trim() ? { email: editT.email.trim() } : {}),
+        ...(editT.roleId ? { role_def_id: editT.roleId } : {}),
+        ...(editT.status ? { status: editT.status } : {}),
+      });
+      if (editT.id) {
+        await update((d) => {
+          const t = d.teachers.find((x) => x.id === editT.id);
+          if (t) { t.name = name; t.specialty = editT.specialty.trim(); t.phone = editT.phone.trim(); t.email = editT.email.trim(); }
+        });
+      }
+      await reconnect();
+      await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+      toast("Staff member updated.");
+      setEditT(null);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "warn");
+    } finally {
+      setSavingStaff(false);
+    }
+  };
+
   const saveTeacher = () => {
+    if (editT?.acctId) { void saveAccountEdit(); return; }
     if (editT && !editT.id && editT.kind === "staff") { void saveStaffAccount(); return; }
     if (!editT || !editT.name.trim()) {
       toast("Teacher name is required.", "warn");
@@ -2668,7 +2701,7 @@ export function TeachersPage() {
 
       <div className="grid gap-5">
         {(() => {
-          type Row = { key: string; navId?: string; name: string; teaching: boolean; roleLabel: string; sub: string; email: string; phone: string; active: boolean | null; sections: number; subjects: number; teacherId?: string; photo?: string | null };
+          type Row = { acctId?: string; roleId?: string; acctRole?: "admin" | "teacher"; username?: string; key: string; navId?: string; name: string; teaching: boolean; roleLabel: string; sub: string; email: string; phone: string; active: boolean | null; sections: number; subjects: number; teacherId?: string; photo?: string | null };
           const dirList = staffDirT.data?.list ?? [];
           const linked = new Set<string>();
           const fromDir = dirList.map((m): Row => {
@@ -2680,7 +2713,9 @@ export function TeachersPage() {
             const teaching = m.role === "teacher" || !!t;
             return {
               key: m.id, navId: m.id, name: m.full_name, teaching, roleLabel: m.role_name,
-              sub: m.role_name, email: acct?.email ?? t?.email ?? m.username ?? "", phone: m.phone ?? t?.phone ?? "",
+              acctId: m.id, acctRole: m.role, username: m.username,
+              roleId: acct?.roleId ?? db.roles.find((x) => x.name === m.role_name)?.id,
+              sub: m.role_name, email: acct?.email ?? t?.email ?? "", phone: m.phone ?? t?.phone ?? "",
               active: m.status === "active",
               sections: new Set(load.map((x) => x.sectionId)).size, subjects: new Set(load.map((x) => x.subjectId)).size,
               teacherId: tid, photo: m.photo_path,
@@ -2742,7 +2777,7 @@ export function TeachersPage() {
                                 <StaffAvatar id={r.navId ?? r.key} name={r.name} role={r.teaching ? "teacher" : "admin"} photoKey={r.photo} size={34} />
                                 <span className="min-w-0">
                                   <span className="block font-bold text-ink">{r.name}</span>
-                                  <span className="block truncate font-mono text-[11px] text-soft">{r.email || "—"}</span>
+                                  <span className="block truncate font-mono text-[11px] text-soft">{r.email || r.username || "—"}</span>
                                 </span>
                               </span>
                             </td>
@@ -2761,13 +2796,19 @@ export function TeachersPage() {
                             <td className={`${tdCls()} text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
                               <span className="inline-flex items-center gap-1">
                                 {canOpen && <Chip tone="gray">View <Eye className="h-3 w-3" /></Chip>}
-                                {canManageTeachers && dbT && (
+                                {canManageTeachers && (
                                   <>
                                     <button type="button" aria-label="Edit" title="Edit"
-                                      onClick={() => setEditT({ id: dbT.id, name: dbT.name, specialty: dbT.specialty ?? "", phone: dbT.phone ?? "", email: dbT.email ?? "" })}
+                                      onClick={() => setEditT({
+                                        id: dbT?.id, acctId: r.acctId, acctRole: r.acctRole, status: r.active === false ? "disabled" : "active",
+                                        kind: r.teaching ? "teacher" : "staff", name: r.name, specialty: dbT?.specialty ?? "",
+                                        phone: r.phone, email: r.email, roleId: r.roleId ?? "",
+                                      })}
                                       className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-pine-100 hover:text-pine-800"><Pencil className="h-3.5 w-3.5" /></button>
-                                    <button type="button" aria-label="Remove" title="Remove" onClick={() => removeTeacher(dbT.id)}
-                                      className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                                    {dbT && (
+                                      <button type="button" aria-label="Remove" title="Remove" onClick={() => removeTeacher(dbT.id)}
+                                        className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                                    )}
                                   </>
                                 )}
                               </span>
@@ -2792,8 +2833,8 @@ export function TeachersPage() {
       {editT && canManageTeachers && (
         <Modal
           title={
-            editT.id
-              ? "Edit teacher"
+            editT.id || editT.acctId
+              ? "Edit staff"
               : "Add staff"
           }
           kicker="People"
@@ -2818,7 +2859,7 @@ export function TeachersPage() {
               preview={photoPreview}
               existing={editAcctId && editAcctPhoto ? <StaffAvatar id={editAcctId} name={editT.name || "Staff"} role="teacher" photoKey={editAcctPhoto} size={112} /> : null}
               busy={photoBusyT || savingStaff}
-              locked={!editT.id && (editT.kind ?? "teacher") === "teacher"
+              locked={!editT.id && !editT.acctId && (editT.kind ?? "teacher") === "teacher"
                 ? "Photos are saved on a login account — after adding the teacher, give them a login to add a photo."
                 : editT.id && !editAcctId
                   ? "This teacher has no login yet. Add a login first, then you can upload a photo."
@@ -2826,7 +2867,7 @@ export function TeachersPage() {
               onPick={(f) => void pickStaffPhoto(f)}
               onRemove={() => void removeStaffPhotoT()}
             />
-            {!editT.id && (
+            {!editT.id && !editT.acctId && (
               <Field label="Type" required className="sm:col-span-2">
                 <Select
                   value={editT.kind ?? "teacher"}
@@ -2854,7 +2895,7 @@ export function TeachersPage() {
               />
             </Field>
 
-            {(editT.id || (editT.kind ?? "teacher") === "teacher") ? (
+            {(editT.id || (!editT.acctId && (editT.kind ?? "teacher") === "teacher")) && (
               <Field label="Specialty">
                 <TextInput
                   value={editT.specialty}
@@ -2867,11 +2908,21 @@ export function TeachersPage() {
                   }
                 />
               </Field>
-            ) : (
+            )}
+            {(editT.acctId || (!editT.id && editT.kind === "staff")) && (
               <Field label="Role" required>
                 <Select value={editT.roleId ?? ""} onChange={(e) => setEditT({ ...editT, roleId: e.target.value })}>
                   <option value="">Choose a role…</option>
-                  {staffRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  {(editT.acctId ? db.roles.filter((r) => r.status === "active" && r.appliesTo.includes(editT.acctRole ?? "admin")) : staffRoles)
+                    .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </Select>
+              </Field>
+            )}
+            {editT.acctId && (
+              <Field label="Status">
+                <Select value={editT.status ?? "active"} onChange={(e) => setEditT({ ...editT, status: e.target.value as "active" | "disabled" })}>
+                  <option value="active">Active</option>
+                  <option value="disabled">Disabled (can't sign in)</option>
                 </Select>
               </Field>
             )}
@@ -2905,7 +2956,7 @@ export function TeachersPage() {
             </Field>
           </div>
 
-          {!editT.id && editT.kind === "staff" ? (
+          {!editT.id && !editT.acctId && editT.kind === "staff" ? (
             <div className="mt-4 grid gap-4 border-t border-mist pt-4 sm:grid-cols-2">
               <Field label="Username" required>
                 <TextInput value={editT.username ?? ""} onChange={(e) => setEditT({ ...editT, username: e.target.value })} placeholder="e.g. ahmed.ali" autoComplete="off" />

@@ -26,7 +26,7 @@ import { AddLoginsModal } from "./addLogins";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
 import { canOpenStaffProfile } from "./staffProfile";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
-import { changeUserPassword, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
+import { changeUserPassword, createUserAccount, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
 import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
@@ -2387,8 +2387,9 @@ function EditStudentModal({
 
 /* ================= teachers + central assignment board (admin) ================= */
 export function TeachersPage() {
-  const { db, currentUser, yearId, update, toast } =
+  const { db, currentUser, yearId, update, toast, reconnect } =
     useApp();
+  const qcStaff = useQueryClient();
   const confirm = useConfirm();
   const navTeacher = useNavigate();
   const [staffFilter, setStaffFilter] = useState<"all" | "teaching" | "other">("all");
@@ -2397,11 +2398,17 @@ export function TeachersPage() {
 
   const [editT, setEditT] = useState<{
     id?: string;
+    kind?: "teacher" | "staff";
     name: string;
     specialty: string;
     phone: string;
     email: string;
+    roleId?: string;
+    username?: string;
+    password?: string;
   } | null>(null);
+  const [savingStaff, setSavingStaff] = useState(false);
+  const staffRoles = db.roles.filter((r) => r.status === "active" && r.appliesTo.includes("admin"));
 
   if (
     !hasPermission(db, currentUser, "teachers.view")
@@ -2420,7 +2427,34 @@ export function TeachersPage() {
     "teachers.manage"
   );
 
+  const saveStaffAccount = async () => {
+    if (!editT) return;
+    const name = editT.name.trim();
+    const un = (editT.username ?? "").trim().toLowerCase();
+    if (!name) { toast("Name is required.", "warn"); return; }
+    if (!editT.roleId) { toast("Choose a role for this staff member.", "warn"); return; }
+    if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(un)) { toast("Username: 3-64 letters, numbers, dot, underscore or hyphen.", "warn"); return; }
+    if ((editT.password ?? "").length < 6) { toast("Password must be at least 6 characters.", "warn"); return; }
+    if (db.users.some((u) => u.username.toLowerCase() === un)) { toast(`Username "${un}" is already taken.`, "warn"); return; }
+    setSavingStaff(true);
+    try {
+      await createUserAccount({
+        username: un, password: editT.password ?? "", fullName: name, role: "admin", roleDefId: editT.roleId,
+        phone: editT.phone.trim() || null, email: editT.email.trim() || null,
+      });
+      await reconnect();
+      await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+      toast("Staff member added.");
+      setEditT(null);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "warn");
+    } finally {
+      setSavingStaff(false);
+    }
+  };
+
   const saveTeacher = () => {
+    if (editT && !editT.id && editT.kind === "staff") { void saveStaffAccount(); return; }
     if (!editT || !editT.name.trim()) {
       toast("Teacher name is required.", "warn");
       return;
@@ -2450,7 +2484,7 @@ export function TeachersPage() {
     toast(
       editT.id
         ? "Teacher updated."
-        : "Teacher added — assign them subjects below."
+        : "Teacher added."
     );
 
     setEditT(null);
@@ -2505,15 +2539,19 @@ export function TeachersPage() {
             variant="gold"
             onClick={() =>
               setEditT({
+                kind: "teacher",
                 name: "",
                 specialty: "",
                 phone: "",
                 email: "",
+                roleId: "",
+                username: "",
+                password: "",
               })
             }
           >
             <Plus className="h-4 w-4" />
-            Add teacher
+            Add staff
           </Btn>
         )}
       </PageHead>
@@ -2646,7 +2684,7 @@ export function TeachersPage() {
           title={
             editT.id
               ? "Edit teacher"
-              : "Add teacher"
+              : "Add staff"
           }
           kicker="People"
           onClose={() => setEditT(null)}
@@ -2658,13 +2696,24 @@ export function TeachersPage() {
               >
                 Cancel
               </Btn>
-              <Btn onClick={saveTeacher}>
+              <Btn onClick={saveTeacher} busy={savingStaff} disabled={savingStaff}>
                 Save
               </Btn>
             </>
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
+            {!editT.id && (
+              <Field label="Type" required className="sm:col-span-2">
+                <Select
+                  value={editT.kind ?? "teacher"}
+                  onChange={(e) => setEditT({ ...editT, kind: e.target.value as "teacher" | "staff" })}
+                >
+                  <option value="teacher">Teacher</option>
+                  <option value="staff">Staff (non-teaching)</option>
+                </Select>
+              </Field>
+            )}
             <Field
               label="Name"
               required
@@ -2682,18 +2731,27 @@ export function TeachersPage() {
               />
             </Field>
 
-            <Field label="Specialty">
-              <TextInput
-                value={editT.specialty}
-                onChange={(e) =>
-                  setEditT({
-                    ...editT,
-                    specialty:
-                      e.target.value,
-                  })
-                }
-              />
-            </Field>
+            {(editT.id || (editT.kind ?? "teacher") === "teacher") ? (
+              <Field label="Specialty">
+                <TextInput
+                  value={editT.specialty}
+                  onChange={(e) =>
+                    setEditT({
+                      ...editT,
+                      specialty:
+                        e.target.value,
+                    })
+                  }
+                />
+              </Field>
+            ) : (
+              <Field label="Role" required>
+                <Select value={editT.roleId ?? ""} onChange={(e) => setEditT({ ...editT, roleId: e.target.value })}>
+                  <option value="">Choose a role…</option>
+                  {staffRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </Select>
+              </Field>
+            )}
 
             <Field label="Phone">
               <TextInput
@@ -2724,11 +2782,21 @@ export function TeachersPage() {
             </Field>
           </div>
 
-          <p className="mt-3 text-[11px] text-soft">
-            Give them a login on the Users & roles page —
-            their access will follow the assignment board
-            above.
-          </p>
+          {!editT.id && editT.kind === "staff" ? (
+            <div className="mt-4 grid gap-4 border-t border-mist pt-4 sm:grid-cols-2">
+              <Field label="Username" required>
+                <TextInput value={editT.username ?? ""} onChange={(e) => setEditT({ ...editT, username: e.target.value })} placeholder="e.g. ahmed.ali" autoComplete="off" />
+              </Field>
+              <Field label="Password" required>
+                <TextInput value={editT.password ?? ""} onChange={(e) => setEditT({ ...editT, password: e.target.value })} placeholder="At least 6 characters" autoComplete="new-password" />
+              </Field>
+              <p className="text-[11px] text-soft sm:col-span-2">Non-teaching staff sign in with this login. Their access follows the role you choose.</p>
+            </div>
+          ) : (
+            <p className="mt-3 text-[11px] text-soft">
+              Give them a login from Users &amp; roles → Add logins.
+            </p>
+          )}
         </Modal>
       )}
     </div>

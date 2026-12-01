@@ -74,6 +74,9 @@ export default async function handler(req: Request): Promise<Response> {
       // Wrong service-role key, missing table, or RLS/grants problem. Server
       // log only; the client still gets the generic message below.
       console.error("[login] profile lookup failed:", profileError.code, profileError.message);
+      // This is the server failing to reach its own database (paused project,
+      // wrong service-role key), not a wrong password.
+      return fail("upstream_error", "Sign-in service is temporarily unavailable. Please try again in a moment.");
     }
 
     if (profile && profile.status !== "active") {

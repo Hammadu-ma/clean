@@ -5058,26 +5058,6 @@ export function ProfilePage() {
               </dd>
             </div>
           </dl>
-
-          {u.role === "admin" && (
-            <div className="mt-4 rounded-lg bg-paper p-3">
-              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-soft">
-                <KeyRound className="h-3.5 w-3.5" />
-                Administrative access
-              </p>
-
-              <ul className="space-y-1 text-[12px] text-soft">
-                <li>
-                  · Every record and
-                  setting in the school
-                </li>
-                <li>
-                  · User accounts, roles
-                  and statuses
-                </li>
-              </ul>
-            </div>
-          )}
         </Panel>
 
         <Panel className="anim-rise p-5 md:col-span-3">
@@ -5090,13 +5070,6 @@ export function ProfilePage() {
             <h2 className="font-display text-[15px] font-bold">
               Account settings
             </h2>
-
-            <p className="mt-0.5 text-[11.5px] text-soft">
-              Update your username and password.
-              Passwords are changed directly in the
-              authentication system and are never
-              stored in your profile.
-            </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field

@@ -125,7 +125,6 @@ function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings |
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700"><Clock className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-ink">{t("Check-in times")}</p>
-          <p className="text-[12.5px] leading-snug text-soft">{t("Staff can scan from the start time. Scans up to the on-time end are Present; scans in the late range are marked Late. Outside these times scanning is rejected and the QR code is hidden. Leave all empty for no limit. Each day starts fresh at midnight.")}</p>
         </div>
       </div>
 

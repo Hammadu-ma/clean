@@ -87,7 +87,7 @@ export function StaffProfilePage() {
   const latest = d.payroll?.payslips?.[0];
   const accountId = p.account_id;
   // Opened from the Store page (or by a store/library manager without staff rights): show only what they borrowed.
-  const borrowingOnly = params.get("focus") === "borrowing" || !!ac.limited;
+  const borrowingOnly = params.get("focus") === "borrowing";
   const canCard = !borrowingOnly && !!accountId && (hasPermission(db, currentUser, "users.manage") || currentUser?.id === accountId);
 
   /* figures shown in the strip under the header: the most useful four this viewer can see */
@@ -109,7 +109,7 @@ export function StaffProfilePage() {
         ...(d.library ? [{ id: "library", label: "Library", icon: <BookOpen className="h-3.5 w-3.5" /> }] : []),
       ]
     : [
-    { id: "overview", label: "Overview", icon: <UserRound className="h-3.5 w-3.5" /> },
+    ...(ac.overview ? [{ id: "overview", label: "Overview", icon: <UserRound className="h-3.5 w-3.5" /> }] : []),
     ...(d.teaching ? [{ id: "teaching", label: "Teaching", icon: <Layers className="h-3.5 w-3.5" /> }] : []),
     ...(att ? [{ id: "attendance", label: "Attendance", icon: <CalendarCheck2 className="h-3.5 w-3.5" /> }] : []),
     ...(d.payroll ? [{ id: "payroll", label: "Payroll", icon: <Wallet className="h-3.5 w-3.5" /> }] : []),
@@ -158,10 +158,10 @@ export function StaffProfilePage() {
 
       {tabs.length > 0 && <div className="anim-rise mt-4"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>}
 
-      {borrowingOnly && !ac.limited && (
+      {borrowingOnly && (
         <p className="anim-rise mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mist bg-paper px-4 py-2.5 text-[12.5px] text-soft">
           <span>Showing only what this person has borrowed from the store and library.</span>
-          <Btn size="sm" variant="soft" onClick={() => setParams({})}>Open full profile</Btn>
+          {(ac.overview || !!att || !!d.payroll || !!d.activity || !!d.teaching) && <Btn size="sm" variant="soft" onClick={() => setParams({})}>Open full profile</Btn>}
         </p>
       )}
 
@@ -181,8 +181,8 @@ export function StaffProfilePage() {
           <div className="grid gap-4 md:grid-cols-3">
             <Card title="Contact">
               <dl className="space-y-2.5 text-[13px]">
-                <Detail label="Phone">{ac.contact ? p.phone : "Hidden"}</Detail>
-                <Detail label="Email">{ac.contact ? p.email : "Hidden"}</Detail>
+                <Detail label="Phone">{p.phone}</Detail>
+                <Detail label="Email">{p.email}</Detail>
               </dl>
             </Card>
             <Card title="Position">

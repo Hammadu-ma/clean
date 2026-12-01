@@ -11,7 +11,7 @@ export interface TimetableSheet {
   periods: { period: number; time: string }[];
   cell: (day: number, period: number) => TimetableCell | null;
 }
-export interface TimetableMeta { schoolName: string; motto: string; year: string; logo: PdfLogo | null; lang: Lang }
+export interface TimetableMeta { schoolName: string; motto: string; year: string; logo: PdfLogo | null; lang: Lang; schoolColors?: boolean }
 
 const L = {
   en: { title: "CLASS TIMETABLE", cls: "Class", year: "Academic year", period: "Period", subject: "Subject", teacher: "Teacher", weekly: "Per week", director: "Director", head: "Academic Head", stamp: "Stamp", issued: "Issued",
@@ -26,15 +26,55 @@ const C = { pine: "#16352a", gold: "#eeb73f", ink: "#1b2620", soft: "#5d6b62", m
 const FONT = `"Noto Sans Ethiopic","Noto Sans",Nyala,"Segoe UI",Roboto,Arial,sans-serif`;
 const W = 297, H = 210, M = 10, PX = 8; // page in mm, canvas pixels per mm
 
+function hsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (!d) return [0, 0, l];
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+
+/** Picks the logo's strongest colour (and a second one if it has it). Lightness is fixed so
+ *  white header text stays readable. Null for black/white/grey logos. */
+export function logoTheme(logo: CanvasImageSource): typeof C | null {
+  const n = 64, c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d")!;
+  g.drawImage(logo, 0, 0, n, n);
+  const px = g.getImageData(0, 0, n, n).data;
+  const bins = Array.from({ length: 24 }, () => ({ n: 0, h: 0, s: 0 }));
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 200) continue;
+    const [h, s, l] = hsl(px[i], px[i + 1], px[i + 2]);
+    if (s < 0.25 || l < 0.1 || l > 0.9) continue;
+    const bin = bins[Math.floor(h / 15) % 24];
+    bin.n++; bin.h += h; bin.s += s;
+  }
+  const ranked = bins.filter((b) => b.n > 12).sort((a, b) => b.n - a.n).map((b) => ({ h: b.h / b.n, s: b.s / b.n }));
+  const main = ranked[0];
+  if (!main) return null;
+  const second = ranked.find((b) => Math.min(Math.abs(b.h - main.h), 360 - Math.abs(b.h - main.h)) > 40);
+  const col = (h: number, s: number, l: number) => `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${l}%)`;
+  const s = Math.min(main.s, 0.75);
+  return {
+    ...C,
+    pine: col(main.h, s, 22),
+    gold: second ? col(second.h, Math.min(second.s, 0.85), 52) : col(main.h, s, 55),
+    mist: col(main.h, 0.18, 82),
+    paper: col(main.h, 0.3, 96),
+  };
+}
+
 export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: CanvasImageSource | null): HTMLCanvasElement {
   const t = L[m.lang];
+  const T = (m.schoolColors && logo ? logoTheme(logo) : null) ?? C;
   const canvas = document.createElement("canvas");
   canvas.width = W * PX; canvas.height = H * PX;
   const g = canvas.getContext("2d")!;
   g.scale(PX, PX);
   g.textBaseline = "middle";
   const rect = (x: number, y: number, w: number, h: number, fill: string) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
-  const line = (x1: number, y1: number, x2: number, y2: number, color: string = C.mist, width = 0.25) => {
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string = T.mist, width = 0.25) => {
     g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
   };
   /** Text shrinks to fit maxW, so long names are never clipped. */
@@ -43,7 +83,7 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
     set(size);
     const width = g.measureText(str).width;
     if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
-    g.fillStyle = o.color ?? C.ink; g.textAlign = o.align ?? "center";
+    g.fillStyle = o.color ?? T.ink; g.textAlign = o.align ?? "center";
     g.fillText(str, x, y);
   };
 
@@ -54,10 +94,10 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
     const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
     g.drawImage(logo, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
   }
-  text(m.schoolName || "School", W / 2, 12, 7, { bold: true, color: C.pine, maxW: W - 70 });
-  if (m.motto) text(m.motto, W / 2, 19, 3.4, { color: C.soft, maxW: W - 70 });
-  line(M, 31, W - M, 31, C.pine, 0.8);
-  line(M, 32.4, W - M, 32.4, C.gold, 0.5);
+  text(m.schoolName || "School", W / 2, 12, 7, { bold: true, color: T.pine, maxW: W - 70 });
+  if (m.motto) text(m.motto, W / 2, 19, 3.4, { color: T.soft, maxW: W - 70 });
+  line(M, 31, W - M, 31, T.pine, 0.8);
+  line(M, 32.4, W - M, 32.4, T.gold, 0.5);
   text(t.title, W / 2, 38, 5, { bold: true });
   text(`${t.cls}: ${s.title}`, M, 38, 3.8, { bold: true, align: "left", maxW: 90 });
   text(`${t.year}: ${m.year}`, W - M, 38, 3.8, { bold: true, align: "right", maxW: 90 });
@@ -81,21 +121,21 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
   const colW = (gw - firstW) / s.days.length;
   const rowH = Math.min(18, (bottom - top - headH) / s.periods.length);
   const gridH = headH + rowH * s.periods.length;
-  rect(M, top, gw, headH, C.pine);
+  rect(M, top, gw, headH, T.pine);
   text(t.period, M + firstW / 2, top + headH / 2, 3.5, { bold: true, color: "#ffffff", maxW: firstW - 3 });
   s.days.forEach((d, i) => text(t.days[d], M + firstW + colW * (i + 0.5), top + headH / 2, 3.8, { bold: true, color: "#ffffff", maxW: colW - 3 }));
   s.periods.forEach((p, r) => {
     const y = top + headH + rowH * r;
-    if (r % 2) rect(M, y, gw, rowH, C.paper);
+    if (r % 2) rect(M, y, gw, rowH, T.paper);
     text(`P${p.period}`, M + firstW / 2, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true });
-    text(p.time, M + firstW / 2, y + rowH * 0.7, Math.min(3, rowH * 0.24), { color: C.soft, maxW: firstW - 3 });
+    text(p.time, M + firstW / 2, y + rowH * 0.7, Math.min(3, rowH * 0.24), { color: T.soft, maxW: firstW - 3 });
     s.days.forEach((d, i) => {
       const x = M + firstW + colW * i, cx = x + colW / 2;
       const c = s.cell(d, p.period);
-      if (!c) return text("—", cx, y + rowH / 2, 3.2, { color: C.soft });
+      if (!c) return text("—", cx, y + rowH / 2, 3.2, { color: T.soft });
       rect(x + 0.6, y + 0.8, 1.2, rowH - 1.6, c.color);
       text(c.subject, cx, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true, maxW: colW - 6 });
-      text([c.teacher, c.room].filter(Boolean).join(" · "), cx, y + rowH * 0.72, Math.min(2.8, rowH * 0.22), { color: C.soft, maxW: colW - 6 });
+      text([c.teacher, c.room].filter(Boolean).join(" · "), cx, y + rowH * 0.72, Math.min(2.8, rowH * 0.22), { color: T.soft, maxW: colW - 6 });
     });
     line(M, y + rowH, M + gw, y + rowH);
   });
@@ -107,10 +147,10 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
     const y0 = top + gridH + 5, blockW = gw / 3;
     for (let col = 0; col < Math.ceil(items.length / perCol); col++) {
       const x = M + blockW * col;
-      text(t.subject, x + 3, y0, 2.8, { bold: true, color: C.pine, align: "left", maxW: 34 });
-      text(t.teacher, x + 40, y0, 2.8, { bold: true, color: C.pine, align: "left", maxW: 34 });
-      text(t.weekly, x + blockW - 5, y0, 2.8, { bold: true, color: C.pine, align: "right", maxW: 16 });
-      line(x, y0 + 2.4, x + blockW - 4, y0 + 2.4, C.pine, 0.3);
+      text(t.subject, x + 3, y0, 2.8, { bold: true, color: T.pine, align: "left", maxW: 34 });
+      text(t.teacher, x + 40, y0, 2.8, { bold: true, color: T.pine, align: "left", maxW: 34 });
+      text(t.weekly, x + blockW - 5, y0, 2.8, { bold: true, color: T.pine, align: "right", maxW: 16 });
+      line(x, y0 + 2.4, x + blockW - 4, y0 + 2.4, T.pine, 0.3);
       items.slice(col * perCol, (col + 1) * perCol).forEach((it, r) => {
         const y = y0 + 3 + rowS * (r + 0.5), size = Math.min(2.8, rowS * 0.7);
         rect(x, y - 1, 1.8, 2, it.color);
@@ -124,17 +164,18 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
   // Signatures, stamp, issue date
   const sy = H - 17;
   [[t.director, M], [t.head, W - M - 75]].forEach(([label, x]) => {
-    line(x as number, sy, (x as number) + 75, sy, C.ink, 0.3);
+    line(x as number, sy, (x as number) + 75, sy, T.ink, 0.3);
     text(label as string, (x as number) + 37.5, sy + 4, 3.2, { bold: true, maxW: 75 });
   });
-  g.setLineDash([1.2, 1.2]); g.strokeStyle = C.mist; g.lineWidth = 0.3;
+  g.setLineDash([1.2, 1.2]); g.strokeStyle = T.mist; g.lineWidth = 0.3;
   g.beginPath(); g.arc(W / 2, H - 17, 11, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-  text(t.stamp, W / 2, H - 17, 3, { color: C.soft });
-  text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: C.soft, align: "right" });
+  text(t.stamp, W / 2, H - 17, 3, { color: T.soft });
+  text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: T.soft, align: "right" });
   return canvas;
 }
 
-export async function downloadTimetablePdf(sheets: TimetableSheet[], meta: TimetableMeta, fileName: string): Promise<void> {
+/** Builds the PDF once; the same page images are used for the on-screen preview. */
+export async function buildTimetablePdf(sheets: TimetableSheet[], meta: TimetableMeta) {
   const { jsPDF } = await import("jspdf");
   let logo: HTMLImageElement | null = null;
   if (meta.logo) {
@@ -144,9 +185,10 @@ export async function downloadTimetablePdf(sheets: TimetableSheet[], meta: Timet
   }
   await document.fonts?.ready;
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
-  sheets.forEach((s, i) => {
+  const pages = sheets.map((s) => renderTimetablePage(s, meta, logo).toDataURL("image/jpeg", 0.92));
+  pages.forEach((page, i) => {
     if (i) doc.addPage();
-    doc.addImage(renderTimetablePage(s, meta, logo).toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, H);
+    doc.addImage(page, "JPEG", 0, 0, W, H);
   });
-  doc.save(fileName);
+  return { doc, pages };
 }

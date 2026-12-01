@@ -25,7 +25,7 @@ import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/b
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
 import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
 import { printPdf } from "../lib/printPdf";
-import { downloadTimetablePdf, type TimetableSheet } from "../lib/timetablePdf";
+import { buildTimetablePdf, type TimetableSheet } from "../lib/timetablePdf";
 import { getLang } from "../lib/i18n";
 import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl } from "../lib/storage";
@@ -1468,6 +1468,8 @@ export function TimetablePage() {
   const [editDays, setEditDays] = useState(false);
   const [editPeriods, setEditPeriods] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [preview, setPreview] = useState<(Awaited<ReturnType<typeof buildTimetablePdf>> & { fileName: string; all: boolean }) | null>(null);
+  const [schoolColors, setSchoolColors] = useState(() => { try { return localStorage.getItem("tt.schoolColors") === "1"; } catch { return false; } });
 
   const activeDays = [...(db.settings.workingDays?.length ? db.settings.workingDays : [0, 1, 2, 3, 4])].sort((a, b) => a - b);
   const activePeriods = [...(db.settings.periods?.length ? db.settings.periods : DEFAULT_PERIODS)].sort((a, b) => a.period - b.period);
@@ -1495,7 +1497,7 @@ export function TimetablePage() {
       },
     };
   };
-  const exportPdf = async (all: boolean) => {
+  const exportPdf = async (all: boolean, download = false, themed = schoolColors) => {
     const pairs = all
       ? db.classes.flatMap((c) => c.sections.map((s) => [c.id, s.id])).filter(([c, s]) => db.timetable.some((t) => t.classId === c && t.sectionId === s))
       : [[classId, sectionId]];
@@ -1504,10 +1506,13 @@ export function TimetablePage() {
     try {
       const sheets = pairs.map(([c, s]) => sheetFor(c, s));
       const name = all ? "all-classes" : sheets[0].title.replace(/[\\/:*?"<>|·\s]+/g, "-");
-      await downloadTimetablePdf(sheets, {
+      const built = await buildTimetablePdf(sheets, {
         schoolName: db.settings.schoolName, motto: db.settings.motto, year: year?.name ?? "",
-        logo: await loadSchoolLogo(db.settings), lang: getLang(),
-      }, `timetable-${name}.pdf`);
+        logo: await loadSchoolLogo(db.settings), lang: getLang(), schoolColors: themed,
+      });
+      const fileName = `timetable-${name}.pdf`;
+      if (download) built.doc.save(fileName);
+      else setPreview({ ...built, fileName, all });
     } catch {
       toast("Could not create the PDF. Please try again.");
     } finally {
@@ -1520,8 +1525,9 @@ export function TimetablePage() {
       <PageHead kicker="Academics" title="Timetable" sub={`One grid per class & section — ${activeDays.map((d) => WEEKDAYS[d]).join(", ")}, ${activePeriods.length} periods a day.`}>
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => setClassId(e.target.value)}>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false)}><FileDown className="h-4 w-4" /> {exporting ? "Preparing…" : "PDF"}</Btn>
-        {canManage && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(true)}><FileDown className="h-4 w-4" /> All classes PDF</Btn>}
+        <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false)}><Eye className="h-4 w-4" /> {exporting ? "Preparing…" : "Preview & print"}</Btn>
+        <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false, true)}><FileDown className="h-4 w-4" /> Download PDF</Btn>
+        {canManage && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(true)}><Eye className="h-4 w-4" /> All classes</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setEditDays(true)}><CalendarRange className="h-4 w-4" /> Working days</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Periods</Btn>}
       </PageHead>
@@ -1583,6 +1589,28 @@ export function TimetablePage() {
           </tbody>
         </table>
       </Panel>
+      )}
+
+      {preview && (
+        <Modal title="Timetable preview" kicker={`${preview.pages.length} page${preview.pages.length > 1 ? "s" : ""}`} wide onClose={() => setPreview(null)}
+          footer={<>
+            <Btn variant="ghost" onClick={() => setPreview(null)}>Close</Btn>
+            <Btn variant="soft" onClick={() => preview.doc.save(preview.fileName)}><Download className="h-4 w-4" /> Download</Btn>
+            <Btn onClick={() => printPdf(preview.doc, preview.fileName)}><Printer className="h-4 w-4" /> Print</Btn>
+          </>}>
+          <div className="mb-3 flex gap-2">
+            {[false, true].map((themed) => (
+              <Btn key={String(themed)} size="sm" variant={schoolColors === themed ? "soft" : "ghost"} disabled={exporting} onClick={() => {
+                setSchoolColors(themed);
+                try { localStorage.setItem("tt.schoolColors", themed ? "1" : "0"); } catch { /* not remembered */ }
+                exportPdf(preview.all, false, themed);
+              }}>{schoolColors === themed && <Check className="h-3.5 w-3.5" />} {themed ? "School colours" : "Classic"}</Btn>
+            ))}
+          </div>
+          <div className="space-y-3">
+            {preview.pages.map((src, i) => <img key={i} src={src} alt={`Timetable page ${i + 1}`} className="w-full rounded-lg border border-mist" />)}
+          </div>
+        </Modal>
       )}
 
       {editDays && (

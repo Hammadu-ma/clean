@@ -2462,6 +2462,8 @@ export function TeachersPage() {
     password?: string;
   } | null>(null);
   const [savingStaff, setSavingStaff] = useState(false);
+  // false = closed, true = all-staff picker, string = one person's card
+  const [cardsOpen, setCardsOpen] = useState<boolean | string>(false);
   const staffRoles = db.roles.filter((r) => r.status === "active" && r.appliesTo.includes("admin"));
 
   // Photo picker state. Photos live on the login account, so: a new staff member's photo is held until
@@ -2678,6 +2680,12 @@ export function TeachersPage() {
         title="Staff"
         sub="Everyone who works at the school — teachers and non-teaching staff."
       >
+        {hasPermission(db, currentUser, "users.manage") && (
+          <Btn variant="soft" onClick={() => setCardsOpen(true)}>
+            <CreditCard className="h-4 w-4" />
+            Staff ID cards
+          </Btn>
+        )}
         {canManageTeachers && (
           <Btn
             variant="gold"
@@ -2797,6 +2805,10 @@ export function TeachersPage() {
                             <td className={`${tdCls()} text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
                               <span className="inline-flex items-center gap-1">
                                 {canOpen && <Chip tone="gray">View <Eye className="h-3 w-3" /></Chip>}
+                                {r.acctId && (hasPermission(db, currentUser, "users.manage") || currentUser?.id === r.acctId) && (
+                                  <button type="button" aria-label="ID card" title="Staff ID card" onClick={() => setCardsOpen(r.acctId!)}
+                                    className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-gold-100 hover:text-ink"><CreditCard className="h-3.5 w-3.5" /></button>
+                                )}
                                 {canManageTeachers && (
                                   <>
                                     <button type="button" aria-label="Edit" title="Edit"
@@ -2830,6 +2842,10 @@ export function TeachersPage() {
           );
         })()}
       </div>
+
+      {cardsOpen !== false && (
+        <StaffIdCardsModal onClose={() => setCardsOpen(false)} onlyId={typeof cardsOpen === "string" ? cardsOpen : undefined} />
+      )}
 
       {editT && canManageTeachers && (
         <Modal

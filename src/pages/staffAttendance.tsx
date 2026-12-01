@@ -477,6 +477,35 @@ export function StaffAttendancePage() {
 interface ScanResult { status: Status; checked_in_at: string | null; already: boolean; full_name: string; staff_no: string }
 interface ScanLog { id: number; code: string; ok: boolean; name?: string; status?: Status; already?: boolean; msg?: string; at: string }
 
+
+/** Short tone so the person scanning knows it worked without looking at the screen. */
+function scanBeep(ok: boolean) {
+  try {
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AC();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.frequency.value = ok ? 1200 : 380; g.gain.value = 0.15;
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + (ok ? 0.12 : 0.4));
+    o.onended = () => void ctx.close();
+  } catch { /* audio blocked: silent is fine */ }
+}
+
+/** Keeps a gate screen from sleeping while the scanner tab is open. */
+function useScreenAwake() {
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    let dead = false;
+    const take = async () => {
+      try { lock = await (navigator as any).wakeLock?.request("screen"); } catch { /* unsupported or denied */ }
+    };
+    const onVis = () => { if (document.visibilityState === "visible" && !dead) void take(); };
+    void take();
+    document.addEventListener("visibilitychange", onVis);
+    return () => { dead = true; document.removeEventListener("visibilitychange", onVis); void lock?.release(); };
+  }, []);
+}
+
 /** USB/Bluetooth 2D scanners behave as a keyboard: they type the card's code, then press Enter.
  *  The input below stays focused so every scan lands in it without clicking. */
 function IdScannerStation({ onDone }: { onDone: () => void }) {
@@ -488,6 +517,7 @@ function IdScannerStation({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<ScanLog[]>([]);
   const last = log[0];
+  useScreenAwake();
 
   const focus = () => inputRef.current?.focus();
   useEffect(() => { focus(); }, []);
@@ -505,8 +535,10 @@ function IdScannerStation({ onDone }: { onDone: () => void }) {
     try {
       const r = await callRpc<ScanResult>("staff_scan_check_in", { p_staff_no: code });
       setLog((l) => [{ id: ++seq.current, code, ok: true, name: r.full_name, status: r.status, already: r.already, at }, ...l].slice(0, 30));
+      scanBeep(true);
       onDone();
     } catch (e) {
+      scanBeep(false);
       setLog((l) => [{ id: ++seq.current, code, ok: false, msg: errText(e), at }, ...l].slice(0, 30));
     } finally { setBusy(false); focus(); }
   };
@@ -516,6 +548,7 @@ function IdScannerStation({ onDone }: { onDone: () => void }) {
     <Panel>
       <div className="space-y-4 p-4" onClick={focus}>
         <p className="text-[12.5px] leading-snug text-soft">{t("Scan a staff ID card with the barcode scanner. The person is marked Present (or Late, by the check-in times) straight away. Keep this tab open and focused.")}</p>
+        <button type="button" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()); focus(); }} className="rounded-md border border-mist px-2.5 py-1 text-[12px] font-semibold text-soft hover:text-ink"><Maximize2 className="mr-1 inline h-3.5 w-3.5" />{t("Fullscreen gate mode")}</button>
         <input
           ref={inputRef}
           value={value}

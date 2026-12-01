@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { windowText } from "./feeWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  BadgeCheck, Baby, BookOpen, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
+  BadgeCheck, Baby, BookOpen, Camera, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
   FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
 } from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
@@ -2386,6 +2386,56 @@ function EditStudentModal({
 }
 
 /* ================= teachers + central assignment board (admin) ================= */
+/* ================= staff photo picker (used in the Add / Edit staff form) ================= */
+function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRemove }: {
+  name: string; preview: string | null; existing: ReactNode | null; busy: boolean; locked: string | null;
+  onPick: (f: File) => void; onRemove?: () => void;
+}) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+  const has = !!preview || !!existing;
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-gradient-to-br from-pine-50 via-white to-gold-100/40 p-5 ring-1 ring-pine-100 sm:col-span-2">
+      <label
+        className={`group relative block ${locked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+        onDragOver={(e) => { if (!locked) e.preventDefault(); }}
+        onDrop={(e) => { if (locked) return; e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) onPick(f); }}
+      >
+        <span className="grid h-28 w-28 place-items-center overflow-hidden rounded-full bg-white shadow-lg outline-2 outline-offset-2 outline-dashed outline-pine-300 transition group-hover:outline-pine-600">
+          {preview ? (
+            <img src={preview} alt="" className="h-full w-full object-cover" />
+          ) : existing ? (
+            <span className="block h-full w-full [&>*]:!h-full [&>*]:!w-full">{existing}</span>
+          ) : initials ? (
+            <span className="font-display text-[32px] font-extrabold text-pine-700">{initials}</span>
+          ) : (
+            <Camera className="h-9 w-9 text-pine-400" />
+          )}
+        </span>
+        <span className="absolute -bottom-0.5 -right-0.5 grid h-9 w-9 place-items-center rounded-full bg-pine-800 text-white shadow-lg ring-4 ring-white transition group-hover:scale-110">
+          <Camera className="h-4 w-4" />
+        </span>
+        {busy && (
+          <span className="absolute inset-0 grid place-items-center rounded-full bg-white/80 text-[11px] font-bold text-pine-800">Uploading…</span>
+        )}
+        <input type="file" accept="image/*" className="hidden" disabled={!!locked || busy}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} />
+      </label>
+      <div className="text-center">
+        <p className="font-display text-[13.5px] font-bold text-ink">Profile photo</p>
+        <p className="mt-0.5 max-w-[280px] text-[11.5px] text-soft">
+          {locked ?? (has ? "Tap the photo to change it." : "Tap the circle or drop an image here · JPG or PNG")}
+        </p>
+      </div>
+      {!locked && has && onRemove && (
+        <button type="button" onClick={onRemove} disabled={busy}
+          className="cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold text-rust-600 transition hover:bg-rust-100 disabled:opacity-50">
+          Remove photo
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function TeachersPage() {
   const { db, currentUser, yearId, update, toast, reconnect } =
     useApp();
@@ -2409,6 +2459,62 @@ export function TeachersPage() {
   } | null>(null);
   const [savingStaff, setSavingStaff] = useState(false);
   const staffRoles = db.roles.filter((r) => r.status === "active" && r.appliesTo.includes("admin"));
+
+  // Photo picker state. Photos live on the login account, so: a new staff member's photo is held until
+  // the account exists; an existing teacher's photo uploads straight away (if they have a login).
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoBusyT, setPhotoBusyT] = useState(false);
+  useEffect(() => {
+    if (editT) return;
+    setPhotoFile(null);
+    setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return null; });
+  }, [editT]);
+  const editAcctId = editT?.id
+    ? db.users.find((u) => u.teacherId === editT.id)?.id
+      ?? staffDirT.data?.list.find((m) => m.full_name === db.teachers.find((t) => t.id === editT.id)?.name)?.id
+    : undefined;
+  const editAcctPhoto = editAcctId ? staffDirT.data?.byId.get(editAcctId)?.photo_path : null;
+
+  const uploadPhotoFor = async (userId: string, file: File) => {
+    const { key } = await uploadFile({ file, ownerType: "staff_photo", ownerId: userId });
+    await setStaffPhoto(userId, key);
+    await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+  };
+  const pickStaffPhoto = async (file: File) => {
+    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (file.size > 15 * 1024 * 1024) { toast("That image is too large — choose one under 15 MB.", "warn"); return; }
+    if (editAcctId) {
+      if (!isStorageConfigured) { toast("Photo upload needs file storage to be connected.", "warn"); return; }
+      setPhotoBusyT(true);
+      try {
+        await uploadPhotoFor(editAcctId, file);
+        setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return URL.createObjectURL(file); });
+        toast("Staff photo saved.");
+      } catch (e) {
+        toast(`Photo upload failed: ${e instanceof Error ? e.message : String(e)}`, "warn");
+      } finally { setPhotoBusyT(false); }
+      return;
+    }
+    setPhotoFile(file);
+    setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return URL.createObjectURL(file); });
+  };
+  const removeStaffPhotoT = async () => {
+    if (editAcctId && !photoFile) {
+      setPhotoBusyT(true);
+      try {
+        await setStaffPhoto(editAcctId, "");
+        await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
+        setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return null; });
+        toast("Staff photo removed.");
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Couldn't remove the photo.", "warn");
+      } finally { setPhotoBusyT(false); }
+      return;
+    }
+    setPhotoFile(null);
+    setPhotoPreview((u) => { if (u) URL.revokeObjectURL(u); return null; });
+  };
 
   if (
     !hasPermission(db, currentUser, "teachers.view")
@@ -2438,13 +2544,17 @@ export function TeachersPage() {
     if (db.users.some((u) => u.username.toLowerCase() === un)) { toast(`Username "${un}" is already taken.`, "warn"); return; }
     setSavingStaff(true);
     try {
-      await createUserAccount({
+      const newId = await createUserAccount({
         username: un, password: editT.password ?? "", fullName: name, role: "admin", roleDefId: editT.roleId,
         phone: editT.phone.trim() || null, email: editT.email.trim() || null,
       });
+      let photoFailed = false;
+      if (photoFile && newId) {
+        try { await uploadPhotoFor(newId, photoFile); } catch { photoFailed = true; }
+      }
       await reconnect();
       await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
-      toast("Staff member added.");
+      toast(photoFailed ? "Staff member added, but the photo didn't upload — add it from their profile." : "Staff member added.", photoFailed ? "warn" : undefined);
       setEditT(null);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "warn");
@@ -2703,6 +2813,19 @@ export function TeachersPage() {
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
+            <StaffPhotoPicker
+              name={editT.name}
+              preview={photoPreview}
+              existing={editAcctId && editAcctPhoto ? <StaffAvatar id={editAcctId} name={editT.name || "Staff"} role="teacher" photoKey={editAcctPhoto} size={112} /> : null}
+              busy={photoBusyT || savingStaff}
+              locked={!editT.id && (editT.kind ?? "teacher") === "teacher"
+                ? "Photos are saved on a login account — after adding the teacher, give them a login to add a photo."
+                : editT.id && !editAcctId
+                  ? "This teacher has no login yet. Add a login first, then you can upload a photo."
+                  : null}
+              onPick={(f) => void pickStaffPhoto(f)}
+              onRemove={() => void removeStaffPhotoT()}
+            />
             {!editT.id && (
               <Field label="Type" required className="sm:col-span-2">
                 <Select

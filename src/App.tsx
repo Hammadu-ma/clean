@@ -195,7 +195,8 @@ export default function App() {
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
             <Route path="/admin/import-export" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><BulkStudentsPage /></Guard>} />
             <Route path="/admin/staff/:key" element={<Guard roles={["admin", "teacher"]} required="Staff account"><StaffProfilePage /></Guard>} />
-            <Route path="/admin/teachers" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />
+            <Route path="/admin/teachers" element={<Navigate to="/admin/staff" replace />} />
+            <Route path="/admin/staff" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="teachers.view permission"><TeachersPage /></Guard>} />
             <Route path="/admin/families" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamiliesPage /></Guard>} />
             <Route path="/admin/families/:key" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamilyProfilePage /></Guard>} />
             <Route path="/admin/classes" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><ClassesPage /></Guard>} />

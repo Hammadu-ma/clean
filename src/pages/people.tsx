@@ -2391,6 +2391,8 @@ export function TeachersPage() {
     useApp();
   const confirm = useConfirm();
   const navTeacher = useNavigate();
+  const [staffFilter, setStaffFilter] = useState<"all" | "teaching" | "other">("all");
+  const [staffQ, setStaffQ] = useState("");
 
   const [editT, setEditT] = useState<{
     id?: string;
@@ -2552,8 +2554,8 @@ export function TeachersPage() {
     <div className="mx-auto max-w-6xl">
       <PageHead
         kicker="People"
-        title="Teachers"
-        sub="Staff records plus the central subject-assignment board — the single relationship that powers marks access, timetables and communication."
+        title="Staff"
+        sub="Everyone who works at the school — teachers and non-teaching staff — plus the subject-assignment board that powers marks access, timetables and communication."
       >
         {canManageTeachers && (
           <Btn
@@ -2579,10 +2581,27 @@ export function TeachersPage() {
             <h2 className="font-display text-[15px] font-bold">
               Staff roster
             </h2>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {([["all", "All"], ["teaching", "Teaching"], ["other", "Non-teaching"]] as const).map(([k, l]) => (
+                <button
+                  key={k}
+                  onClick={() => setStaffFilter(k)}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold ${staffFilter === k ? "bg-pine-800 text-white" : "bg-mist text-soft hover:bg-pine-100"}`}
+                >
+                  {l}
+                </button>
+              ))}
+              <input
+                value={staffQ}
+                onChange={(e) => setStaffQ(e.target.value)}
+                placeholder="Search staff…"
+                className="ml-auto min-w-[120px] flex-1 rounded-md border border-mist bg-white px-2.5 py-1 text-[12px]"
+              />
+            </div>
           </div>
 
           <ul className="divide-y divide-mist/70">
-            {db.teachers.map((t) => {
+            {(staffFilter === "other" ? [] : db.teachers.filter((t) => !staffQ.trim() || `${t.name} ${t.specialty ?? ""} ${t.email ?? ""}`.toLowerCase().includes(staffQ.trim().toLowerCase()))).map((t) => {
               const load = db.assignments.filter(
                 (a) =>
                   a.yearId === yearId &&
@@ -2673,6 +2692,34 @@ export function TeachersPage() {
                 </li>
               );
             })}
+
+            {staffFilter !== "teaching" &&
+              db.users
+                .filter((u) => u.role === "admin" && !u.teacherId)
+                .filter((u) => !staffQ.trim() || `${u.name} ${u.email ?? ""} ${db.roles.find((r) => r.id === u.roleId)?.name ?? ""}`.toLowerCase().includes(staffQ.trim().toLowerCase()))
+                .map((u) => {
+                  const canOpen = canOpenStaffProfile(db, currentUser, u.id);
+                  return (
+                    <li
+                      key={u.id}
+                      className={`flex items-center gap-3 px-5 py-3 transition-colors ${canOpen ? "cursor-pointer hover:bg-pine-50/50" : ""}`}
+                      title={canOpen ? "Open staff profile" : undefined}
+                      onClick={canOpen ? () => navTeacher(`/admin/staff/${u.id}`) : undefined}
+                    >
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold-500/90 font-display text-[12px] font-bold text-white">
+                        {u.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-[13.5px] font-bold text-ink">
+                          {u.name}
+                          <Chip tone="gray">{db.roles.find((r) => r.id === u.roleId)?.name ?? "Staff"}</Chip>
+                          <Chip tone={u.status === "active" ? "pine" : "rust"}>{u.status === "active" ? "login active" : "login disabled"}</Chip>
+                        </p>
+                        <p className="text-[11.5px] text-soft">{u.email || u.phone || "—"}</p>
+                      </div>
+                    </li>
+                  );
+                })}
           </ul>
         </Panel>
 

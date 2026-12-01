@@ -24,7 +24,7 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Additional access": "Hayyama dabalataa",
     // nav items
     "Dashboard": "Daashboordii", "Inbox & updates": "Ergaa fi odeeffannoo", "Students": "Barattoota",
-    "Teachers": "Barsiisota", "Families": "Maatiiwwan", "Academic years": "Waggoota barnootaa",
+    "Teachers": "Barsiisota", "Staff": "Hojjettoota", "Families": "Maatiiwwan", "Academic years": "Waggoota barnootaa",
     "Grade configuration": "Qindaa'ina madaallii", "Classes & sections": "Kutaalee fi damee",
     "Timetable": "Sagantaa sa'aatii", "Mark entry": "Galmeessa qabxii", "Assignments": "Hojii kenname",
     "Homework": "Hojii manaa", "Reports": "Gabaasota", "Attendance": "Argama", "Fees": "Kaffaltii",
@@ -242,7 +242,7 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Overview": "አጠቃላይ እይታ", "Teaching": "ማስተማር", "Learning": "መማር", "Family": "ቤተሰብ",
     "Additional access": "ተጨማሪ መዳረሻ",
     "Dashboard": "ዳሽቦርድ", "Inbox & updates": "መልዕክቶች እና ዝማኔዎች", "Students": "ተማሪዎች",
-    "Teachers": "መምህራን", "Families": "ቤተሰቦች", "Academic years": "የትምህርት ዘመናት",
+    "Teachers": "መምህራን", "Staff": "ሰራተኞች", "Families": "ቤተሰቦች", "Academic years": "የትምህርት ዘመናት",
     "Grade configuration": "የውጤት ውቅር", "Classes & sections": "ክፍሎች እና ንዑስ ክፍሎች",
     "Timetable": "የክፍለ ጊዜ ሰንጠረዥ", "Mark entry": "ውጤት ማስገቢያ", "Assignments": "ምደባዎች",
     "Homework": "የቤት ሥራ", "Reports": "ሪፖርቶች", "Attendance": "መገኘት", "Fees": "ክፍያዎች",

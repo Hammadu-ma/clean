@@ -54,7 +54,7 @@ const {
 } = academics;
 
 const staffAttendance = named(() => import("./pages/staffAttendance"));
-const { StaffAttendancePage, StaffCheckInPage, StaffQrFullscreenPage } = staffAttendance;
+const { StaffAttendancePage, StaffCheckInPage, StaffQrFullscreenPage, StaffScannerFullscreenPage } = staffAttendance;
 
 const staffProfile = named(() => import("./pages/staffProfile"));
 const { StaffProfilePage } = staffProfile;
@@ -148,6 +148,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/staff-qr" element={<StaffQrFullscreenPage />} />
+          <Route path="/staff-scanner" element={<StaffScannerFullscreenPage />} />
           <Route path="/" element={<HomeRedirect />} />
 
           <Route element={<AppShell />}>

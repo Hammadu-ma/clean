@@ -508,7 +508,7 @@ function useScreenAwake() {
 
 /** USB/Bluetooth 2D scanners behave as a keyboard: they type the card's code, then press Enter.
  *  The input below stays focused so every scan lands in it without clicking. */
-function IdScannerStation({ onDone }: { onDone: () => void }) {
+function IdScannerStation({ onDone, standalone = false }: { onDone: () => void; standalone?: boolean }) {
   const { t } = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
@@ -521,6 +521,9 @@ function IdScannerStation({ onDone }: { onDone: () => void }) {
 
   const focus = () => inputRef.current?.focus();
   useEffect(() => { focus(); }, []);
+
+  // Keep Chrome from freezing this tab while it sits in the background.
+  useEffect(() => { try { void (navigator as any).locks?.request("staff-scanner-keepalive", { mode: "shared" }, () => new Promise(() => {})); } catch { /* ignore */ } }, []);
 
   const submit = async (raw: string) => {
     const code = raw.trim().toUpperCase();
@@ -543,12 +546,63 @@ function IdScannerStation({ onDone }: { onDone: () => void }) {
     } finally { setBusy(false); focus(); }
   };
 
+  // ---- Web Serial: scanner in USB-serial (COM) mode. Works while this tab is in the background.
+  const submitRef = useRef(submit); submitRef.current = submit;
+  const serialSupported = typeof navigator !== "undefined" && "serial" in navigator;
+  const [serialOn, setSerialOn] = useState(false);
+  const readerRef = useRef<any>(null);
+  const portRef = useRef<any>(null);
+
+  const openPort = async (port: any) => {
+    if (portRef.current) return;
+    try {
+      await port.open({ baudRate: 9600 });
+      portRef.current = port; setSerialOn(true);
+      const dec = new TextDecoder(); let buf = ""; let flush: ReturnType<typeof setTimeout> | null = null;
+      const emit = () => { const c = buf.trim(); buf = ""; if (c) void submitRef.current(c); };
+      while (port.readable) {
+        const reader = port.readable.getReader(); readerRef.current = reader;
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const parts = buf.split(/[\r\n]+/); buf = parts.pop() ?? "";
+            for (const c of parts) if (c.trim()) void submitRef.current(c);
+            if (flush) clearTimeout(flush);
+            if (buf) flush = setTimeout(emit, 120); // scanners with no line ending
+          }
+        } finally { reader.releaseLock(); }
+      }
+    } catch { /* unplugged or busy */ }
+    try { await port.close(); } catch { /* already closed */ }
+    portRef.current = null; setSerialOn(false);
+  };
+  const connectScanner = async () => {
+    try { const port = await (navigator as any).serial.requestPort(); await openPort(port); } catch { /* cancelled */ }
+  };
+  useEffect(() => {
+    if (!serialSupported) return;
+    const nav = (navigator as any).serial;
+    void nav.getPorts().then((ps: any[]) => { if (ps[0]) void openPort(ps[0]); });
+    const onConn = (e: any) => { if (e.target) void openPort(e.target); };
+    nav.addEventListener("connect", onConn);
+    return () => { nav.removeEventListener("connect", onConn); void readerRef.current?.cancel().catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const tone = !last ? "border-mist" : !last.ok ? "border-rust" : last.already ? "border-gold" : "border-emerald-500";
   return (
     <Panel>
       <div className="space-y-4 p-4" onClick={focus}>
         <p className="text-[12.5px] leading-snug text-soft">{t("Scan a staff ID card with the barcode scanner. The person is marked Present (or Late, by the check-in times) straight away. Keep this tab open and focused.")}</p>
-        <button type="button" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()); focus(); }} className="rounded-md border border-mist px-2.5 py-1 text-[12px] font-semibold text-soft hover:text-ink"><Maximize2 className="mr-1 inline h-3.5 w-3.5" />{t("Fullscreen gate mode")}</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()); focus(); }} className="rounded-md border border-mist px-2.5 py-1 text-[12px] font-semibold text-soft hover:text-ink"><Maximize2 className="mr-1 inline h-3.5 w-3.5" />{t("Fullscreen gate mode")}</button>
+          {!standalone && <button type="button" onClick={() => window.open(`${window.location.origin}${window.location.pathname}#/staff-scanner`, "_blank", "noopener")} className="rounded-md border border-mist px-2.5 py-1 text-[12px] font-semibold text-soft hover:text-ink"><ExternalLink className="mr-1 inline h-3.5 w-3.5" />{t("Open in new tab")}</button>}
+          {serialSupported
+            ? <button type="button" onClick={() => void connectScanner()} disabled={serialOn} className={`rounded-md border px-2.5 py-1 text-[12px] font-semibold ${serialOn ? "border-emerald-500 text-emerald-700" : "border-mist text-soft hover:text-ink"}`}><ScanLine className="mr-1 inline h-3.5 w-3.5" />{serialOn ? t("Scanner connected (works in background)") : t("Connect USB-serial scanner")}</button>
+            : <span className="text-[11.5px] text-soft">{t("Background scanning needs Chrome or Edge.")}</span>}
+        </div>
         <input
           ref={inputRef}
           value={value}
@@ -820,6 +874,21 @@ export function StaffCheckInPage() {
  * re-reads the code every 30 s, so a "New code" in the admin tab shows up here
  * too, and it can go true full screen with the button (or F11).
  */
+/** Stand-alone scanner page — open it in its own tab at the gate (like the QR page). */
+export function StaffScannerFullscreenPage() {
+  const { db, currentUser, sessionChecked } = useApp();
+  const allowed = hasPermission(db, currentUser, "staff_attendance.manage");
+  if (!sessionChecked) return <div className="grid min-h-screen place-items-center text-[14px] text-soft">Loading…</div>;
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (!allowed) return <AccessDenied required="staff_attendance.manage" reason="Your role doesn't include this permission." />;
+  return (
+    <div className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-3 p-4">
+      <p className="text-center font-display text-[22px] font-extrabold text-ink">{db.settings.schoolName || "MATIF Mati Academy"}</p>
+      <IdScannerStation standalone onDone={() => {}} />
+    </div>
+  );
+}
+
 export function StaffQrFullscreenPage() {
   const { db, currentUser, sessionChecked } = useApp();
   const allowed = hasPermission(db, currentUser, "staff_attendance.manage");

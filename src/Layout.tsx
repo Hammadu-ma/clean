@@ -12,6 +12,7 @@ import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
 import { useAdminPendingFeePayments, useMyChildren } from "./lib/api";
 import { useGlobalStaffScan } from "./lib/staffScan";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
+import { MfaNudge } from "./pages/TwoFactor";
 import { Chip, RoleBadge, SchoolLogo, SkeletonCards, SkeletonPanel, UserAvatar } from "./ui";
 import { peekSession } from "./lib/session";
 import { useT } from "./lib/i18n";
@@ -445,6 +446,7 @@ export function AppShell() {
         </div>
       </header>
 
+      <MfaNudge />
       <main className="px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-6">
         <Suspense fallback={<ShellContentLoading />}>
           <Fragment key={`${lang}-${cal}`}><Outlet /></Fragment>

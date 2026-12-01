@@ -32,11 +32,12 @@ export default async function handler(req: Request): Promise<Response> {
     return fail("forbidden", "Request origin not allowed.");
   }
 
-  const body = await readJson<{ username?: string; password?: string }>(req, 4096);
+  const body = await readJson<{ username?: string; password?: string; code?: string }>(req, 4096);
   if (!body) return fail("invalid_request", "Malformed request.");
 
   const username = String(body.username ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");
+  const code = String(body.code ?? "").replace(/\s/g, "");
   if (!username || !password) {
     return fail("invalid_request", "Enter your username and password.");
   }
@@ -99,7 +100,8 @@ export default async function handler(req: Request): Promise<Response> {
     });
     const { data, error } = await auth.auth.signInWithPassword({ email, password });
 
-    if (error || !data.session || !data.user) {
+    let session = data?.session ?? null;
+    if (error || !session || !data.user) {
       // The client only ever sees GENERIC. The real reason goes to the
       // function log so "wrong password" can be told apart from "Database
       // error querying schema" (migrations 0005/0008 missing) or a bad key.
@@ -126,19 +128,50 @@ export default async function handler(req: Request): Promise<Response> {
       return fail("unauthenticated", GENERIC);
     }
 
+
+    // ---- 2FA (admins only) ------------------------------------------------
+    // Password alone is never enough once an admin has an authenticator app.
+    // No session cookie is issued until the code checks out, so there is no
+    // half-signed-in state for anything to exploit. Admins without 2FA yet
+    // sign in normally and are nudged to set it up.
+    let mfaSetupRecommended = false;
+    if (me.role === "admin") {
+      const { data: aal } = await auth.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+        if (!code) return json({ ok: true, mfaRequired: true });
+        const byUser = await rateLimit(`mfa:login:${data.user.id}`, 6);
+        if (!byUser.allowed) {
+          return fail("rate_limited", "Too many attempts. Please wait a minute and try again.", {
+            "retry-after": String(byUser.retryAfterSeconds),
+          });
+        }
+        const { data: fs } = await auth.auth.mfa.listFactors();
+        const factorId = fs?.totp?.find((f) => f.status === "verified")?.id;
+        const v = factorId && /^\d{6}$/.test(code)
+          ? await auth.auth.mfa.challengeAndVerify({ factorId, code })
+          : { error: new Error("bad code") };
+        if (v.error) return fail("unauthenticated", "That code isn't right or has expired.");
+        const upgraded = (await auth.auth.getSession()).data.session;
+        if (!upgraded) return fail("unauthenticated", GENERIC);
+        session = upgraded;
+      } else if (aal?.nextLevel !== "aal2") {
+        mfaSetupRecommended = true;
+      }
+    }
+
     // Tell the Devices screen which device this is. Runs as the user (no
     // service role) and must never get in the way of signing in.
     // The same browser keeps the same device id across logins (cookie), so a
     // repeat sign-in is the same device, not a new one.
     const deviceId = readDeviceId(req) ?? newDeviceId();
     try {
-      await userClient(data.session.access_token).rpc("register_device_session", { p_info: parseDevice(req, deviceId) });
+      await userClient(session.access_token).rpc("register_device_session", { p_info: parseDevice(req, deviceId) });
     } catch (e) {
       console.warn("[login] device registration failed:", e instanceof Error ? e.message : e);
     }
 
     const csrf = newCsrfToken();
-    const expiresIn = data.session.expires_in ?? 3600;
+    const expiresIn = session.expires_in ?? 3600;
 
     const res = json({
       ok: true,
@@ -146,13 +179,14 @@ export default async function handler(req: Request): Promise<Response> {
       // right shell before the first data request returns.
       user: { role: me.role, name: me.full_name },
       csrfToken: csrf,
+      mfaSetupRecommended,
     });
 
     return withCookies(
       res,
       [
         ...sessionCookies(
-          { accessToken: data.session.access_token, refreshToken: data.session.refresh_token },
+          { accessToken: session.access_token, refreshToken: session.refresh_token },
           csrf,
           { role: me.role, name: me.full_name, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 },
           expiresIn

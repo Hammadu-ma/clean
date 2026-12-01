@@ -24,17 +24,24 @@ export function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
   const [shake, setShake] = useState(0);
 
   useEffect(() => {
     document.title = db.settings.schoolName?.trim() || "MATIF Mati Academy";
   }, [db.settings.schoolName]);
 
-  const doLogin = async (u: string, p: string) => {
+  const doLogin = async (u: string, p: string, c?: string) => {
     setBusy(true);
     setError(null);
     try {
-      const res = await login(u, p);
+      const res = await login(u, p, c);
+      if (res.mfaRequired) {
+        setNeedCode(true);
+        setCode("");
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Sign-in failed.");
         setShake((s) => s + 1);
@@ -52,6 +59,15 @@ export function LoginPage() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (needCode) {
+      if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) {
+        setError("Enter the 6-digit code from your authenticator app.");
+        setShake((s) => s + 1);
+        return;
+      }
+      doLogin(username, password, code.replace(/\s/g, ""));
+      return;
+    }
     if (!username.trim() || !password) {
       setError("Enter both username and password.");
       setShake((s) => s + 1);
@@ -113,6 +129,26 @@ export function LoginPage() {
 
           <fieldset disabled={mode !== "live" && !connected} className="disabled:opacity-40">
             <form key={shake} onSubmit={submit} className={`mt-6 space-y-4 ${shake ? "anim-shake" : ""}`}>
+              {needCode ? (
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Authenticator code")}</label>
+                  <TextInput
+                    fieldSize="lg"
+                    autoFocus
+                    inputMode="numeric"
+                    maxLength={7}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ""))}
+                    placeholder="123456"
+                    autoComplete="one-time-code"
+                    className="text-center font-mono tracking-[0.4em]"
+                  />
+                  <p className="mt-2 text-[12px] text-soft">{t("Open your authenticator app and enter the current 6-digit code.")}</p>
+                  <button type="button" onClick={() => { setNeedCode(false); setCode(""); setError(null); }} className="mt-2 cursor-pointer text-[12px] font-semibold text-soft hover:text-ink">
+                    {t("Use a different account")}
+                  </button>
+                </div>
+              ) : (<>
               <div>
                 <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">{t("Username")}</label>
                 <TextInput
@@ -141,6 +177,8 @@ export function LoginPage() {
                   </button>
                 </div>
               </div>
+
+              </>)}
 
               {error && (
                 <div className="anim-rise flex items-center gap-2 rounded-lg border border-rust-200 bg-rust-100 px-3.5 py-2.5 text-[12.5px] font-semibold text-rust-700">

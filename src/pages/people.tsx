@@ -21,6 +21,7 @@ import {
 } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
 import { AccessDenied } from "./Auth";
+import { TwoFactorPanel } from "./TwoFactor";
 import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
 import { AddLoginsModal } from "./addLogins";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
@@ -5093,6 +5094,8 @@ export function ProfilePage() {
             </div>
           </dl>
         </Panel>
+
+        {u.role === "admin" && <TwoFactorPanel />}
 
         <Panel className="anim-rise p-5 md:col-span-3">
           <form

@@ -119,11 +119,17 @@ export const supabase = {
      * user-entered identifier unchanged; the server resolves it against the
      * installation's configured Auth email domain.
      */
-    async signInWithPassword(creds: { email?: string; username?: string; password: string }) {
+    async signInWithPassword(creds: { email?: string; username?: string; password: string; code?: string }): Promise<{
+      data: { user: { id: string } | null; session: { user: { id: string } } | null };
+      error: { message: string; code?: string } | null;
+    }> {
       const identifier = (creds.username ?? creds.email ?? "").trim();
-      const result = await apiLogin(identifier, creds.password);
+      const result = await apiLogin(identifier, creds.password, creds.code);
       if (!result.ok) {
-        return { data: { user: null, session: null }, error: { message: result.error } };
+        return {
+          data: { user: null, session: null },
+          error: { message: result.error, code: result.mfaRequired ? "mfa_required" : undefined },
+        };
       }
       const profile = await apiSession();
       if (!profile) {

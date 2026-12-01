@@ -343,7 +343,7 @@ interface Ctx {
   setYear: (id: string) => void;
   sessionUserId: string | null;
   currentUser: User | null;
-  login: (username: string, password: string) => Promise<{ ok: boolean; error?: string; user?: User }>;
+  login: (username: string, password: string, code?: string) => Promise<{ ok: boolean; error?: string; user?: User; mfaRequired?: boolean }>;
   logout: () => void;
   toast: (msg: string, tone?: "ok" | "warn") => void;
   ui: { toast: Toast | null };
@@ -1021,12 +1021,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }); // PostgreSQL; RLS decides what lands
   };
 
-  const login = async (username: string, password: string): Promise<{ ok: boolean; error?: string; user?: User }> => {
+  const login = async (username: string, password: string, code?: string): Promise<{ ok: boolean; error?: string; user?: User; mfaRequired?: boolean }> => {
     // No offline/local auth path: sign-in always goes through Supabase Auth.
     if (mode !== "live" || !supabase) {
       return { ok: false, error: "Not connected to Supabase yet — finish setup above, then try again." };
     }
-    const { data, error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password, code });
+    if (error?.code === "mfa_required") return { ok: false, mfaRequired: true };
     if (error || !data.user) return { ok: false, error: error?.message === "Invalid login credentials" ? "Incorrect username or password." : error?.message ?? "Sign-in failed." };
     const id = data.user.id;
     applySessionUserId(id);

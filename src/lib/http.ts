@@ -224,25 +224,53 @@ export interface SignedInUser {
   name: string;
 }
 
-export async function apiLogin(
-  username: string,
-  password: string
-): Promise<{ ok: true; user: SignedInUser } | { ok: false; error: string }> {
+export type LoginResult =
+  | { ok: true; user: SignedInUser; mfaSetupRecommended?: boolean }
+  | { ok: false; error: string; mfaRequired?: boolean };
+
+/** `code` is the 6-digit authenticator code, sent only on the second step for admins. */
+export async function apiLogin(username: string, password: string, code?: string): Promise<LoginResult> {
   try {
     const res = await fetch("/api/auth/login", {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, ...(code ? { code } : {}) }),
     });
     const payload = await res.json().catch(() => null);
+    if (payload?.ok && payload.mfaRequired) return { ok: false, error: "", mfaRequired: true };
     if (!res.ok || !payload?.ok) {
       return { ok: false, error: payload?.error?.message ?? "Sign-in failed. Please try again." };
     }
-    return { ok: true, user: payload.user as SignedInUser };
+    try {
+      if (payload.mfaSetupRecommended) sessionStorage.setItem("mfa_nudge", "1");
+      else sessionStorage.removeItem("mfa_nudge");
+    } catch { /* private mode */ }
+    return { ok: true, user: payload.user as SignedInUser, mfaSetupRecommended: !!payload.mfaSetupRecommended };
   } catch {
     return { ok: false, error: "Couldn't reach the server. Check your connection." };
   }
+}
+
+/** Authenticator-app (2FA) calls. Retries once after a silent token refresh. */
+export async function mfaCall<T = Record<string, unknown>>(body: Record<string, unknown>): Promise<T> {
+  const send = () => {
+    const token = csrfToken();
+    return fetch("/api/auth/mfa", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", ...(token ? { "x-csrf-token": token } : {}) },
+      body: JSON.stringify(body),
+    });
+  };
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload?.ok) {
+    const err = payload?.error ?? {};
+    throw new ApiError(err.code ?? "server_error", err.message ?? "Something went wrong. Please try again.", res.status);
+  }
+  return payload as T;
 }
 
 export async function apiLogout(): Promise<void> {

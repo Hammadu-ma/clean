@@ -9,6 +9,7 @@ import { queryClient } from "./lib/queryClient";
 import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
 import { formatAcademicYear, formatCalendarDate } from "./lib/calendar";
 import { getLang } from "./lib/i18n";
+import { isUserActive } from "./lib/activity";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
   mapConversations, mapMessages, dbCache, fetchMyPermissions, fetchNotificationsPulse,
@@ -948,7 +949,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const onFocus = () => { void syncPermissions(); };
     window.addEventListener("focus", onFocus);
-    const interval = window.setInterval(() => { void syncPermissions(); }, 3 * 60 * 1000);
+    const interval = window.setInterval(() => { if (isUserActive()) void syncPermissions(); }, 10 * 60 * 1000);
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(interval); };
   }, [sessionUserId]);
 
@@ -1201,9 +1202,9 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
       // plus a 10-minute full refresh as a safety net.
       let lastPulse: string | null = null;
       let busy = false;
-      interval = 20_000;
+      interval = 60_000;
       tick = () => {
-        if (document.visibilityState !== "visible" || busy) return;
+        if (!isUserActive() || busy) return;
         busy = true;
         void fetchNotificationsPulse(yearId || undefined).then((p) => {
           if (p === null) {
@@ -1216,10 +1217,10 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
         }).finally(() => { busy = false; });
       };
     } else {
-      interval = 60_000;
-      tick = () => { if (document.visibilityState === "visible") full(); };
+      interval = 180_000;
+      tick = () => { if (isUserActive()) full(); };
     }
-    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    const onVisible = () => { if (isUserActive()) tick(); };
     const timer = window.setInterval(tick, interval);
     document.addEventListener("visibilitychange", onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };

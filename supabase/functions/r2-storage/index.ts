@@ -45,7 +45,7 @@ const ALLOWED_MIME: Record<string, RegExp> = {
   fee_receipt: /^(image\/(jpeg|png|webp)|application\/pdf)$/,
   school_logo: /^image\/(svg\+xml|jpeg|png|webp)$/,
 };
-const URL_TTL_SECONDS = 300;
+const URL_TTL_SECONDS = 3600;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",

@@ -236,12 +236,12 @@ export function useBootstrap() {
 export function useAdminPendingFeePayments(yearId: string | null, enabled = true): number {
   // Asks the database for just the number (a few bytes) instead of the whole
   // bootstrap. Falls back to the bootstrap summary if the function is missing.
-  // Polls every 30s, only while the tab is visible (React Query's default).
+  // Polls every 2 min, only while the tab is visible (React Query's default).
   const { data } = useQuery({
     queryKey: ["pending-fee-payments", yearId ?? ""] as const,
     enabled: enabled && Boolean(yearId),
-    staleTime: 20_000,
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
     queryFn: async () => {
       try {
         return Number((await rpc<number>("pending_fee_payments_count", { p_year_id: yearId })) ?? 0);
@@ -941,7 +941,7 @@ function usePulseRefetch(
 export function useConversations() {
   const { yearId } = useAcademicYear();
   const targetKey = qk.conversations(yearId ?? "");
-  usePulseRefetch("conversations", "messaging_pulse", { p_year_id: yearId }, Boolean(yearId), 5000, targetKey);
+  usePulseRefetch("conversations", "messaging_pulse", { p_year_id: yearId }, Boolean(yearId), 30_000, targetKey);
   return useQuery({
     queryKey: targetKey,
     enabled: Boolean(yearId),
@@ -1083,7 +1083,7 @@ export function useMessages(conversationId: string | null, pageSize = 50) {
   const targetKey = qk.messages(conversationId ?? "");
   // Checked every 5s while visible; the thread is only re-downloaded when a
   // message arrives or a read receipt changes.
-  usePulseRefetch("thread", "thread_pulse", { p_conversation_id: conversationId }, Boolean(conversationId), 5000, targetKey);
+  usePulseRefetch("thread", "thread_pulse", { p_conversation_id: conversationId }, Boolean(conversationId), 10_000, targetKey);
   return useInfiniteQuery({
     queryKey: targetKey,
     enabled: Boolean(conversationId),

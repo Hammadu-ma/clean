@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { compressForUpload } from "./imageCompress";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { callWrite } from "./http";
+import { cacheDeleteUrl, cacheGetUrl, cacheSetUrl } from "./urlCache";
 
 export type FileOwnerType = "student_photo" | "student_document" | "fee_receipt" | "school_logo" | "staff_photo";
 
@@ -76,20 +77,36 @@ export async function uploadFile(opts: {
 }
 
 /** Returns a short-lived signed GET URL for a stored object. */
-// Download URLs live 300s server-side. Reuse one for 240s and share in-flight
-// requests, so a list of avatars (or a re-render) doesn't presign again.
-const URL_CACHE_MS = 240_000;
-const urlCache = new Map<string, { url: string; at: number }>();
+// Signed URLs are cached (memory + sessionStorage, see urlCache.ts) until just
+// before they expire, shared between in-flight requests, and presigned at most
+// 4 at a time, so a screen with hundreds of avatars costs one request per
+// photo per hour instead of one per render.
 const urlInflight = new Map<string, Promise<string>>();
+let activePresigns = 0;
+const presignWaiters: Array<() => void> = [];
+
+async function presignSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activePresigns >= 4) await new Promise<void>((r) => presignWaiters.push(r));
+  activePresigns++;
+  try { return await fn(); } finally { activePresigns--; presignWaiters.shift()?.(); }
+}
+
+const downloadKey = (ownerType: string, ownerId: string, key: string) => `${ownerType}:${ownerId}:${key}`;
+
+/** Cached URL if we already have a live one, else undefined (no network). */
+export function peekDownloadUrl(ownerType: FileOwnerType, ownerId: string | undefined, key: string | undefined): string | undefined {
+  if (!ownerId || !key) return undefined;
+  return cacheGetUrl(downloadKey(ownerType, ownerId, key));
+}
 
 export async function getDownloadUrl(ownerType: FileOwnerType, ownerId: string, key: string): Promise<string> {
-  const ck = `${ownerType}:${ownerId}:${key}`;
-  const hit = urlCache.get(ck);
-  if (hit && Date.now() - hit.at < URL_CACHE_MS) return hit.url;
+  const ck = downloadKey(ownerType, ownerId, key);
+  const hit = cacheGetUrl(ck);
+  if (hit) return hit;
   const pending = urlInflight.get(ck);
   if (pending) return pending;
-  const p = invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key })
-    .then(({ url }) => { urlCache.set(ck, { url, at: Date.now() }); return url; })
+  const p = presignSlot(() => invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key }))
+    .then(({ url }) => { cacheSetUrl(ck, url); return url; })
     .finally(() => { urlInflight.delete(ck); });
   urlInflight.set(ck, p);
   return p;
@@ -112,7 +129,7 @@ export async function getDownloadDataUrl(ownerType: FileOwnerType, ownerId: stri
 /** Deletes the R2 object and its `file_objects` row. `fileId` is optional (only needed if you have it handy). */
 export async function deleteFile(ownerType: FileOwnerType, ownerId: string, key: string, fileId?: string | null) {
   await invokeStorage({ action: "delete", ownerType, ownerId, key });
-  urlCache.delete(`${ownerType}:${ownerId}:${key}`);
+  cacheDeleteUrl(downloadKey(ownerType, ownerId, key));
   // Key, not id: the storage key is what both sides agree on, and it spares
   // every caller from having to carry a file id around just to delete.
   void fileId;
@@ -135,13 +152,16 @@ export async function clearFeeReceipt(requestId: string, ownerId: string, key: s
  */
 export function useSignedUrl(ownerType: FileOwnerType, ownerId: string | undefined, value: string | undefined) {
   const [url, setUrl] = useState<string | undefined>(
-    value && /^(data:|blob:|https?:)/.test(value) ? value : undefined,
+    value && /^(data:|blob:|https?:)/.test(value) ? value : peekDownloadUrl(ownerType, ownerId, value),
   );
 
   useEffect(() => {
     if (!value) { setUrl(undefined); return; }
     if (/^(data:|blob:|https?:)/.test(value)) { setUrl(value); return; }
     if (!ownerId) { setUrl(undefined); return; }
+
+    const cached = peekDownloadUrl(ownerType, ownerId, value);
+    if (cached) { setUrl(cached); return; }
 
     let cancelled = false;
     getDownloadUrl(ownerType, ownerId, value)

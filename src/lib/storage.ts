@@ -76,9 +76,23 @@ export async function uploadFile(opts: {
 }
 
 /** Returns a short-lived signed GET URL for a stored object. */
+// Download URLs live 300s server-side. Reuse one for 240s and share in-flight
+// requests, so a list of avatars (or a re-render) doesn't presign again.
+const URL_CACHE_MS = 240_000;
+const urlCache = new Map<string, { url: string; at: number }>();
+const urlInflight = new Map<string, Promise<string>>();
+
 export async function getDownloadUrl(ownerType: FileOwnerType, ownerId: string, key: string): Promise<string> {
-  const { url } = await invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key });
-  return url;
+  const ck = `${ownerType}:${ownerId}:${key}`;
+  const hit = urlCache.get(ck);
+  if (hit && Date.now() - hit.at < URL_CACHE_MS) return hit.url;
+  const pending = urlInflight.get(ck);
+  if (pending) return pending;
+  const p = invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key })
+    .then(({ url }) => { urlCache.set(ck, { url, at: Date.now() }); return url; })
+    .finally(() => { urlInflight.delete(ck); });
+  urlInflight.set(ck, p);
+  return p;
 }
 
 /** Same as getDownloadUrl, but inlined as a data: URL (handy for jsPDF / <img> without a visible network flash). */
@@ -98,6 +112,7 @@ export async function getDownloadDataUrl(ownerType: FileOwnerType, ownerId: stri
 /** Deletes the R2 object and its `file_objects` row. `fileId` is optional (only needed if you have it handy). */
 export async function deleteFile(ownerType: FileOwnerType, ownerId: string, key: string, fileId?: string | null) {
   await invokeStorage({ action: "delete", ownerType, ownerId, key });
+  urlCache.delete(`${ownerType}:${ownerId}:${key}`);
   // Key, not id: the storage key is what both sides agree on, and it spares
   // every caller from having to carry a file id around just to delete.
   void fileId;

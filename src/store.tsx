@@ -1187,13 +1187,15 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
     // get_app_snapshot is rate limited to 10/min, so these intervals must stay
     // at 6s or slower. This loader is mounted once from AppShell, so it
     // refreshes notifications even while the user is on Messages, Dashboard, etc.
-    const interval = liveGroup === "notifications"
-      ? 7000
-      : liveGroup === "messaging"
-        ? 7000
-        : 6000;
-    const timer = window.setInterval(() => refreshGroup(liveGroup), interval);
-    return () => window.clearInterval(timer);
+    // Web push already delivers new notifications, so this loop is only a
+    // safety net: slow, skipped while the tab is hidden, and refreshed once
+    // when the tab becomes visible again.
+    const interval = 60_000;
+    const tick = () => { if (document.visibilityState === "visible") refreshGroup(liveGroup); };
+    const onVisible = () => { if (document.visibilityState === "visible") refreshGroup(liveGroup); };
+    const timer = window.setInterval(tick, interval);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [key, yearId, refreshGroup]);
 
   return list.every((g) => isGroupLoaded(g));

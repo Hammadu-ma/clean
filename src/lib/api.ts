@@ -233,11 +233,14 @@ export function useBootstrap() {
  * intentionally tiny for administrators (counts only), so this does not load
  * the fee ledger just to render the sidebar. */
 export function useAdminPendingFeePayments(yearId: string | null, enabled = true): number {
+  // Same query key as useBootstrap(), so the two share one cached request
+  // instead of this badge running its own copy of the RPC. Polls once a
+  // minute and only while the tab is visible (React Query's default).
   const { data } = useQuery({
-    queryKey: ["pending-fee-payments", yearId ?? ""] as const,
+    queryKey: qk.bootstrap(yearId ?? ""),
     enabled: enabled && Boolean(yearId),
-    staleTime: 0,
-    refetchInterval: 2500,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: () => rpc<Bootstrap>("get_bootstrap_v3", { p_year_id: yearId }),
   });
   return Number(data?.summary?.pendingFeePayments ?? 0);
@@ -900,8 +903,8 @@ export function useConversations() {
     // The browser intentionally has no Supabase credential, so the API bridge
     // uses bounded polling for live chat. This updates the inbox quickly even
     // when the app is already open on another device/tab.
-    refetchInterval: 2500,
-    refetchIntervalInBackground: true,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     queryFn: () => rpc<unknown[]>("list_conversations", { p_year_id: yearId, p_limit: 30 }),
   });
@@ -1036,10 +1039,10 @@ export function useMessages(conversationId: string | null, pageSize = 50) {
     queryKey: qk.messages(conversationId ?? ""),
     enabled: Boolean(conversationId),
     staleTime: STALE.realtime,
-    // Open conversations refresh every 1.5s. This is deliberately scoped to
+    // Open conversations refresh every 5s while the tab is visible. This is deliberately scoped to
     // the active conversation instead of polling the whole messaging group.
-    refetchInterval: conversationId ? 1500 : false,
-    refetchIntervalInBackground: true,
+    refetchInterval: conversationId ? 5000 : false,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>

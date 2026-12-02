@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -233,17 +234,24 @@ export function useBootstrap() {
  * intentionally tiny for administrators (counts only), so this does not load
  * the fee ledger just to render the sidebar. */
 export function useAdminPendingFeePayments(yearId: string | null, enabled = true): number {
-  // Same query key as useBootstrap(), so the two share one cached request
-  // instead of this badge running its own copy of the RPC. Polls once a
-  // minute and only while the tab is visible (React Query's default).
+  // Asks the database for just the number (a few bytes) instead of the whole
+  // bootstrap. Falls back to the bootstrap summary if the function is missing.
+  // Polls every 30s, only while the tab is visible (React Query's default).
   const { data } = useQuery({
-    queryKey: qk.bootstrap(yearId ?? ""),
+    queryKey: ["pending-fee-payments", yearId ?? ""] as const,
     enabled: enabled && Boolean(yearId),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    queryFn: () => rpc<Bootstrap>("get_bootstrap_v3", { p_year_id: yearId }),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      try {
+        return Number((await rpc<number>("pending_fee_payments_count", { p_year_id: yearId })) ?? 0);
+      } catch {
+        const b = await rpc<Bootstrap>("get_bootstrap_v3", { p_year_id: yearId });
+        return Number(b?.summary?.pendingFeePayments ?? 0);
+      }
+    },
   });
-  return Number(data?.summary?.pendingFeePayments ?? 0);
+  return Number(data ?? 0);
 }
 
 /** The caller's permission set, for gating UI. Authorization still happens
@@ -894,18 +902,55 @@ export async function setConversationStatus(conversationId: string, status: "act
   return write("set_conversation_status", { p_conversation_id: conversationId, p_status: status });
 }
 
+/**
+ * Smart live updates: polls a tiny fingerprint function (a few bytes) and
+ * refetches `targetKey` only when the fingerprint changes. Same freshness as
+ * polling the full data, without downloading it when nothing happened.
+ * Polls only while the tab is visible and checks immediately on tab focus.
+ * If the fingerprint call fails, the target's own slow safety-net refetch
+ * keeps it correct.
+ */
+function usePulseRefetch(
+  name: string,
+  fn: string,
+  args: Record<string, unknown>,
+  enabled: boolean,
+  intervalMs: number,
+  targetKey: readonly unknown[],
+) {
+  const qc = useQueryClient();
+  const last = useRef<string | null>(null);
+  const { data } = useQuery({
+    queryKey: ["pulse", name, JSON.stringify(args)] as const,
+    enabled,
+    staleTime: 0,
+    refetchInterval: intervalMs,
+    refetchOnWindowFocus: true,
+    retry: false,
+    queryFn: () => rpc<{ h: string }>(fn, args),
+  });
+  const h = data?.h;
+  useEffect(() => {
+    if (!h) return;
+    if (last.current !== null && last.current !== h) void qc.invalidateQueries({ queryKey: targetKey });
+    last.current = h;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h]);
+}
+
 export function useConversations() {
   const { yearId } = useAcademicYear();
+  const targetKey = qk.conversations(yearId ?? "");
+  usePulseRefetch("conversations", "messaging_pulse", { p_year_id: yearId }, Boolean(yearId), 5000, targetKey);
   return useQuery({
-    queryKey: qk.conversations(yearId ?? ""),
+    queryKey: targetKey,
     enabled: Boolean(yearId),
     staleTime: STALE.realtime,
-    // The browser intentionally has no Supabase credential, so the API bridge
-    // uses bounded polling for live chat. This updates the inbox quickly even
-    // when the app is already open on another device/tab.
-    refetchInterval: 5000,
+    // Live updates come from the fingerprint check above; this slow refetch
+    // (visible tab only) is just a safety net.
+    refetchInterval: 300_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     queryFn: () => rpc<unknown[]>("list_conversations", { p_year_id: yearId, p_limit: 30 }),
   });
 }
@@ -1035,15 +1080,18 @@ export function useTeacherSectionCounts() {
 }
 
 export function useMessages(conversationId: string | null, pageSize = 50) {
+  const targetKey = qk.messages(conversationId ?? "");
+  // Checked every 5s while visible; the thread is only re-downloaded when a
+  // message arrives or a read receipt changes.
+  usePulseRefetch("thread", "thread_pulse", { p_conversation_id: conversationId }, Boolean(conversationId), 5000, targetKey);
   return useInfiniteQuery({
-    queryKey: qk.messages(conversationId ?? ""),
+    queryKey: targetKey,
     enabled: Boolean(conversationId),
     staleTime: STALE.realtime,
-    // Open conversations refresh every 5s while the tab is visible. This is deliberately scoped to
-    // the active conversation instead of polling the whole messaging group.
-    refetchInterval: conversationId ? 5000 : false,
+    // Safety net only (visible tab); live updates come from the fingerprint.
+    refetchInterval: conversationId ? 300_000 : false,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       rpc<MessageRow[]>("list_messages", {

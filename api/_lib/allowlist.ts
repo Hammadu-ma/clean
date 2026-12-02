@@ -56,6 +56,11 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   get_reference: { read: true, args: { p_year_id: ID } },
   my_scope: { read: true, args: { p_year_id: ID } },
   my_permissions: { read: true, args: {} },
+  /* tiny "has anything changed?" fingerprints (0123_egress_pulse_functions.sql) */
+  pending_fee_payments_count: { read: true, args: { p_year_id: ID } },
+  notifications_pulse: { read: true, args: { p_year_id: ID } },
+  messaging_pulse: { read: true, args: { p_year_id: ID } },
+  thread_pulse: { read: true, args: { p_conversation_id: { type: "string", maxLength: 128 } } },
   get_year_grade_flags: { read: true, args: {} },
 
   /* ---------- students ---------- */

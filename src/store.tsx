@@ -11,7 +11,7 @@ import { formatAcademicYear, formatCalendarDate } from "./lib/calendar";
 import { getLang } from "./lib/i18n";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
-  mapConversations, mapMessages, dbCache, fetchMyPermissions,
+  mapConversations, mapMessages, dbCache, fetchMyPermissions, fetchNotificationsPulse,
   type DbMode, type LazyGroup,
 } from "./lib/backend";
 
@@ -1190,9 +1190,36 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
     // Web push already delivers new notifications, so this loop is only a
     // safety net: slow, skipped while the tab is hidden, and refreshed once
     // when the tab becomes visible again.
-    const interval = 60_000;
-    const tick = () => { if (document.visibilityState === "visible") refreshGroup(liveGroup); };
-    const onVisible = () => { if (document.visibilityState === "visible") refreshGroup(liveGroup); };
+    let lastFull = Date.now();
+    const full = () => { lastFull = Date.now(); refreshGroup(liveGroup); };
+    let tick: () => void;
+    let interval: number;
+    if (liveGroup === "notifications") {
+      // Smart path: ask the database for a few-byte fingerprint of this user's
+      // notifications and download them only when it changed (new, read or
+      // deleted). Falls back to a slow full refresh if the check is unavailable,
+      // plus a 10-minute full refresh as a safety net.
+      let lastPulse: string | null = null;
+      let busy = false;
+      interval = 20_000;
+      tick = () => {
+        if (document.visibilityState !== "visible" || busy) return;
+        busy = true;
+        void fetchNotificationsPulse(yearId || undefined).then((p) => {
+          if (p === null) {
+            if (Date.now() - lastFull > 60_000) full();
+            return;
+          }
+          if (lastPulse !== null && p !== lastPulse) full();
+          else if (Date.now() - lastFull > 10 * 60_000) full();
+          lastPulse = p;
+        }).finally(() => { busy = false; });
+      };
+    } else {
+      interval = 60_000;
+      tick = () => { if (document.visibilityState === "visible") full(); };
+    }
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
     const timer = window.setInterval(tick, interval);
     document.addEventListener("visibilitychange", onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };

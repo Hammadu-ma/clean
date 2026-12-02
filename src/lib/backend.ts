@@ -676,6 +676,17 @@ let knownLive = false;
  * role_defs it loaded at boot until they manually reloaded the page.
  * Returns null on any failure so callers can just skip that sync tick.
  */
+/** Tiny fingerprint of the caller's notifications for the year (0123). Null if unavailable. */
+export async function fetchNotificationsPulse(yearId?: string): Promise<string | null> {
+  try {
+    const { data, error } = await sb()!.rpc("notifications_pulse", { p_year_id: yearId ?? null }) as unknown as { data: any; error: any };
+    if (error || !data || typeof data.h !== "string") return null;
+    return `${data.n}:${data.u}:${data.h}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchMyPermissions(): Promise<string[] | null> {
   try {
     const { data, error } = await sb()!.rpc("my_permissions", {});

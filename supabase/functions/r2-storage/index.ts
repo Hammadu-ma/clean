@@ -45,7 +45,8 @@ const ALLOWED_MIME: Record<string, RegExp> = {
   fee_receipt: /^(image\/(jpeg|png|webp)|application\/pdf)$/,
   school_logo: /^image\/(svg\+xml|jpeg|png|webp)$/,
 };
-const URL_TTL_SECONDS = 3600;
+const URL_TTL_SECONDS = 300;            // uploads stay short-lived
+const DOWNLOAD_TTL_SECONDS = 3600;      // downloads: client caches the URL for ~59 min
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -167,7 +168,7 @@ Deno.serve(async (req) => {
       if (!allowed) return json({ error: "Forbidden" }, 403);
 
       const url = new URL(`${r2Origin}/${R2_BUCKET}/${key}`);
-      url.searchParams.set("X-Amz-Expires", String(URL_TTL_SECONDS));
+      url.searchParams.set("X-Amz-Expires", String(DOWNLOAD_TTL_SECONDS));
       const signed = await aws.sign(new Request(url, { method: "GET" }), { aws: { signQuery: true } });
       return json({ url: signed.url });
     }

@@ -35,3 +35,19 @@ if (typeof window !== "undefined") {
   document.addEventListener("visibilitychange", emit);
   window.setInterval(() => { if (Date.now() - last >= IDLE_MS) emit(); }, 30_000);
 }
+
+/**
+ * Web-push bridge: the service worker tells open tabs when a push arrives, so
+ * the bell, chat and badges can refresh the moment something actually happens
+ * instead of polling for it.
+ */
+const pushListeners = new Set<() => void>();
+export function subscribePush(cb: () => void): () => void {
+  pushListeners.add(cb);
+  return () => { pushListeners.delete(cb); };
+}
+if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
+    if (e.data && e.data.type === "push-received") pushListeners.forEach((f) => f());
+  });
+}

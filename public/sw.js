@@ -36,6 +36,11 @@ self.addEventListener("push", (event) => {
   const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : `notification-${Date.now()}`;
 
   event.waitUntil((async () => {
+    // Tell any open tab so it refreshes now (no polling needed).
+    try {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      wins.forEach((c) => c.postMessage({ type: "push-received" }));
+    } catch { /* ignore */ }
     const logoUrl = await getCurrentSchoolLogoUrl();
     await self.registration.showNotification(title, {
       body,

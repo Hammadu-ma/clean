@@ -191,12 +191,16 @@ export function StaffAttendancePage() {
   const dayQ = useQuery({
     queryKey: ["staff-att-day", day],
     enabled: allowed,
-    refetchInterval: tab === "qr" || day === schoolDay ? 30_000 : false,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: tab === "qr" ? 30_000 : false,
     queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: day }),
   });
   const todayQ = useQuery({
     queryKey: ["staff-att-day", schoolDay],
     enabled: allowed && tab === "qr",
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
     refetchInterval: 60_000,
     queryFn: () => callRpc<DayRow[]>("get_staff_attendance_day", { p_day: schoolDay }),
   });

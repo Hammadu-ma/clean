@@ -87,7 +87,8 @@ function MyDevices() {
 
   const q = useQuery({
     queryKey: ["devices", "mine"],
-    refetchInterval: 120_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     queryFn: () => callRpc<MyDevice[]>("list_my_devices"),
   });
 
@@ -198,7 +199,8 @@ function AllDevices({ canManage }: { canManage: boolean }) {
   const q = useQuery({
     queryKey: ["devices", "users", status, deferred, limit],
     placeholderData: (prev) => prev,
-    refetchInterval: 120_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     queryFn: () => callRpc<DeviceUser[]>("admin_list_device_users", { p_status: status, p_search: deferred.trim() || undefined, p_limit: limit }),
   });
 
@@ -278,7 +280,8 @@ function UserDevices({ user, status, canManage }: { user: DeviceUser; status: St
 
   const q = useQuery({
     queryKey: ["devices", "of-user", user.user_id, status],
-    refetchInterval: 120_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     queryFn: () => callRpc<AdminDevice[]>("admin_list_devices", { p_user_id: user.user_id, p_status: status, p_limit: 200 }),
   });
 

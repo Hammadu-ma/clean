@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { subscribePush } from "./activity";
 import {
   useInfiniteQuery,
   useMutation,
@@ -236,12 +237,12 @@ export function useBootstrap() {
 export function useAdminPendingFeePayments(yearId: string | null, enabled = true): number {
   // Asks the database for just the number (a few bytes) instead of the whole
   // bootstrap. Falls back to the bootstrap summary if the function is missing.
-  // Polls every 2 min, only while the tab is visible (React Query's default).
+  // No timer: refreshes on tab focus (when stale) and when a push arrives.
   const { data } = useQuery({
     queryKey: ["pending-fee-payments", yearId ?? ""] as const,
     enabled: enabled && Boolean(yearId),
     staleTime: 60_000,
-    refetchInterval: 120_000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       try {
         return Number((await rpc<number>("pending_fee_payments_count", { p_year_id: yearId })) ?? 0);
@@ -915,13 +916,18 @@ function usePulseRefetch(
   fn: string,
   args: Record<string, unknown>,
   enabled: boolean,
-  intervalMs: number,
+  intervalMs: number | false,
   targetKey: readonly unknown[],
 ) {
   const qc = useQueryClient();
   const last = useRef<string | null>(null);
+  const pulseKey = ["pulse", name, JSON.stringify(args)] as const;
+  // A push arriving in this tab re-checks immediately.
+  useEffect(() => subscribePush(() => { if (enabled) void qc.invalidateQueries({ queryKey: pulseKey }); }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qc, enabled, name, JSON.stringify(args)]);
   const { data } = useQuery({
-    queryKey: ["pulse", name, JSON.stringify(args)] as const,
+    queryKey: pulseKey,
     enabled,
     staleTime: 0,
     refetchInterval: intervalMs,
@@ -941,15 +947,13 @@ function usePulseRefetch(
 export function useConversations() {
   const { yearId } = useAcademicYear();
   const targetKey = qk.conversations(yearId ?? "");
-  usePulseRefetch("conversations", "messaging_pulse", { p_year_id: yearId }, Boolean(yearId), 30_000, targetKey);
+  usePulseRefetch("conversations", "messaging_pulse", { p_year_id: yearId }, Boolean(yearId), false, targetKey);
   return useQuery({
     queryKey: targetKey,
     enabled: Boolean(yearId),
     staleTime: STALE.realtime,
     // Live updates come from the fingerprint check above; this slow refetch
     // (visible tab only) is just a safety net.
-    refetchInterval: 300_000,
-    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
     queryFn: () => rpc<unknown[]>("list_conversations", { p_year_id: yearId, p_limit: 30 }),
   });
@@ -1081,16 +1085,14 @@ export function useTeacherSectionCounts() {
 
 export function useMessages(conversationId: string | null, pageSize = 50) {
   const targetKey = qk.messages(conversationId ?? "");
-  // Checked every 5s while visible; the thread is only re-downloaded when a
-  // message arrives or a read receipt changes.
-  usePulseRefetch("thread", "thread_pulse", { p_conversation_id: conversationId }, Boolean(conversationId), 10_000, targetKey);
+  // Checked every 15s while this thread is open and the user is active (and the
+  // moment a push arrives); only re-downloaded when something actually changed.
+  usePulseRefetch("thread", "thread_pulse", { p_conversation_id: conversationId }, Boolean(conversationId), 15_000, targetKey);
   return useInfiniteQuery({
     queryKey: targetKey,
     enabled: Boolean(conversationId),
     staleTime: STALE.realtime,
     // Safety net only (visible tab); live updates come from the fingerprint.
-    refetchInterval: conversationId ? 300_000 : false,
-    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>

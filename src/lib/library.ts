@@ -80,7 +80,7 @@ export function useLibraryBooks(f: { search?: string; grade?: string; includeArc
   const q = useQuery({
     queryKey: ["library", "books", f.search ?? "", f.grade ?? "", !!f.includeArchived, page, pageSize],
     staleTime: 15_000,
-    refetchInterval: 120_000,      // stock is live data — keep it honest
+    refetchOnWindowFocus: true,    // refreshes on focus, no timer
     placeholderData: keepPreviousData,
     queryFn: () => rpc<Paged<Book>>("library_list_books", {
       p_search: f.search?.trim() || null, p_grade: f.grade || null, p_include_archived: !!f.includeArchived,
@@ -95,7 +95,7 @@ export function useLibraryTransactions(f: { status?: string; studentId?: string;
   const page = f.page ?? 0;
   const q = useQuery({
     queryKey: ["library", "tx", f.status ?? "", f.studentId ?? "", f.bookId ?? "", page, pageSize],
-    enabled, staleTime: 10_000, refetchInterval: 120_000, placeholderData: keepPreviousData,
+    enabled, staleTime: 10_000, refetchOnWindowFocus: true, placeholderData: keepPreviousData,
     queryFn: () => rpc<Paged<LibTx>>("library_list_transactions", {
       p_status: f.status || null, p_student_id: f.studentId || null, p_book_id: f.bookId || null,
       p_limit: pageSize, p_offset: page * pageSize,
@@ -106,7 +106,7 @@ export function useLibraryTransactions(f: { status?: string; studentId?: string;
 
 export function useLibrarySummary(enabled: boolean) {
   return useQuery({
-    queryKey: ["library", "summary"], enabled, staleTime: 10_000, refetchInterval: 120_000,
+    queryKey: ["library", "summary"], enabled, staleTime: 10_000, refetchOnWindowFocus: true,
     queryFn: () => rpc<LibSummary>("library_summary"),
   });
 }
@@ -227,7 +227,7 @@ export interface FeeSourceStats { library: FeeTriple; school: FeeTriple; total: 
 export function useFeeSourceStats(yearId: string | null | undefined, enabled = true) {
   return useQuery({
     queryKey: ["library", "fee-source-stats", yearId ?? ""],
-    enabled, staleTime: 20_000, refetchInterval: 180_000,
+    enabled, staleTime: 20_000, refetchOnWindowFocus: true,
     queryFn: () => rpc<FeeSourceStats>("fee_source_stats", { p_year_id: yearId ?? null }),
   });
 }

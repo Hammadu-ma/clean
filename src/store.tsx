@@ -9,7 +9,7 @@ import { queryClient } from "./lib/queryClient";
 import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
 import { formatAcademicYear, formatCalendarDate } from "./lib/calendar";
 import { getLang } from "./lib/i18n";
-import { isUserActive } from "./lib/activity";
+import { isUserActive, subscribeActivity, subscribePush } from "./lib/activity";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
   mapConversations, mapMessages, dbCache, fetchMyPermissions, fetchNotificationsPulse,
@@ -949,8 +949,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const onFocus = () => { void syncPermissions(); };
     window.addEventListener("focus", onFocus);
-    const interval = window.setInterval(() => { if (isUserActive()) void syncPermissions(); }, 10 * 60 * 1000);
-    return () => { window.removeEventListener("focus", onFocus); window.clearInterval(interval); };
+    return () => { window.removeEventListener("focus", onFocus); };
   }, [sessionUserId]);
 
   const modeRef = useRef(mode);
@@ -1194,7 +1193,6 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
     let lastFull = Date.now();
     const full = () => { lastFull = Date.now(); refreshGroup(liveGroup); };
     let tick: () => void;
-    let interval: number;
     if (liveGroup === "notifications") {
       // Smart path: ask the database for a few-byte fingerprint of this user's
       // notifications and download them only when it changed (new, read or
@@ -1202,7 +1200,6 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
       // plus a 10-minute full refresh as a safety net.
       let lastPulse: string | null = null;
       let busy = false;
-      interval = 60_000;
       tick = () => {
         if (!isUserActive() || busy) return;
         busy = true;
@@ -1217,13 +1214,30 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
         }).finally(() => { busy = false; });
       };
     } else {
-      interval = 180_000;
       tick = () => { if (isUserActive()) full(); };
     }
-    const onVisible = () => { if (isUserActive()) tick(); };
-    const timer = window.setInterval(tick, interval);
+    // No timer: refresh when the tab becomes visible/focused, when the user
+    // comes back from idle, and the moment a push arrives (at most once / 30s,
+    // except pushes which always go through).
+    let lastRun = 0;
+    const run = (force = false) => {
+      if (!isUserActive()) return;
+      if (!force && Date.now() - lastRun < 30_000) return;
+      lastRun = Date.now();
+      tick();
+    };
+    const onVisible = () => run();
+    const onFocusEv = () => run();
     document.addEventListener("visibilitychange", onVisible);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+    window.addEventListener("focus", onFocusEv);
+    const offActivity = subscribeActivity(onVisible);
+    const offPush = subscribePush(() => run(true));
+    run(true);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocusEv);
+      offActivity(); offPush();
+    };
   }, [key, yearId, refreshGroup]);
 
   return list.every((g) => isGroupLoaded(g));

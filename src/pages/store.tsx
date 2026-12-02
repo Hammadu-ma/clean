@@ -121,7 +121,7 @@ export function StorePage() {
   // Opens the staff member's profile focused on what they borrowed (Store and Library tabs only).
   const openBorrower = (id: string) => nav(`/admin/staff/${id}?focus=borrowing`);
 
-  const summary = useQuery({ queryKey: ["store-summary"], queryFn: () => callRpc<Summary>("get_store_summary", {}), enabled: canView, refetchInterval: 300_000 });
+  const summary = useQuery({ queryKey: ["store-summary"], queryFn: () => callRpc<Summary>("get_store_summary", {}), enabled: canView, staleTime: 30_000, refetchOnWindowFocus: true });
   const items = useQuery({
     queryKey: ["store-items", q, category, showArchived],
     queryFn: () => callRpc<StoreItem[]>("get_store_items", { p_search: q || undefined, p_category: category || undefined, p_include_inactive: showArchived }),

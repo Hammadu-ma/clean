@@ -8,14 +8,25 @@ import { useSignedUrl } from "./lib/storage";
 import { useTx } from "./lib/i18n";
 
 /* ================= primitives ================= */
+/* Button hierarchy (use the named variants in new code):
+ *   primary   — gold         : the main action on a screen or dialog (Save, Create, Add, Confirm)
+ *   secondary — solid green  : supporting actions (Print, Export, Download, Try again)
+ *   tertiary  — soft green   : low-emphasis actions (Cancel, Edit, Previous/Next)
+ * The older names gold / solid / soft are the same three styles and remain valid. */
+const PRIMARY_STYLE = "bg-gold-400 text-pine-950 hover:bg-gold-300 active:bg-gold-500 shadow-sm";
+const SECONDARY_STYLE = "bg-pine-800 text-mint-50 hover:bg-pine-700 active:bg-pine-900 shadow-sm";
+const TERTIARY_STYLE = "bg-pine-100 text-pine-800 dark:text-mint-100 hover:bg-pine-200";
 const btnVariants: Record<string, string> = {
-  solid: "bg-pine-800 text-pine-50 hover:bg-pine-700 active:bg-pine-900 shadow-sm",
-  gold: "bg-gold-400 text-pine-950 hover:bg-gold-300 active:bg-gold-500 shadow-sm",
-  soft: "bg-pine-100 text-pine-800 hover:bg-pine-200",
+  primary: PRIMARY_STYLE,
+  secondary: SECONDARY_STYLE,
+  tertiary: TERTIARY_STYLE,
+  solid: SECONDARY_STYLE,
+  gold: PRIMARY_STYLE,
+  soft: TERTIARY_STYLE,
   outline: "border border-mist bg-card text-ink hover:border-pine-400 hover:bg-pine-50",
-  ghost: "text-soft hover:bg-pine-100/70 hover:text-pine-800",
+  ghost: "text-soft hover:bg-pine-100/70 hover:text-pine-800 dark:hover:text-mint-100",
   danger: "bg-rust-600 text-white hover:bg-rust-500 shadow-sm",
-  dangerSoft: "bg-rust-100 text-rust-700 hover:bg-rust-200",
+  dangerSoft: "bg-rust-100 text-rust-700 dark:text-ember-300 hover:bg-rust-200",
 };
 const btnSizes: Record<string, string> = {
   sm: "text-[12.5px] px-2.5 py-1.5 gap-1.5",
@@ -47,12 +58,12 @@ export function Btn({
 }
 
 const chipTones: Record<string, string> = {
-  pine: "bg-pine-100 text-pine-800 border-pine-200",
-  gold: "bg-gold-100 text-gold-700 border-gold-200",
-  rust: "bg-rust-100 text-rust-700 border-rust-200",
-  steel: "bg-steel-100 text-steel-700 border-steel-100",
+  pine: "bg-pine-100 text-pine-800 dark:text-mint-100 border-pine-200",
+  gold: "bg-gold-100 text-gold-700 dark:text-gold-300 border-gold-200",
+  rust: "bg-rust-100 text-rust-700 dark:text-ember-300 border-rust-200",
+  steel: "bg-steel-100 text-steel-700 dark:text-sky-300 border-steel-100",
   gray: "bg-paper text-soft border-mist",
-  dark: "bg-pine-900 text-pine-100 border-pine-800",
+  dark: "bg-pine-900 text-mint-100 border-pine-800",
 };
 export function Chip({ tone = "gray", className = "", children }: { tone?: keyof typeof chipTones; className?: string; children: ReactNode }) {
   const { tx } = useTx();
@@ -143,7 +154,7 @@ export function Field({ label, required, hint, children, className = "" }: { lab
     <label className={`block ${className}`}>
       <span className="mb-1.5 flex items-baseline justify-between">
         <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">
-          {t(label)} {required && <span className="text-rust-500">*</span>}
+          {t(label)} {required && <span className="text-rust-500 dark:text-ember-400">*</span>}
         </span>
         {hint && <span className="text-[11px] text-soft/70">{t(hint)}</span>}
       </span>
@@ -189,7 +200,7 @@ export function Modal({
       <div className={`anim-pop relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-pine-900/20 bg-card shadow-2xl ${wide ? "max-w-4xl" : "max-w-lg"}`}>
         <div className="flex items-start justify-between gap-4 border-b border-mist px-5 py-4">
           <div>
-            {kicker && <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600">{t(kicker)}</p>}
+            {kicker && <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600 dark:text-gold-400">{t(kicker)}</p>}
             <h3 className="font-display text-lg font-bold tracking-tight text-ink">{tx(title)}</h3>
           </div>
           <button onClick={onClose} className="cursor-pointer rounded-md p-1.5 text-soft transition-colors hover:bg-paper hover:text-ink" aria-label="Close">
@@ -241,7 +252,7 @@ export function Sheet({ title, kicker, icon, onClose, children, footer }: {
         <div className="flex items-center gap-3 px-5 pb-3 pt-4">
           {icon && <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-pine-600 to-pine-900 text-gold-400 shadow-sm">{icon}</span>}
           <div className="min-w-0 flex-1">
-            {kicker && <p className="truncate text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600">{t(kicker)}</p>}
+            {kicker && <p className="truncate text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-600 dark:text-gold-400">{t(kicker)}</p>}
             <h3 className="truncate font-display text-[17px] font-extrabold tracking-tight text-ink">{tx(title)}</h3>
           </div>
           <button onClick={onClose} className="cursor-pointer rounded-md p-1.5 text-soft transition-colors hover:bg-paper hover:text-ink" aria-label="Close">
@@ -314,7 +325,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           zClass="z-[120]"
           footer={
             <>
-              <Btn variant="ghost" onClick={() => finish(false)}>{active.options.cancelLabel ?? "Cancel"}</Btn>
+              <Btn variant="soft" onClick={() => finish(false)}>{active.options.cancelLabel ?? "Cancel"}</Btn>
               <Btn variant={active.options.variant ?? "danger"} onClick={() => finish(true)}>{active.options.confirmLabel ?? "Confirm"}</Btn>
             </>
           }
@@ -341,7 +352,7 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: Re
           key={t.id}
           onClick={() => onChange(t.id)}
           className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150 ${
-            active === t.id ? "bg-pine-800 text-pine-50 shadow-sm" : "text-soft hover:bg-card hover:text-ink"
+            active === t.id ? "bg-pine-800 text-mint-50 shadow-sm" : "text-soft hover:bg-card hover:text-ink"
           }`}
         >
           {t.icon}
@@ -421,7 +432,7 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
   const { t } = useTx();
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-xl bg-pine-100 text-pine-700">{icon}</div>
+      <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-xl bg-pine-100 text-pine-700 dark:text-mint-200">{icon}</div>
       <p className="font-display text-[15px] font-bold text-ink">{t(title)}</p>
       <p className="max-w-sm text-[13px] leading-relaxed text-soft">{t(body)}</p>
       {action && <div className="mt-3">{action}</div>}
@@ -502,7 +513,7 @@ export function PageHead({ kicker, title, sub, children }: { kicker: string; tit
   return (
     <div className="anim-rise mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold-600">{t(kicker)}</p>
+        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold-600 dark:text-gold-400">{t(kicker)}</p>
         <h1 className="font-display text-[21px] font-extrabold leading-tight tracking-tight text-ink sm:text-[26px]">{tx(title)}</h1>
         {sub && <p className="mt-0.5 max-w-2xl text-[13px] text-soft">{tx(sub)}</p>}
       </div>
@@ -562,14 +573,14 @@ export function UsernameConflictModal({
               <TextInput value={p} onChange={(e) => setP(e.target.value)} className="font-mono" disabled={!!busy} />
             </Field>
           </div>
-          <Btn variant="solid" size="sm" className="mt-3 w-full" disabled={!valid || !!busy} busy={busy === "useNew"} onClick={runUseNew}>
+          <Btn variant="gold" size="sm" className="mt-3 w-full" disabled={!valid || !!busy} busy={busy === "useNew"} onClick={runUseNew}>
             Save with these credentials
           </Btn>
         </div>
 
         <div className="rounded-lg border border-rust-200 bg-rust-50 p-3.5">
-          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-rust-700">Replace the existing account</p>
-          <p className="mt-1 text-[12px] text-rust-700/85">
+          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-rust-700 dark:text-ember-300">Replace the existing account</p>
+          <p className="mt-1 text-[12px] text-rust-700/85 dark:text-ember-300/85">
             Permanently removes {existing.name}'s login and creates this one with <span className="font-mono font-bold">@{username}</span> in its place. Only do this if that account is stale or unused — {existing.name} will lose access immediately.
           </p>
           <Btn variant="danger" size="sm" className="mt-3 w-full" disabled={!!busy} busy={busy === "replace"} onClick={runReplace}>
@@ -577,7 +588,7 @@ export function UsernameConflictModal({
           </Btn>
         </div>
 
-        <Btn variant="ghost" size="sm" className="w-full" disabled={!!busy} onClick={onCancel}>Cancel — don't create a login</Btn>
+        <Btn variant="soft" size="sm" className="w-full" disabled={!!busy} onClick={onCancel}>Cancel — don't create a login</Btn>
       </div>
     </Modal>
   );
@@ -586,9 +597,9 @@ export function UsernameConflictModal({
 export function Stat({ label, value, sub, icon, tone = "pine", onClick, relaxed = false, delay = 0, className = "" }: { label: string; value: ReactNode; sub?: string; icon?: ReactNode; tone?: "pine" | "gold" | "rust" | "steel"; onClick?: () => void; relaxed?: boolean | "always"; delay?: number; className?: string }) {
   const { t } = useTx();
   const tones = {
-    pine: "text-pine-700 bg-pine-100",
-    gold: "text-gold-600 bg-gold-100",
-    rust: "text-rust-600 bg-rust-100",
+    pine: "text-pine-700 dark:text-mint-200 bg-pine-100",
+    gold: "text-gold-600 dark:text-gold-400 bg-gold-100",
+    rust: "text-rust-600 dark:text-ember-400 bg-rust-100",
     steel: "text-steel-500 bg-steel-100",
   };
   // Numbers/money (at most one short currency word, e.g. "ETB 1,234,567") must never split

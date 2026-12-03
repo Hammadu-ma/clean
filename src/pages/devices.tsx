@@ -125,7 +125,7 @@ function MyDevices() {
   };
 
   if (q.isLoading) return <p className="p-8 text-center text-[13px] text-soft">{t("Loading…")}</p>;
-  if (q.isError) return <p className="p-8 text-center text-[13px] text-rust-700">{errText(q.error)}</p>;
+  if (q.isError) return <p className="p-8 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(q.error)}</p>;
 
   return (
     <div className="space-y-5">
@@ -134,7 +134,7 @@ function MyDevices() {
         <Panel className="p-4">
           {current ? (
             <div className="flex items-center gap-3.5">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-pine-100 text-pine-700"><DeviceIcon type={current.device_type} className="h-6 w-6" /></span>
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-pine-100 text-pine-700 dark:text-mint-200"><DeviceIcon type={current.device_type} className="h-6 w-6" /></span>
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-bold text-ink">{current.device_name}</p>
                 <p className="truncate text-[12.5px] text-soft">{describe(current, lang).app || "—"}</p>
@@ -226,7 +226,7 @@ function AllDevices({ canManage }: { canManage: boolean }) {
       {q.isLoading ? (
         <p className="p-8 text-center text-[13px] text-soft">{t("Loading…")}</p>
       ) : q.isError ? (
-        <p className="p-8 text-center text-[13px] text-rust-700">{errText(q.error)}</p>
+        <p className="p-8 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(q.error)}</p>
       ) : users.length === 0 ? (
         <Panel><EmptyState icon={<Users className="h-6 w-6" />} title="No users found" body="Nothing matches this search or filter." /></Panel>
       ) : (
@@ -237,7 +237,7 @@ function AllDevices({ canManage }: { canManage: boolean }) {
               <div key={u.user_id} className="border-b border-mist/70 last:border-0">
                 <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : u.user_id)}
                   className="flex w-full cursor-pointer items-center gap-3.5 p-4 text-left transition hover:bg-paper/60">
-                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold uppercase ${u.active_count > 0 ? "bg-pine-100 text-pine-700" : "bg-paper text-soft"}`}>
+                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold uppercase ${u.active_count > 0 ? "bg-pine-100 text-pine-700 dark:text-mint-200" : "bg-paper text-soft"}`}>
                     {(u.full_name || u.username).trim().charAt(0)}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -263,7 +263,7 @@ function AllDevices({ canManage }: { canManage: boolean }) {
       {users.length > 0 && (
         <div className="mt-3 flex items-center justify-between text-[12px] text-soft">
           <span>{users.length} {t("of")} {total}</span>
-          {users.length < total && limit < 200 && <Btn size="sm" variant="ghost" onClick={() => setLimit((l) => Math.min(200, l + 50))}>{t("Show more")}</Btn>}
+          {users.length < total && limit < 200 && <Btn size="sm" variant="soft" onClick={() => setLimit((l) => Math.min(200, l + 50))}>{t("Show more")}</Btn>}
         </div>
       )}
     </div>
@@ -334,7 +334,7 @@ function UserDevices({ user, status, canManage }: { user: DeviceUser; status: St
       {q.isLoading ? (
         <p className="py-4 text-center text-[13px] text-soft">{t("Loading…")}</p>
       ) : q.isError ? (
-        <p className="py-4 text-center text-[13px] text-rust-700">{errText(q.error)}</p>
+        <p className="py-4 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(q.error)}</p>
       ) : rows.length === 0 ? (
         <p className="py-4 text-center text-[13px] text-soft">{t("No devices to show.")}</p>
       ) : (
@@ -351,7 +351,7 @@ function UserDevices({ user, status, canManage }: { user: DeviceUser; status: St
               const info = describe(d, lang);
               return (
                 <div key={d.session_id} className="flex flex-wrap items-center gap-3 border-b border-mist/70 p-3 last:border-0">
-                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${d.active ? "bg-pine-100 text-pine-700" : "bg-paper text-soft"}`}><DeviceIcon type={d.device_type} className="h-5 w-5" /></span>
+                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${d.active ? "bg-pine-100 text-pine-700 dark:text-mint-200" : "bg-paper text-soft"}`}><DeviceIcon type={d.device_type} className="h-5 w-5" /></span>
                   <div className="min-w-0 flex-1 basis-48">
                     <p className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-bold text-ink">
                       <span className="truncate">{d.device_name}</span>
@@ -368,7 +368,7 @@ function UserDevices({ user, status, canManage }: { user: DeviceUser; status: St
                   {canManage && !d.is_current && (
                     <div className="flex shrink-0 gap-1.5">
                       {d.active && <Btn size="sm" variant="dangerSoft" disabled={busy} onClick={() => void askEnd(d)}><LogOut className="h-3.5 w-3.5" /> Sign out</Btn>}
-                      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void askRemove(d)}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>
+                      <Btn size="sm" variant="soft" disabled={busy} onClick={() => void askRemove(d)}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>
                     </div>
                   )}
                 </div>

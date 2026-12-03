@@ -62,7 +62,7 @@ function CopyBtn({ text, what, label }: { text: string; what: string; label?: st
   const [done, setDone] = useState(false);
   return (
     <button type="button" aria-label={`Copy ${what}`} title={`Copy ${what}`}
-      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 py-1 text-[11.5px] font-semibold transition ${done ? "border-pine-400 bg-pine-100 text-pine-800" : "border-mist bg-card text-soft hover:border-pine-300 hover:text-ink"}`}
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 py-1 text-[11.5px] font-semibold transition ${done ? "border-pine-400 bg-pine-100 text-pine-800 dark:text-mint-100" : "border-mist bg-card text-soft hover:border-pine-300 hover:text-ink"}`}
       onClick={async (e) => {
         e.stopPropagation();
         if (await copyText(text)) { setDone(true); toast(`Copied ${what}`); setTimeout(() => setDone(false), 1500); }
@@ -164,7 +164,7 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
                     <td className={tdCls()}>{money(d)}</td>
                     <td className={`${tdCls()} font-semibold`}>{r.base_salary == null ? "—" : money(n(r.base_salary) + a - d)}</td>
                     <td className={`${tdCls()} text-right`}>
-                      <Btn size="sm" variant="ghost" onClick={() => onEdit(r.profile_id)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
+                      <Btn size="sm" variant="soft" onClick={() => onEdit(r.profile_id)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
                     </td>
                   </tr>
                 );
@@ -234,7 +234,7 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
           <Field label="Monthly base salary (ETB)" className="flex-1">
             <TextInput type="number" inputMode="decimal" min={0} step="0.01" value={shown} onChange={(e) => setSalary(e.target.value)} placeholder="0.00" />
           </Field>
-          <Btn busy={saveSalary.isPending} disabled={shown === "" || n(shown) < 0} onClick={() => saveSalary.mutate()}>Save</Btn>
+          <Btn variant="gold" busy={saveSalary.isPending} disabled={shown === "" || n(shown) < 0} onClick={() => saveSalary.mutate()}>Save</Btn>
         </div>
 
         <div className="rounded-lg border border-mist p-3">
@@ -249,7 +249,7 @@ function StaffPayModal({ profileId, onClose }: { profileId: string; onClose: () 
           <div className="mt-2 flex items-end gap-2">
             <Field label="Account number" className="flex-1"><TextInput inputMode="numeric" value={acctShown} onChange={(e) => setAcct(e.target.value)} placeholder="e.g. 1000123456789" maxLength={39} /></Field>
             {acctShown && <CopyBtn text={acctShown} what="account number" label="Copy" />}
-            <Btn busy={saveBank.isPending} disabled={!bankDirty} onClick={() => saveBank.mutate()}>Save</Btn>
+            <Btn variant="gold" busy={saveBank.isPending} disabled={!bankDirty} onClick={() => saveBank.mutate()}>Save</Btn>
           </div>
         </div>
 
@@ -315,7 +315,7 @@ function RunsTab({ onOpen }: { onOpen: (id: string) => void }) {
         <Field label="Month" className="w-48">
           <TextInput type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
         </Field>
-        <Btn busy={create.isPending} disabled={!period} onClick={() => create.mutate()}><Plus className="h-4 w-4" /> Run payroll</Btn>
+        <Btn variant="gold" busy={create.isPending} disabled={!period} onClick={() => create.mutate()}><Plus className="h-4 w-4" /> Run payroll</Btn>
         <p className="w-full text-xs text-soft">Uses each person's salary and recurring items as they are now. You can add a one-off deduction per person before marking it paid.</p>
       </Panel>
       <Panel className="overflow-x-auto">
@@ -331,7 +331,7 @@ function RunsTab({ onOpen }: { onOpen: (id: string) => void }) {
                   <td className={tdCls()}><Chip tone={r.status === "paid" ? "pine" : "gold"}>{r.status === "paid" ? "Paid" : "Draft"}</Chip></td>
                   <td className={tdCls()}>{r.staff_count}</td>
                   <td className={tdCls()}>{money(r.total_net)}</td>
-                  <td className={`${tdCls()} text-right`}><Btn size="sm" variant="ghost" onClick={() => onOpen(r.id)}>Open</Btn></td>
+                  <td className={`${tdCls()} text-right`}><Btn size="sm" variant="soft" onClick={() => onOpen(r.id)}>Open</Btn></td>
                 </tr>
               ))}
             </tbody>
@@ -411,8 +411,8 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
           </div>
           {draft && (
             <div className="flex gap-2">
-              <Btn variant="ghost" onClick={onDelete} busy={del.isPending}><Trash2 className="h-4 w-4" /> Delete draft</Btn>
-              <Btn onClick={onPay} busy={pay.isPending}>Mark as paid</Btn>
+              <Btn variant="soft" onClick={onDelete} busy={del.isPending}><Trash2 className="h-4 w-4" /> Delete draft</Btn>
+              <Btn variant="gold" onClick={onPay} busy={pay.isPending}>Mark as paid</Btn>
             </div>
           )}
         </div>
@@ -463,7 +463,7 @@ function LineModal({ line, onClose, onSaved }: { line: LineRow; onClose: () => v
   const preview = n(line.base_salary) + n(line.allowances) - n(line.deductions) - n(extra);
   return (
     <Modal zClass="z-[60]" title={line.full_name} kicker="One-off deduction" onClose={onClose}
-      footer={<Btn busy={save.isPending} disabled={n(extra) < 0} onClick={() => save.mutate()}>Save</Btn>}>
+      footer={<Btn variant="gold" busy={save.isPending} disabled={n(extra) < 0} onClick={() => save.mutate()}>Save</Btn>}>
       <div className="space-y-3">
         <Field label="Extra deduction this month (ETB)" hint="For example an advance or unpaid leave. Leave empty for none.">
           <TextInput type="number" inputMode="decimal" min={0} step="0.01" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="0.00" />

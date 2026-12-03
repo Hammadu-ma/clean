@@ -31,7 +31,7 @@ function Cover({ src, title, className = "" }: { src: string | null; title: stri
   return src ? (
     <img src={src} alt={title} loading="lazy" className={`object-cover ${className}`} />
   ) : (
-    <div className={`flex items-center justify-center bg-pine-100 text-pine-700 ${className}`}><BookOpen className="h-6 w-6" /></div>
+    <div className={`flex items-center justify-center bg-pine-100 text-pine-700 dark:text-mint-200 ${className}`}><BookOpen className="h-6 w-6" /></div>
   );
 }
 
@@ -81,7 +81,7 @@ export function FeeSourceDetails({ yearId, only }: { yearId?: string | null; onl
       {open && (
         <Panel className="anim-rise mt-2 overflow-x-auto p-3">
           {q.isPending ? <SkeletonPanel rows={3} /> : q.isError || !q.data ? (
-            <p className="text-[12.5px] text-rust-600">{errMsg(q.error)}</p>
+            <p className="text-[12.5px] text-rust-600 dark:text-ember-400">{errMsg(q.error)}</p>
           ) : (
             <table className="w-full text-[13px]">
               <thead><tr className="text-left text-[11px] font-bold uppercase tracking-[0.08em] text-soft">
@@ -94,8 +94,8 @@ export function FeeSourceDetails({ yearId, only }: { yearId?: string | null; onl
                     <tr key={r.key} className={`border-t border-mist ${r.key === "total" ? "font-extrabold" : ""}`}>
                       <td className="py-1.5 pr-3 font-semibold text-ink">{r.label}</td>
                       <td className="px-3 py-1.5 text-right font-mono">{money(v.billed)}</td>
-                      <td className="px-3 py-1.5 text-right font-mono text-pine-700">{money(v.collected)}</td>
-                      <td className={`pl-3 py-1.5 text-right font-mono ${v.outstanding > 0 ? "text-rust-600" : "text-soft"}`}>{money(v.outstanding)}</td>
+                      <td className="px-3 py-1.5 text-right font-mono text-pine-700 dark:text-mint-200">{money(v.collected)}</td>
+                      <td className={`pl-3 py-1.5 text-right font-mono ${v.outstanding > 0 ? "text-rust-600 dark:text-ember-400" : "text-soft"}`}>{money(v.outstanding)}</td>
                     </tr>
                   );
                 })}
@@ -219,14 +219,14 @@ export function LibraryPage() {
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {mgr && t.status === "requested" && (<>
-          <Btn size="sm" onClick={() => setReview({ tx: t, decision: "approve" })}><Check className="h-3.5 w-3.5" /> Approve</Btn>
+          <Btn variant="gold" size="sm" onClick={() => setReview({ tx: t, decision: "approve" })}><Check className="h-3.5 w-3.5" /> Approve</Btn>
           <Btn size="sm" variant="dangerSoft" onClick={() => setReview({ tx: t, decision: "reject" })}><X className="h-3.5 w-3.5" /> Decline</Btn>
         </>)}
         {mgr && t.status === "borrowed" && (<>
           <Btn size="sm" variant="soft" busy={busyId === t.id} onClick={() => markReturned(t)}><Undo2 className="h-3.5 w-3.5" /> Returned</Btn>
           <Btn size="sm" variant="dangerSoft" onClick={() => markLost(t)}><AlertTriangle className="h-3.5 w-3.5" /> Lost</Btn>
         </>)}
-        {!mgr && t.status === "requested" && <Btn size="sm" variant="ghost" busy={busyId === t.id} onClick={() => cancelReq(t)}>Cancel</Btn>}
+        {!mgr && t.status === "requested" && <Btn size="sm" variant="soft" busy={busyId === t.id} onClick={() => cancelReq(t)}>Cancel</Btn>}
         {!mgr && currentUser?.role === "guardian" && t.feeItemId && (
           <Btn size="sm" variant="gold" onClick={() => nav("/guardian/fees")}><Wallet className="h-3.5 w-3.5" /> Pay in Fees</Btn>
         )}
@@ -239,7 +239,7 @@ export function LibraryPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead kicker="School" title="Library" sub={mgr ? "Manage books and stock, lend, sell or give books to students and families." : "Browse the school library — borrow or buy books for your child."}>
-        {mgr && <Btn onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn>}
+        {mgr && <Btn variant="gold" onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn>}
       </PageHead>
 
       {mgr && (
@@ -273,7 +273,7 @@ export function LibraryPage() {
         {books.isPending ? <SkeletonPanel rows={4} /> : books.isError ? (
           <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load the library" body={errMsg(books.error)} action={<Btn onClick={() => books.refetch()}>Try again</Btn>} /></Panel>
         ) : books.rows.length === 0 ? (
-          <Panel><EmptyState icon={<LibraryIcon className="h-5 w-5" />} title="No books found" body={mgr ? "Add your first book to start building the catalog." : "Nothing matches your search."} action={mgr ? <Btn onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn> : undefined} /></Panel>
+          <Panel><EmptyState icon={<LibraryIcon className="h-5 w-5" />} title="No books found" body={mgr ? "Add your first book to start building the catalog." : "Nothing matches your search."} action={mgr ? <Btn variant="gold" onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn> : undefined} /></Panel>
         ) : (
           <div className="anim-rise grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {books.rows.map((b) => (
@@ -286,14 +286,14 @@ export function LibraryPage() {
                     {b.grade && <Chip tone="steel">{b.grade}</Chip>}
                     {b.status === "archived" && <Chip>Archived</Chip>}
                   </div>
-                  <p className="mt-1.5 text-[14px] font-extrabold text-pine-800">{money(b.price)}</p>
+                  <p className="mt-1.5 text-[14px] font-extrabold text-pine-800 dark:text-mint-100">{money(b.price)}</p>
                   <div className="mt-1"><StockChip book={b} mgr={mgr} /></div>
                   <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
                     {canRequest && !mgr && b.status === "active" && (<>
-                      <Btn size="sm" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "purchase" })}>Buy</Btn>
+                      <Btn variant="gold" size="sm" disabled={b.copiesAvailable < 1} onClick={() => setRequestFor({ book: b, kind: "purchase" })}>Buy</Btn>
                     </>)}
                     {mgr && (<>
-                      <Btn size="sm" disabled={b.copiesAvailable < 1 || b.status !== "active"} onClick={() => setTransferBook(b)}><ArrowRightLeft className="h-3.5 w-3.5" /> Sell</Btn>
+                      <Btn variant="gold" size="sm" disabled={b.copiesAvailable < 1 || b.status !== "active"} onClick={() => setTransferBook(b)}><ArrowRightLeft className="h-3.5 w-3.5" /> Sell</Btn>
                       <Btn size="sm" variant="outline" onClick={() => setEditBook(b)}><Pencil className="h-3.5 w-3.5" /></Btn>
                       <Btn size="sm" variant="dangerSoft" busy={busyId === b.id} onClick={() => removeBook(b)}><Trash2 className="h-3.5 w-3.5" /></Btn>
                     </>)}
@@ -324,7 +324,7 @@ export function LibraryPage() {
                     <p className="truncate text-[14px] font-bold text-ink">{f.name}</p>
                     {f.phone && <p className="text-[12px] text-soft">{f.phone}</p>}
                   </div>
-                  <Btn size="sm" disabled={f.children.length === 0} onClick={() => setGiveFamily(f)}><Plus className="h-3.5 w-3.5" /> Sell books</Btn>
+                  <Btn variant="gold" size="sm" disabled={f.children.length === 0} onClick={() => setGiveFamily(f)}><Plus className="h-3.5 w-3.5" /> Sell books</Btn>
                 </div>
                 <ul className="mt-2 space-y-1">
                   {f.children.map((c) => (
@@ -358,7 +358,7 @@ export function LibraryPage() {
                   <p className="truncate text-[14px] font-bold text-ink">{m.name}</p>
                   <p className="text-[12px] capitalize text-soft">{m.role} · {m.onLoan} on loan</p>
                 </div>
-                <Btn size="sm" onClick={() => setLendTo(m)}><Plus className="h-3.5 w-3.5" /> Lend books</Btn>
+                <Btn variant="gold" size="sm" onClick={() => setLendTo(m)}><Plus className="h-3.5 w-3.5" /> Lend books</Btn>
               </Panel>
             ))}
           </div>
@@ -445,7 +445,7 @@ function BookModal({ book, onClose }: { book: Book | null; onClose: () => void }
 
   return (
     <Modal title={book ? "Edit book" : "Add book"} kicker="Library" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} onClick={save}>{book ? "Save changes" : "Add book"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={saving} onClick={save}>{book ? "Save changes" : "Add book"}</Btn></>}>
       <div className="space-y-3">
         <div className="flex items-start gap-3">
           <Cover src={thumb} title="Cover" className="h-28 w-20 shrink-0 rounded-lg" />
@@ -455,16 +455,16 @@ function BookModal({ book, onClose }: { book: Book | null; onClose: () => void }
               <ImagePlus className="h-4 w-4" /> {thumb ? "Change image" : "Upload image"}
               <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
-            {thumb && <Btn size="sm" variant="ghost" className="ml-2" onClick={() => { setThumb(null); setThumbTouched(true); }}>Remove</Btn>}
+            {thumb && <Btn size="sm" variant="soft" className="ml-2" onClick={() => { setThumb(null); setThumbTouched(true); }}>Remove</Btn>}
             <p className="mt-1.5 text-[11.5px] text-soft">Resized automatically to a small thumbnail.</p>
           </div>
         </div>
         {!book && (
           <div className="rounded-lg border border-dashed border-pine-300 bg-pine-50 p-2.5">
             {fromSubject ? (
-              <div className="flex items-center justify-between text-[12.5px] font-semibold text-pine-900">
+              <div className="flex items-center justify-between text-[12.5px] font-semibold text-pine-900 dark:text-mint-50">
                 <span>From subject: {fromSubject}</span>
-                <Btn size="sm" variant="ghost" onClick={() => { setFromSubject(null); setPickSubject(true); }}>Change</Btn>
+                <Btn size="sm" variant="soft" onClick={() => { setFromSubject(null); setPickSubject(true); }}>Change</Btn>
               </div>
             ) : pickSubject ? (
               <Select value="" onChange={(e) => {
@@ -527,20 +527,20 @@ function RequestModal({ book, kind, onClose }: { book: Book; kind: "borrow" | "p
 
   return (
     <Modal title={kind === "borrow" ? "Borrow this book" : "Buy this book"} kicker={book.title} onClose={onClose}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!sid} onClick={submit}>{kind === "borrow" ? "Request to borrow" : `Request to buy · ${money(book.price * qty)}`}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={saving} disabled={!sid} onClick={submit}>{kind === "borrow" ? "Request to borrow" : `Request to buy · ${money(book.price * qty)}`}</Btn></>}>
       <div className="space-y-3">
         <div className="flex gap-3">
           <Cover src={book.thumbnail} title={book.title} className="h-24 w-[68px] shrink-0 rounded-lg" />
           <div><p className="text-[13.5px] font-bold text-ink">{book.title}</p><p className="text-[12px] text-soft">{book.author}</p><div className="mt-1"><StockChip book={book} /></div></div>
         </div>
         <Field label="For">
-          {kids.isPending ? <p className="text-[12.5px] text-soft">Loading…</p> : list.length === 0 ? <p className="text-[12.5px] text-rust-700">No linked student found on your account.</p> : (
+          {kids.isPending ? <p className="text-[12.5px] text-soft">Loading…</p> : list.length === 0 ? <p className="text-[12.5px] text-rust-700 dark:text-ember-300">No linked student found on your account.</p> : (
             <Select value={sid} onChange={(e) => setStudentId(e.target.value)}>{list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</Select>
           )}
         </Field>
         <Field label="Copies"><Select value={qty} onChange={(e) => setQty(Number(e.target.value))}>{Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
         <Field label="Note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
-        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800">
+        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">
           {kind === "borrow" ? "The library will confirm your request and set a return date." : "When approved, the price is added to your child’s Fees — you can pay it from the Fees page."}
         </p>
       </div>
@@ -578,16 +578,16 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
 
   return (
     <Modal title="Sell book" kicker={book.title} onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={!picked} onClick={submit}>Sell {qty} cop{qty === 1 ? "y" : "ies"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={saving} disabled={!picked} onClick={submit}>Sell {qty} cop{qty === 1 ? "y" : "ies"}</Btn></>}>
       <div className="space-y-3">
         <div className="flex items-center gap-3 rounded-lg bg-pine-50 px-3 py-2">
           <Cover src={book.thumbnail} title={book.title} className="h-12 w-9 shrink-0 rounded" />
-          <div className="flex-1 text-[12.5px]"><p className="font-bold text-ink">{book.title}</p><p className="text-soft">{book.copiesAvailable} on the shelf → <b className="text-pine-800">{after}</b> after this transfer</p></div>
+          <div className="flex-1 text-[12.5px]"><p className="font-bold text-ink">{book.title}</p><p className="text-soft">{book.copiesAvailable} on the shelf → <b className="text-pine-800 dark:text-mint-100">{after}</b> after this transfer</p></div>
         </div>
         <Field label="To (student / family)" required>
           {picked ? (
-            <div className="flex items-center justify-between rounded-lg border border-pine-300 bg-pine-50 px-3 py-2 text-[13px] font-semibold text-pine-900">
-              {picked.name}<Btn size="sm" variant="ghost" onClick={() => setPicked(null)}>Change</Btn>
+            <div className="flex items-center justify-between rounded-lg border border-pine-300 bg-pine-50 px-3 py-2 text-[13px] font-semibold text-pine-900 dark:text-mint-50">
+              {picked.name}<Btn size="sm" variant="soft" onClick={() => setPicked(null)}>Change</Btn>
             </div>
           ) : (<>
             <TextInput placeholder="Search student name or reg. no…" value={find} onChange={(e) => setFind(e.target.value)} />
@@ -601,12 +601,12 @@ function TransferModal({ book, onClose }: { book: Book; onClose: () => void }) {
             </div>
           </>)}
         </Field>
-        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12.5px] text-soft">Sale — total <b className="text-pine-800">{money(book.price * qty)}</b>.</p>
+        <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12.5px] text-soft">Sale — total <b className="text-pine-800 dark:text-mint-100">{money(book.price * qty)}</b>.</p>
         <Field label="Payment">
           <div className="grid grid-cols-2 gap-2">
             {([[true, "Cash paid"], [false, "Loan"]] as const).map(([v, label]) => (
               <button key={label} type="button" onClick={() => setPaid(v)}
-                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900 dark:text-mint-50" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
             ))}
           </div>
           <p className="mt-1 text-[11.5px] text-soft">{paid ? "Cash received — recorded as already paid." : "Added to the family's Fees to be paid later."}</p>
@@ -640,11 +640,11 @@ function ReviewModal({ tx, decision, onClose }: { tx: LibTx; decision: "approve"
 
   return (
     <Modal title={approve ? "Approve request" : "Decline request"} kicker={tx.bookTitle} onClose={onClose}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant={approve ? "solid" : "danger"} busy={saving} onClick={submit}>{approve ? "Approve" : "Decline"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant={approve ? "solid" : "danger"} busy={saving} onClick={submit}>{approve ? "Approve" : "Decline"}</Btn></>}>
       <div className="space-y-3">
         <p className="text-[13px] text-ink"><b>{tx.studentName}</b> — {tx.kind === "borrow" ? "borrow" : "buy"} ×{tx.qty}{tx.kind === "purchase" && ` (${money(tx.total)})`}</p>
         {approve && tx.kind === "borrow" && <Field label="Return by"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
-        {approve && tx.kind === "purchase" && <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800">{money(tx.total)} will be added to the student’s Fees for the family to pay.</p>}
+        {approve && tx.kind === "purchase" && <p className="rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">{money(tx.total)} will be added to the student’s Fees for the family to pay.</p>}
         <Field label={approve ? "Note (optional)" : "Reason (shown to the family)"}><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
       </div>
     </Modal>
@@ -693,11 +693,11 @@ function PersonRow({ p, view, open, onToggle }: { p: HistPerson; view: HistView;
             {view === "borrowed" ? ` · ${p.onLoan} on loan${p.overdue > 0 ? ` · ${p.overdue} overdue` : ""}` : ` · ${money(p.amount)}`}
           </p>
         </div>
-        <span className="shrink-0 text-[12px] font-semibold text-pine-700">{open ? "Hide books" : "Show books"}</span>
+        <span className="shrink-0 text-[12px] font-semibold text-pine-700 dark:text-mint-200">{open ? "Hide books" : "Show books"}</span>
       </button>
       {open && (
         <div className="space-y-2 bg-pine-50/60 px-3.5 pb-3 pt-1">
-          {books.isPending ? <p className="py-2 text-[12.5px] text-soft">Loading…</p> : books.isError ? <p className="py-2 text-[12.5px] text-rust-700">{errMsg(books.error)}</p> : (books.data ?? []).map((b) => (
+          {books.isPending ? <p className="py-2 text-[12.5px] text-soft">Loading…</p> : books.isError ? <p className="py-2 text-[12.5px] text-rust-700 dark:text-ember-300">{errMsg(books.error)}</p> : (books.data ?? []).map((b) => (
             <div key={b.id} className="flex items-center gap-3 rounded-lg bg-card p-2">
               <Cover src={b.thumbnail} title={b.bookTitle} className="h-14 w-10 shrink-0 rounded" />
               <div className="min-w-0 flex-1">
@@ -753,14 +753,14 @@ function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?:
 
   return (
     <Modal title={isStaff ? "Lend books to staff" : "Sell books to family"} kicker={staff?.name ?? family?.name} onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn busy={saving} disabled={chosen.length === 0} onClick={submit}>{isStaff ? "Lend" : "Sell"} {chosen.length || ""} book{chosen.length === 1 ? "" : "s"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={saving} disabled={chosen.length === 0} onClick={submit}>{isStaff ? "Lend" : "Sell"} {chosen.length || ""} book{chosen.length === 1 ? "" : "s"}</Btn></>}>
       <div className="space-y-3">
         {family && (
           <Field label="For which child?" required>
             <div className="flex flex-wrap gap-2">
               {family.children.map((c) => (
                 <button key={c.id} type="button" onClick={() => setChildId(c.id)}
-                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-bold transition ${childId === c.id ? "border-pine-600 bg-pine-100 text-pine-900 dark:text-mint-50" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{c.name}</button>
               ))}
             </div>
             <p className="mt-1 text-[11.5px] text-soft">Sale only.</p>
@@ -770,7 +770,7 @@ function FamilyBooksModal({ family, staff, onClose }: { family?: Family; staff?:
           <div className="grid grid-cols-2 gap-2">
             {([[true, "Cash paid"], [false, "Loan"]] as const).map(([v, label]) => (
               <button key={label} type="button" onClick={() => setPaid(v)}
-                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
+                className={`cursor-pointer rounded-lg border px-2 py-2 text-center text-[12.5px] font-bold transition ${paid === v ? "border-pine-600 bg-pine-100 text-pine-900 dark:text-mint-50" : "border-mist bg-card text-soft hover:border-pine-300"}`}>{label}</button>
             ))}
           </div>
           <p className="mt-1 text-[11.5px] text-soft">{paid ? "Cash received — recorded as already paid." : "Added to the family's Fees to be paid later."}</p>

@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { callRpc } from "./http";
+import { apiSession, callRpc } from "./http";
 import { looksSignedIn } from "./session";
+import { setBootstrapOwner, shareBootstrap } from "./bootstrapDedupe";
 import { supabase } from "./supabase";
 
 /**
@@ -90,8 +91,24 @@ export function AcademicYearProvider({ children }: { children: ReactNode }) {
     queryKey: ["academic-years"],
     enabled: signedIn,
     queryFn: async (): Promise<AcademicYear[]> => {
-      // Comes from get_reference(), which the API publishes — there is no
-      // direct table read from the browser any more.
+      // The year list is part of the bootstrap every page load already makes
+      // (bootstrap.reference === get_reference(current year)), so share that
+      // request instead of a separate get_reference call. The session check is
+      // itself shared (http.ts), so asking who we are here costs nothing extra.
+      try {
+        const me = await apiSession();
+        if (me) {
+          setBootstrapOwner(me.id);
+          const boot = await shareBootstrap<{ reference?: { years?: AcademicYear[] }; scope?: unknown }>(undefined, async () => {
+            const d = await callRpc<any>("get_bootstrap_v3", { p_year_id: null });
+            // Same completeness check hydrateCore() applies, since it may end
+            // up sharing this exact response.
+            if (!d || !d.reference || !d.scope) throw new Error("incomplete bootstrap");
+            return d;
+          });
+          if (Array.isArray(boot?.reference?.years)) return boot.reference.years;
+        }
+      } catch { /* fall back to the dedicated call below */ }
       const ref = await callRpc<{ years: AcademicYear[] }>("get_reference", {});
       return ref?.years ?? [];
     },

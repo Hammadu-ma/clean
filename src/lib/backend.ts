@@ -1,5 +1,7 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { apiSession } from "./http";
+import { setBootstrapOwner, shareBootstrap } from "./bootstrapDedupe";
+import { entryIsCurrent, groupDeps, makeEntry, type VersionedEntry } from "./dataVersions";
 import { closeDeliveredNotifications } from "./push";
 import { buildSeed } from "../data/seed";
 import type {
@@ -77,7 +79,7 @@ export async function deleteMessageRecord(messageId: string): Promise<{ error: s
  *  Monday first (0-4) for days, matching the fixed weekday indexing in
  *  0039 — see that migration for why this isn't Sunday-first. */
 export const DEFAULT_WORKING_DAYS = [0, 1, 2, 3, 4];
-export const DEFAULT_PERIODS = [
+export const DEFAULT_PERIODS: { period: number; time: string; end?: string }[] = [
   { period: 1, time: "08:00" }, { period: 2, time: "09:00" }, { period: 3, time: "10:30" },
   { period: 4, time: "11:30" }, { period: 5, time: "13:30" }, { period: 6, time: "14:30" },
 ];
@@ -96,7 +98,26 @@ export type DbMode = "live" | "local" | "off";
  *             fake local fallback data on nothing more than a dropped request —
  *             which looked like data loss / being logged out on refresh.
  */
+/** A passed health check is remembered for this tab (sessionStorage) for a
+ *  few minutes, so reloads and navigations don't re-probe the database each
+ *  time. Only success is remembered; "missing"/"error" are always re-checked,
+ *  which keeps the Setup Console flow (migrations just applied) exact. */
+const HEALTH_OK_KEY = "sms.health.okAt";
+const HEALTH_OK_MS = 10 * 60_000;
+
+function healthRecentlyOk(): boolean {
+  try {
+    const at = Number(window.sessionStorage.getItem(HEALTH_OK_KEY));
+    return at > 0 && Date.now() - at < HEALTH_OK_MS;
+  } catch { return false; }
+}
+
+function rememberHealthOk(): void {
+  try { window.sessionStorage.setItem(HEALTH_OK_KEY, String(Date.now())); } catch { /* storage unavailable */ }
+}
+
 export async function checkSchema(): Promise<DbMode | "missing" | "error"> {
+  if (healthRecentlyOk()) return "live";
   try {
     // ---------------------------------------------------------------------
     // THIS PROBE MUST NOT REQUIRE A SESSION.
@@ -122,7 +143,7 @@ export async function checkSchema(): Promise<DbMode | "missing" | "error"> {
       console.warn("[backend] /api/health returned nothing — is the api/ directory deployed?");
       return "error";
     }
-    if (health.ok) return "live";
+    if (health.ok) { rememberHealthOk(); return "live"; }
 
     // Surfaced in full: this is the one message that tells an operator what
     // to actually change, and swallowing it is what made this hard to debug.
@@ -207,26 +228,99 @@ function legacyGroupSnapshot(group: LazyGroup | "core", yearId?: string): Promis
   const cached = snapshotPromises.get(key);
   if (cached) return cached;
 
-  const p = (async () => {
-    const { data, error } = await sb()!.rpc<Record<string, any[]>>(
-      group === "core" ? "get_app_group" : "get_app_group",
-      { p_group: group, p_year_id: yearId ?? null },
-    );
-    if (error) {
-      if (/going a bit fast|rate.?limit/i.test(error.message)) {
-        console.debug(`[backend] ${group} read temporarily rate-limited; the next refresh will retry.`);
-      } else {
-        console.warn(`[backend] ${group} compatibility read failed:`, error.message);
-      }
-      return null;
-    }
-    return data ?? null;
-  })().finally(() => {
+  const p = batchedGroupRead(group, yearId).finally(() => {
     if (snapshotPromises.get(key) === p) snapshotPromises.delete(key);
   });
 
   snapshotPromises.set(key, p);
   return p;
+}
+
+function logGroupError(group: string, message: string) {
+  if (/going a bit fast|rate.?limit/i.test(message)) {
+    console.debug(`[backend] ${group} read temporarily rate-limited; the next refresh will retry.`);
+  } else {
+    console.warn(`[backend] ${group} compatibility read failed:`, message);
+  }
+}
+
+async function singleGroupRead(group: LazyGroup | "core", yearId?: string): Promise<Record<string, any[]> | null> {
+  const { data, error } = await sb()!.rpc<Record<string, any[]>>(
+    "get_app_group",
+    { p_group: group, p_year_id: yearId ?? null },
+  );
+  if (error) { logGroupError(group, error.message); return null; }
+  return data ?? null;
+}
+
+/* Groups requested within a few milliseconds of each other (a dashboard
+   mounting four of them, the header loading notifications at the same time)
+   go to the server as ONE get_app_groups request (0133) instead of one each.
+   Each group is still read by the same get_app_group(), as the same user,
+   under the same RLS. If the batched function is unavailable, each group
+   falls back to its own request exactly as before. */
+type GroupWaiter = { group: LazyGroup | "core"; resolve: (v: Record<string, any[]> | null) => void };
+const pendingBatches = new Map<string, GroupWaiter[]>();
+const BATCH_WINDOW_MS = 15;
+let batchUnavailable = false;
+
+/** The notifications fingerprint (same format as fetchNotificationsPulse) that
+ *  arrived with the latest notifications group read, by year. */
+const groupPulses = new Map<string, string>();
+export function lastNotificationsPulse(yearId?: string): string | null {
+  return groupPulses.get(yearId ?? "__active__") ?? null;
+}
+/** Restores the fingerprint saved with a cached notifications download. */
+export function rememberNotificationsPulse(yearId: string | undefined, pulse: string) {
+  groupPulses.set(yearId ?? "__active__", pulse);
+}
+
+function batchedGroupRead(group: LazyGroup | "core", yearId?: string): Promise<Record<string, any[]> | null> {
+  if (batchUnavailable) return singleGroupRead(group, yearId);
+  const yKey = yearId ?? "__active__";
+  return new Promise((resolve) => {
+    let waiters = pendingBatches.get(yKey);
+    if (!waiters) {
+      waiters = [];
+      pendingBatches.set(yKey, waiters);
+      setTimeout(() => void flushGroupBatch(yKey, yearId), BATCH_WINDOW_MS);
+    }
+    waiters.push({ group, resolve });
+  });
+}
+
+async function flushGroupBatch(yKey: string, yearId?: string) {
+  const waiters = pendingBatches.get(yKey) ?? [];
+  pendingBatches.delete(yKey);
+  if (!waiters.length) return;
+  const groups = [...new Set(waiters.map((w) => w.group))];
+
+  if (groups.length === 1 && groups[0] !== "notifications") {
+    const data = await singleGroupRead(groups[0], yearId);
+    for (const w of waiters) w.resolve(data);
+    return;
+  }
+
+  const { data, error } = await sb()!.rpc<Record<string, any>>(
+    "get_app_groups",
+    { p_groups: groups, p_year_id: yearId ?? null },
+  );
+  if (error || !data || typeof data !== "object") {
+    if (error && /unknown operation|could not find|does not exist|not_found/i.test(error.message)) {
+      batchUnavailable = true;
+    } else if (error) {
+      logGroupError(groups.join(","), error.message);
+      for (const w of waiters) w.resolve(null);
+      return;
+    }
+    // Batched read unavailable: fall back to one request per group.
+    const each = new Map(groups.map((g) => [g, singleGroupRead(g, yearId)] as const));
+    for (const w of waiters) w.resolve(await each.get(w.group)!);
+    return;
+  }
+  const pulse = data.__pulse;
+  if (pulse && typeof pulse.h === "string") groupPulses.set(yKey, `${pulse.n}:${pulse.u}:${pulse.h}`);
+  for (const w of waiters) w.resolve((data[w.group] as Record<string, any[]> | undefined) ?? null);
 }
 
 /** Clears only currently in-flight compatibility reads. */
@@ -321,7 +415,33 @@ function clearUserCache(uid: string) {
   }
 }
 
-export const dbCache = { cacheKey, readCache, writeCache, clearUserCache };
+/* Feature-group copies carry the data versions they were fetched under
+   (0134), so a reload can tell a still-current copy from one that only
+   serves as an instant first paint. Older entries (plain data) still paint. */
+interface GroupEntry<T> extends VersionedEntry<T> { year: string; __g: 1; pulse?: string | null }
+
+function readGroupCache<T>(uid: string, group: LazyGroup): { data: T; entry: GroupEntry<T> | null } | null {
+  const raw = readCache<any>(cacheKey(uid, group));
+  if (!raw) return null;
+  if (raw.__g === 1) return { data: raw.data as T, entry: raw as GroupEntry<T> };
+  return { data: raw as T, entry: null };
+}
+
+function writeGroupCache(uid: string, group: LazyGroup, data: unknown, stamp: string | null, year: string) {
+  if (!stamp) { writeCache(cacheKey(uid, group), data); return; }
+  const entry: GroupEntry<unknown> = { ...makeEntry(stamp, data), year, __g: 1 };
+  // Notifications: keep the change fingerprint that came with this download,
+  // so the live check after a cached reload still has its baseline.
+  if (group === "notifications") entry.pulse = lastNotificationsPulse(year || undefined);
+  writeCache(cacheKey(uid, group), entry);
+}
+
+/** True when this cached group is provably current for `year`. */
+function groupCacheIsCurrent(group: LazyGroup, entry: GroupEntry<unknown> | null, year: string): boolean {
+  return !!entry && entry.year === year && entryIsCurrent(entry, groupDeps(group));
+}
+
+export const dbCache = { cacheKey, readCache, writeCache, clearUserCache, readGroupCache, writeGroupCache, groupCacheIsCurrent };
 
 /* ---- field mappers, shared by hydrateCore/hydrateGroup so the Supabase
    row → DB shape logic lives in exactly one place each ---- */
@@ -483,6 +603,7 @@ function applyCoreRows(seed: DB, rows: CoreRows, selectedYearId?: string): { db:
         bankAccounts: mapBankAccounts(s.bank_accounts ?? []),
         workingDays: days,
         periods,
+        bellFormats: Array.isArray(s.bell_formats) ? s.bell_formats : [],
       };
     }
   }
@@ -548,10 +669,14 @@ function applyCoreRows(seed: DB, rows: CoreRows, selectedYearId?: string): { db:
 /** Fast path: one `get_app_bootstrap()` RPC (+ the one small table it
  *  doesn't carry, student_documents, fetched alongside it) instead of 14
  *  separate requests. `null` means "couldn't use it, fall back". */
-async function hydrateCoreViaBootstrap(seed: DB, yearId?: string): Promise<{ db: DB; remote: boolean } | null> {
+async function hydrateCoreViaBootstrap(seed: DB, yearId?: string, fresh = false): Promise<{ db: DB; remote: boolean } | null> {
   try {
-    const { data, error } = await sb()!.rpc("get_bootstrap_v3", { p_year_id: yearId ?? null }) as unknown as { data: any; error: any };
-    if (error || !data || !data.reference || !data.scope) return null;
+    // One shared request per page load (see bootstrapDedupe.ts) — useBootstrap() asks for the same data.
+    const data = await shareBootstrap<any>(yearId, async () => {
+      const { data: d, error } = await sb()!.rpc("get_bootstrap_v3", { p_year_id: yearId ?? null }) as unknown as { data: any; error: any };
+      if (error || !d || !d.reference || !d.scope) throw error ?? new Error("incomplete bootstrap");
+      return d;
+    }, { fresh });
 
     const db = applyCoreRows(seed, {
       schools: data.reference.school ? [data.reference.school] : [],
@@ -621,7 +746,13 @@ async function hydrateCoreViaBootstrap(seed: DB, yearId?: string): Promise<{ db:
     // get_bootstrap_v3 projects only id/name/dates/is_active for academic years, so the
     // per-year "Show Grade in results" flag never arrives and every year looked like
     // "show". get_year_grade_flags() (0086) returns just that flag; merge it in.
-    if ((data.reference.years ?? []).some((y: any) => y.show_grade === undefined)) {
+    if (Array.isArray(data.yearFlags)) {
+      // 0127: the bootstrap carries the flags itself — no second request.
+      for (const f of data.yearFlags as { id: string; show_grade: boolean | null }[]) {
+        const y = db.years.find((x) => x.id === f.id);
+        if (y) y.showGrade = f.show_grade !== false;
+      }
+    } else if ((data.reference.years ?? []).some((y: any) => y.show_grade === undefined)) {
       try {
         const { data: flags, error: flagErr } = await sb()!.rpc("get_year_grade_flags") as unknown as { data: { id: string; show_grade: boolean | null }[] | null; error: unknown };
         if (!flagErr && Array.isArray(flags)) {
@@ -698,7 +829,7 @@ export async function fetchMyPermissions(): Promise<string[] | null> {
   }
 }
 
-export async function hydrateCore(yearId?: string): Promise<{ db: DB; mode: DbMode; schemaMissing: boolean; transientError: boolean }> {
+export async function hydrateCore(yearId?: string, opts: { fresh?: boolean } = {}): Promise<{ db: DB; mode: DbMode; schemaMissing: boolean; transientError: boolean }> {
   const seed = buildSeed();
   const probe = knownLive ? "live" : await checkSchema();
   if (probe === "off") { knownLive = false; return { db: seed, mode: "off", schemaMissing: false, transientError: false }; }
@@ -713,7 +844,9 @@ export async function hydrateCore(yearId?: string): Promise<{ db: DB; mode: DbMo
   // login screen, and it is NOT a failure — report "live" with an empty
   // database so the login form is enabled. Fetching data before there is a
   // session would only produce 401s.
-  if (!(await apiSession())) {
+  const sessionProfile = await apiSession();
+  setBootstrapOwner(sessionProfile?.id ?? null);
+  if (!sessionProfile) {
     const empty = buildSeed();
     empty.students = []; empty.users = []; empty.teachers = [];
     empty.structures = []; empty.assessmentMarks = {}; empty.submissions = []; empty.grading = [];
@@ -724,7 +857,7 @@ export async function hydrateCore(yearId?: string): Promise<{ db: DB; mode: DbMo
     return { db: empty, mode: "live", schemaMissing: false, transientError: false };
   }
 
-  const boot = await hydrateCoreViaBootstrap(seed, yearId);
+  const boot = await hydrateCoreViaBootstrap(seed, yearId, opts.fresh === true);
   if (!boot) {
     console.error("[backend] Bounded bootstrap failed; refusing the legacy whole-school hydrate on the authenticated boot path.");
     return { db: seed, mode: "off", schemaMissing: false, transientError: true };
@@ -1594,7 +1727,8 @@ async function syncPaymentRequests(oldDB: DB, newDB: DB, errors: string[]) {
 
 async function syncSettings(oldDB: DB, newDB: DB, errors: string[]) {
   const comparable = (settings: DB["settings"]) => {
-    const { publicLogoKey: _publicLogoKey, publicLogoUrl: _publicLogoUrl, ...persisted } = settings;
+    // bellFormats are saved by their own call (save_bell_formats).
+    const { publicLogoKey: _publicLogoKey, publicLogoUrl: _publicLogoUrl, bellFormats: _bellFormats, ...persisted } = settings;
     return persisted;
   };
   if (JSON.stringify(comparable(oldDB.settings)) === JSON.stringify(comparable(newDB.settings))) return;

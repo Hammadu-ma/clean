@@ -35,6 +35,14 @@ export function json(body: Json, status = 200, extraHeaders: Record<string, stri
   });
 }
 
+/** Like json(), for a body that is already a JSON string. Same headers. */
+export function rawJson(body: string, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(body, {
+    status,
+    headers: { ...SECURITY_HEADERS, ...extraHeaders },
+  });
+}
+
 /** Stable, client-safe error codes. The UI switches on `code`, never on text. */
 export type ErrorCode =
   | "unauthenticated"
@@ -94,6 +102,11 @@ export function failFromPostgres(err: { code?: string; message?: string }, conte
   }
   const msg = err?.message ?? "";
   if (/QR code is invalid|cannot mark a future day|not a staff member|Only active staff can check in|Invalid status|unknown payment request|unknown fee item|already been reviewed|amount must be positive|exceeds the|requires a transaction reference|unknown payment method|academic year .* is closed|a label is required|amount must be positive|password must be at least|current password is incorrect|enter your current password|authentication account not found|username is required|that username is already taken|message not found or not owned|that audit entry/i.test(msg)) {
+    return fail("invalid_request", msg.replace(/^ERROR:\s*/i, ""));
+  }
+  // P0001 = a `raise exception '…'` written in our own SQL functions: these are
+  // plain-language messages meant for the person (e.g. why a delete is refused).
+  if (pgCode === "P0001" && msg && msg.length <= 400) {
     return fail("invalid_request", msg.replace(/^ERROR:\s*/i, ""));
   }
   return fail("upstream_error", `The request could not be completed. Reference: ${ref}`);

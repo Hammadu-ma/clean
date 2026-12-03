@@ -81,6 +81,7 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   staff_directory: { read: true, args: {} },
   get_staff_profile: { read: true, rateLimit: 120, args: { p_key: { type: "string", maxLength: 64 } } },
   get_student_results: { read: true, args: { p_student_id: ID, p_year_id: ID, p_published_only: { type: "boolean", optional: true } } },
+  get_class_report: { read: true, args: { p_year_id: ID, p_class_id: { type: "string", maxLength: 128 }, p_section_id: ID, p_published_only: { type: "boolean", optional: true } } },
   get_student_detail: {
     read: true,
     args: { p_student_id: { type: "string", maxLength: 128 }, p_year_id: ID },
@@ -236,6 +237,11 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 30,
     args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 2 } },
   },
+  save_marks_batch: {
+    read: false,
+    rateLimit: 60,
+    args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 1 } },
+  },
   save_register: {
     read: false,
     rateLimit: 60,
@@ -328,6 +334,34 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   mark_payroll_run_paid: { read: false, rateLimit: 10, args: { p_run_id: { type: "string", maxLength: 64 } } },
   delete_payroll_run: { read: false, rateLimit: 10, args: { p_run_id: { type: "string", maxLength: 64 } } },
   get_my_payslips: { read: true, args: {} },
+  /* Purchase slips (0127) */
+  get_purchase_slips: {
+    read: true,
+    rateLimit: 120,
+    args: {
+      p_from: { type: "date", optional: true },
+      p_to: { type: "date", optional: true },
+      p_search: SEARCH,
+      p_include_void: { type: "boolean", optional: true },
+      p_limit: LIMIT,
+      p_offset: OFFSET,
+    },
+  },
+  add_purchase_slip: {
+    read: false,
+    rateLimit: 30,
+    args: {
+      p_date: { type: "date" },
+      p_requester: { type: "string", maxLength: 120 },
+      p_buyer: { type: "string", optional: true, maxLength: 120 },
+      p_notes: { type: "string", optional: true, maxLength: 300 },
+      p_payload: { type: "json", maxKeys: 2 },
+      p_account_name: { type: "string", optional: true, maxLength: 120 },
+      p_account_no: { type: "string", optional: true, maxLength: 60 },
+    },
+  },
+  get_purchase_slip_summary: { read: true, rateLimit: 120, args: {} },
+  void_purchase_slip: { read: false, rateLimit: 30, args: { p_id: { type: "string", maxLength: 64 }, p_reason: { type: "string", maxLength: 200 } } },
   /* School expenses (0104) */
   get_expenses: {
     read: true,
@@ -664,8 +698,14 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   delete_teacher: { read: false, rateLimit: 30, args: { p_teacher_id: { type: "string", maxLength: 128 } } },
   save_assignment: { read: false, rateLimit: 60, args: { p_payload: { type: "json", maxKeys: 10 } } },
   delete_assignment: { read: false, rateLimit: 30, args: { p_assignment_id: { type: "string", maxLength: 128 } } },
+  get_class_subjects: { read: true, args: {} },
+  get_timetable_teachers: { read: true, args: { p_year_id: ID } },
+  ensure_staff_teacher: { read: false, rateLimit: 30, args: { p_user_id: { type: "string", maxLength: 64 } } },
+  set_class_subjects: { read: false, rateLimit: 30, args: { p_class_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 1 } } },
+  copy_assignments: { read: false, rateLimit: 5, args: { p_from_year: { type: "string", maxLength: 128 }, p_to_year: { type: "string", maxLength: 128 } } },
 
   /* ---------- homework / timetable ---------- */
+  copy_timetable: { read: false, rateLimit: 20, args: { p_class_id: { type: "string", maxLength: 128 }, p_section_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 2 } } },
   save_homework: { read: false, rateLimit: 60, args: { p_payload: { type: "json", maxKeys: 10 } } },
   delete_homework: { read: false, rateLimit: 30, args: { p_homework_id: { type: "string", maxLength: 128 } } },
   toggle_homework_submission: {
@@ -677,6 +717,13 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     },
   },
   save_timetable_entry: { read: false, rateLimit: 120, args: { p_payload: { type: "json", maxKeys: 10 } } },
+  remap_timetable_periods: { read: false, rateLimit: 40, args: { p_map: { type: "json", maxKeys: 40 }, p_class_ids: { type: "string[]", optional: true } } },
+  save_bell_formats: { read: false, rateLimit: 20, args: { p_payload: { type: "json", maxKeys: 1 } } },
+  swap_timetable_slots: { read: false, rateLimit: 60, args: { p_class_id: { type: "string", maxLength: 128 }, p_section_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 4 } } },
+  set_weekly_lessons: { read: false, rateLimit: 20, args: { p_payload: { type: "json", maxKeys: 1 } } },
+  apply_generated_timetable: { read: false, rateLimit: 10, args: { p_payload: { type: "json", maxKeys: 3 } } },
+  get_mark_blank_reasons: { read: true, rateLimit: 120, args: { p_structure_id: { type: "string", maxLength: 128 } } },
+  set_mark_blank_reason: { read: false, rateLimit: 240, args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 3 } } },
   delete_timetable_entry: {
     read: false,
     rateLimit: 120,
@@ -695,6 +742,9 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 30,
     args: { p_structure_id: { type: "string", maxLength: 128 } },
   },
+  save_structure: { read: false, rateLimit: 30, args: { p_payload: { type: "json", maxKeys: 8 } } },
+  copy_structure: { read: false, rateLimit: 20, args: { p_structure_id: { type: "string", maxLength: 128 }, p_payload: { type: "json", maxKeys: 1 } } },
+  get_grade_bands: { read: true, args: { p_year_id: ID } },
 
   /* ---------- communication ---------- */
   save_announcement: { read: false, rateLimit: 30, args: { p_payload: { type: "json", maxKeys: 15 } } },
@@ -807,6 +857,9 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
      ---------------------------------------------------------------------- */
   get_app_snapshot: { read: true, rateLimit: 10, args: { p_year_id: ID } },
   get_app_group: { read: true, rateLimit: 60, args: { p_group: { type: "string", maxLength: 40 }, p_year_id: ID } },
+  /** Several get_app_group() results in one request (0133). The SQL ignores
+   *  unknown names and reads at most 13 distinct groups. */
+  get_app_groups: { read: true, rateLimit: 60, args: { p_groups: { type: "string[]" }, p_year_id: ID } },
 
   /* ----------------------------------------------------------------------
      Also deprecated, and the reason the app reported itself unable to
@@ -926,6 +979,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
   admin_remove_device: { read: false, rateLimit: 60, args: { p_session_id: { type: "string", maxLength: 64 } } },
   admin_terminate_user_devices: { read: false, rateLimit: 20, args: { p_user_id: { type: "string", maxLength: 64 } } },
   bulk_create_user_accounts: { read: false, rateLimit: 20, args: { p_payload: { type: "json", maxKeys: 2 } } },
+  delete_impact: { read: true, args: { p_kind: { type: "string", maxLength: 16 }, p_id: { type: "string", maxLength: 128 } } },
+  force_delete: { read: false, rateLimit: 20, args: { p_kind: { type: "string", maxLength: 16 }, p_id: { type: "string", maxLength: 128 } } },
   delete_user_account: { read: false, rateLimit: 20, args: { p_id: { type: "string", maxLength: 64 } } },
   delete_student: { read: false, rateLimit: 20, args: { p_student_id: { type: "string", maxLength: 128 } } },
   change_user_password: {

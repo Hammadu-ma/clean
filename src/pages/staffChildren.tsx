@@ -34,15 +34,15 @@ export function StaffChildrenCard({ accountId }: { accountId: string }) {
   };
 
   return (
-    <div className="rounded-xl border border-mist bg-white p-5 md:col-span-3">
+    <div className="rounded-xl border border-mist bg-card p-5 md:col-span-3">
       <h3 className="font-display text-[14px] font-bold text-ink">Children at this school</h3>
       <p className="mt-0.5 text-[11.5px] text-soft">For staff who are also parents. They keep their staff role and also get a "My children" page.</p>
 
       <div className="mt-3 flex flex-wrap gap-2">
         {current.length === 0 && <span className="text-[12px] text-soft">None linked.</span>}
         {current.map((k) => (
-          <span key={k.studentId} className="inline-flex items-center gap-1.5 rounded-full bg-pine-100 py-1 pl-3 pr-1.5 text-[12px] font-semibold text-pine-800">
-            {k.name} <span className="font-mono text-[10.5px] text-pine-600">{k.regNo}</span>
+          <span key={k.studentId} className="inline-flex items-center gap-1.5 rounded-full bg-pine-100 py-1 pl-3 pr-1.5 text-[12px] font-semibold text-pine-800 dark:text-mint-100">
+            {k.name} <span className="font-mono text-[10.5px] text-pine-600 dark:text-mint-300">{k.regNo}</span>
             <button disabled={busy} onClick={() => save(ids.filter((x) => x !== k.studentId))} className="cursor-pointer rounded-full p-0.5 hover:bg-pine-200" aria-label={`Unlink ${k.name}`}>
               <X className="h-3.5 w-3.5" />
             </button>
@@ -54,7 +54,7 @@ export function StaffChildrenCard({ accountId }: { accountId: string }) {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search a student by name or reg. no. to link…"
-        className="mt-3 w-full rounded-md border border-mist bg-white px-3 py-2 text-[13px]"
+        className="mt-3 w-full rounded-md border border-mist bg-card px-3 py-2 text-[13px]"
       />
       {q.trim().length >= 2 && (
         <ul className="mt-2 divide-y divide-mist/70 rounded-md border border-mist">

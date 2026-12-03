@@ -14,13 +14,14 @@ import { Avatar, Btn, Chip, Panel, Ring, RoleBadge, Skel, SkeletonCards, Skeleto
 import type { Student } from "../types";
 import { useT, getLang } from "../lib/i18n";
 import { formatCalendarDate } from "../lib/calendar";
+import { periodTime } from "../lib/bell";
 
 const CAT_COLOR: Record<string, string> = { Urgent: "#c2503d", Academic: "#2c654c", Exams: "#3a6b8c", Event: "#e2a21d", General: "#5d6b62" };
 
 function DayBanner({ title, kicker, chips, children }: { title: ReactNode; kicker: string; chips?: ReactNode; children?: ReactNode }) {
   const now = new Date();
   return (
-    <div className="anim-rise relative overflow-hidden rounded-2xl bg-pine-900 px-4 py-5 text-pine-50 sm:px-7 sm:py-6">
+    <div className="anim-rise relative overflow-hidden rounded-2xl bg-pine-900 px-4 py-5 text-mint-50 sm:px-7 sm:py-6">
       <div className="pointer-events-none absolute -right-8 -top-16 h-52 w-52 rounded-full border-[20px] border-pine-800/60" />
       <div className="pointer-events-none absolute -right-2 top-10 h-16 w-16 rounded-full border-[9px] border-gold-500/30" />
       <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold-300">{kicker}</p>
@@ -28,7 +29,7 @@ function DayBanner({ title, kicker, chips, children }: { title: ReactNode; kicke
         <h1 className="font-display text-[24px] font-extrabold leading-tight tracking-tight text-white sm:text-[32px]">{title}</h1>
         <div className="flex flex-wrap items-center gap-1.5">{chips}</div>
       </div>
-      <p className="mt-1 text-[12px] text-pine-300">
+      <p className="mt-1 text-[12px] text-mint-300">
         {formatCalendarDate(now, { weekday: "long", day: true, month: "long" }, getLang())} · {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
       </p>
       {children}
@@ -47,10 +48,10 @@ function NoticeDigest() {
     <Panel className="anim-rise p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Megaphone className="h-4 w-4 text-pine-600" />
+          <Megaphone className="h-4 w-4 text-pine-600 dark:text-mint-300" />
           <h2 className="font-display text-[15px] font-bold tracking-tight">Announcements</h2>
         </div>
-        <Btn variant="ghost" size="sm" onClick={() => nav("/announcements")}>View board <ArrowRight className="h-3.5 w-3.5" /></Btn>
+        <Btn variant="soft" size="sm" onClick={() => nav("/announcements")}>View board <ArrowRight className="h-3.5 w-3.5" /></Btn>
       </div>
       {!groupsLoaded ? (
         <div className="mt-3 flex flex-col gap-2.5">
@@ -63,7 +64,7 @@ function NoticeDigest() {
             <button onClick={() => nav("/announcements")} className="group flex w-full cursor-pointer items-start gap-2.5 text-left">
               <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: CAT_COLOR[n.category] }} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-bold leading-snug text-ink transition-colors group-hover:text-pine-800">{n.title}</span>
+                <span className="block truncate text-[12.5px] font-bold leading-snug text-ink transition-colors group-hover:text-pine-800 dark:group-hover:text-mint-100">{n.title}</span>
                 <span className="text-[10.5px] text-soft">{n.category}{n.pinned ? " · Pinned" : ""} · {fmtStamp(n.publishedAt ?? n.createdAt)}</span>
               </span>
             </button>
@@ -124,10 +125,10 @@ export function AdminDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-pine-600" />
+                <Clock className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">Today's lessons — schoolwide</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/admin/timetable")}>Timetable <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/admin/timetable")}>Timetable <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -137,7 +138,7 @@ export function AdminDashboard() {
                 const subj = getSubject(db, t.subjectId);
                 return (
                   <li key={t.id} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-pine-50/60">
-                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{db.settings.periods.find((p) => p.period === t.period)?.time ?? ""}</span>
+                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{periodTime(db, t.classId, t.period)}</span>
                     <span className="h-6 w-1 shrink-0 rounded-full" style={{ background: subj?.color }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-bold text-ink">{subj?.name}</p>
@@ -155,7 +156,7 @@ export function AdminDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-pine-600" />
+                <Users className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">Recent admissions</h2>
               </div>
               <Btn variant="gold" size="sm" onClick={() => nav("/admin/students")}>Manage students <ArrowRight className="h-3.5 w-3.5" /></Btn>
@@ -194,7 +195,7 @@ export function AdminDashboard() {
                 { label: "Manage users", icon: <GraduationCap className="h-4 w-4" />, to: "/admin/users" },
               ].map((a) => (
                 <button key={a.label} onClick={() => nav(a.to)} className="flex cursor-pointer items-center gap-2 rounded-lg border border-mist bg-paper px-3 py-2.5 text-[12px] font-bold text-ink transition-all duration-150 hover:-translate-y-0.5 hover:border-pine-400 hover:bg-pine-50">
-                  <span className="text-pine-600">{a.icon}</span> {a.label}
+                  <span className="text-pine-600 dark:text-mint-300">{a.icon}</span> {a.label}
                 </button>
               ))}
             </div>
@@ -228,10 +229,10 @@ export function TeacherDashboard() {
         title={<>Welcome, {currentUser?.name}</>}
         chips={<>
           <RoleBadge role="teacher" />
-          <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">{mySubjects.map((s) => getSubject(db, s)?.code).join(" · ")}</Chip>
+          <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">{mySubjects.map((s) => getSubject(db, s)?.code).join(" · ")}</Chip>
         </>}
       >
-        <p className="mt-2 max-w-xl text-[12.5px] text-pine-200">
+        <p className="mt-2 max-w-xl text-[12.5px] text-mint-200">
           Your access follows your subject assignments — {pairs.length} class sections and {teacherStudentCountQuery.total} students are visible to you. Everything else is out of scope.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
@@ -256,10 +257,10 @@ export function TeacherDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-pine-600" />
+                <Clock className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">My lessons today</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/teacher/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/teacher/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -270,7 +271,7 @@ export function TeacherDashboard() {
                 const mine = currentUser?.teacherId && db.assignments.some((a) => a.classId === t.classId && a.sectionId === t.sectionId && a.subjectId === t.subjectId && a.teacherId === currentUser.teacherId);
                 return (
                   <li key={t.id} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-pine-50/60">
-                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{db.settings.periods.find((p) => p.period === t.period)?.time ?? ""}</span>
+                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{periodTime(db, t.classId, t.period)}</span>
                     <span className="h-6 w-1 shrink-0 rounded-full" style={{ background: subj?.color }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-bold text-ink">{subj?.name}</p>
@@ -288,7 +289,7 @@ export function TeacherDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-pine-600" />
+                <Layers className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">My class sections</h2>
               </div>
             </div>
@@ -319,12 +320,12 @@ export function TeacherDashboard() {
                 { label: "Set assignment", sub: "publish to a section", icon: <ClipboardList className="h-4 w-4" />, to: "/teacher/assignments" },
               ].map((a) => (
                 <button key={a.label} onClick={() => nav(a.to)} className="group flex w-full cursor-pointer items-center gap-3 rounded-lg border border-mist bg-card px-3.5 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-pine-400 hover:shadow-md">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine-100 text-pine-700 transition-transform group-hover:scale-110">{a.icon}</span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine-100 text-pine-700 dark:text-mint-200 transition-transform group-hover:scale-110">{a.icon}</span>
                   <span className="flex-1">
                     <span className="block text-[13px] font-bold text-ink">{a.label}</span>
                     <span className="text-[11px] text-soft">{a.sub}</span>
                   </span>
-                  <ArrowRight className="h-4 w-4 text-soft/40 transition-transform group-hover:translate-x-0.5 group-hover:text-pine-700" />
+                  <ArrowRight className="h-4 w-4 text-soft/40 transition-transform group-hover:translate-x-0.5 group-hover:text-pine-700 dark:group-hover:text-mint-200" />
                 </button>
               ))}
             </div>
@@ -391,10 +392,10 @@ export function StudentDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-pine-600" />
+                <Clock className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{t("My timetable today")}</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/student/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/student/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -405,7 +406,7 @@ export function StudentDashboard() {
                 const teacher = db.assignments.find((a) => a.classId === t.classId && a.sectionId === t.sectionId && a.subjectId === t.subjectId);
                 return (
                   <li key={t.id} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-pine-50/60">
-                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{db.settings.periods.find((p) => p.period === t.period)?.time ?? ""}</span>
+                    <span className="tnum w-12 shrink-0 font-mono text-[12px] font-semibold text-soft">{periodTime(db, t.classId, t.period)}</span>
                     <span className="h-6 w-1 shrink-0 rounded-full" style={{ background: subj?.color }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-bold text-ink">{subj?.name}</p>
@@ -422,10 +423,10 @@ export function StudentDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <FileBarChart2 className="h-4 w-4 text-pine-600" />
+                <FileBarChart2 className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{t("Latest results")}</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/student/grades")}>All grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/student/grades")}>All grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -438,7 +439,7 @@ export function StudentDashboard() {
                     <p className="truncate text-[13.5px] font-bold text-ink">{subject?.name} <span className="font-normal text-soft">· {st.period}</span></p>
                     <p className="text-[11px] text-soft">{calc.complete ? t("Complete") : t("In progress")}</p>
                   </div>
-                  <span className="tnum font-mono text-[13px] font-bold text-pine-800">{calc.pct}%</span>
+                  <span className="tnum font-mono text-[13px] font-bold text-pine-800 dark:text-mint-100">{calc.pct}%</span>
                 </li>
               ))}
               {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">{t("No published results yet this term.")}</li>}
@@ -462,7 +463,7 @@ export function StudentDashboard() {
               ))}
               {guardian && (
                 <div className="flex items-center gap-2.5 rounded-lg border border-gold-200 bg-gold-100/50 px-3 py-2">
-                  <Baby className="h-4 w-4 shrink-0 text-gold-600" />
+                  <Baby className="h-4 w-4 shrink-0 text-gold-600 dark:text-gold-400" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-bold text-ink">{guardian.name}</p>
                     <p className="text-[10.5px] text-soft">Linked guardian · {guardian.email}</p>
@@ -475,10 +476,10 @@ export function StudentDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <NotebookPen className="h-4 w-4 text-pine-600" />
+                <NotebookPen className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{t("To hand in")}</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/student/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/student/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             <ul className="divide-y divide-mist/70">
               {due.slice(0, 4).map((h) => (
@@ -490,7 +491,7 @@ export function StudentDashboard() {
                   </div>
                 </li>
               ))}
-              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> {t("Nothing pending — nice work.")}</li>}
+              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700 dark:text-mint-200"><CheckCircle2 className="h-4 w-4" /> {t("Nothing pending — nice work.")}</li>}
             </ul>
           </Panel>
           <NoticeDigest />
@@ -514,7 +515,7 @@ export function GuardianDashboard() {
     return (
       <Panel className="mx-auto max-w-xl">
         <div className="p-8 text-center">
-          <AlertCircle className="mx-auto h-6 w-6 text-gold-600" />
+          <AlertCircle className="mx-auto h-6 w-6 text-gold-600 dark:text-gold-400" />
           <p className="mt-2 text-[13.5px] font-bold text-ink">{t("No children linked yet")}</p>
           <p className="mt-1 text-[12.5px] text-soft">{t("The front office connects guardian accounts to student records. Once linked, your children appear here instantly.")}</p>
         </div>
@@ -537,7 +538,7 @@ export function GuardianDashboard() {
         title={<>Welcome, {currentUser?.name}</>}
         chips={<>
           <RoleBadge role="guardian" />
-          <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">{kids.length} registered child{kids.length === 1 ? "" : "ren"}</Chip>
+          <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">{kids.length} registered child{kids.length === 1 ? "" : "ren"}</Chip>
         </>}
       >
         {/* child selector — everything below follows this choice */}
@@ -553,7 +554,7 @@ export function GuardianDashboard() {
               <Avatar student={k} size={30} className="ring-pine-700" />
               <span className="text-left">
                 <span className="block text-[12.5px] font-bold leading-tight text-white">{shortName(k)}</span>
-                <span className="text-[10.5px] text-pine-300">{sectionShort(db, k.enrollment?.classId, k.enrollment?.sectionId)}</span>
+                <span className="text-[10.5px] text-mint-300">{sectionShort(db, k.enrollment?.classId, k.enrollment?.sectionId)}</span>
               </span>
               {child.id === k.id && <CheckCircle2 className="h-4 w-4 text-gold-400" />}
             </button>
@@ -583,10 +584,10 @@ export function GuardianDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <FileBarChart2 className="h-4 w-4 text-pine-600" />
+                <FileBarChart2 className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{child.firstName}'s results</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/guardian/grades")}>Full grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/guardian/grades")}>Full grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -599,7 +600,7 @@ export function GuardianDashboard() {
                     <p className="truncate text-[13.5px] font-bold text-ink">{subject?.name}</p>
                     <p className="text-[11px] text-soft">{st.period} · weighted total</p>
                   </div>
-                  <span className="tnum font-mono text-[13px] font-bold text-pine-800">{calc.pct}%</span>
+                  <span className="tnum font-mono text-[13px] font-bold text-pine-800 dark:text-mint-100">{calc.pct}%</span>
                 </li>
               ))}
               {results.length === 0 && <li className="px-5 py-8 text-center text-[12.5px] text-soft">{t("No published results yet this term.")}</li>}
@@ -610,7 +611,7 @@ export function GuardianDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <GraduationCap className="h-4 w-4 text-pine-600" />
+                <GraduationCap className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{child.firstName}'s teachers</h2>
               </div>
             </div>
@@ -632,10 +633,10 @@ export function GuardianDashboard() {
           <Panel className="anim-rise overflow-hidden">
             <div className="flex items-center justify-between border-b border-mist px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <NotebookPen className="h-4 w-4 text-pine-600" />
+                <NotebookPen className="h-4 w-4 text-pine-600 dark:text-mint-300" />
                 <h2 className="font-display text-[15px] font-bold tracking-tight">{t("Pending homework")}</h2>
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => nav("/guardian/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
+              <Btn variant="soft" size="sm" onClick={() => nav("/guardian/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
               <div className="p-3"><SkeletonPanel rows={3} /></div>
@@ -650,7 +651,7 @@ export function GuardianDashboard() {
                   </div>
                 </li>
               ))}
-              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700"><CheckCircle2 className="h-4 w-4" /> {t("All handed in.")}</li>}
+              {due.length === 0 && <li className="flex items-center gap-2 px-5 py-6 text-[12px] font-semibold text-pine-700 dark:text-mint-200"><CheckCircle2 className="h-4 w-4" /> {t("All handed in.")}</li>}
             </ul>
             )}
           </Panel>

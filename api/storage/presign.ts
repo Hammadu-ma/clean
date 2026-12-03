@@ -36,6 +36,68 @@ const RULES: Record<string, { maxBytes: number; mime: RegExp }> = {
   school_logo: { maxBytes: 5 * 1024 * 1024, mime: /^image\/(svg\+xml|jpeg|png|webp)$/ },
 };
 
+const STORAGE_LIMIT = 60;
+const MAX_BATCH = 40;
+const BATCH_CONCURRENCY = 8;
+
+/** One call to the r2-storage edge function, as the signed-in user. */
+async function callEdge(accessToken: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; payload: unknown }> {
+  const res = await fetch(`${env.supabaseUrl}/functions/v1/r2-storage`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      apikey: env.anonKey,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  const ok = res.ok && !(data && typeof data === "object" && "error" in data);
+  return { ok, status: res.status, payload: data };
+}
+
+/**
+ * Download links for several files in ONE request to this server, so a screen
+ * full of photos costs one function invocation instead of one per photo. Each
+ * file still goes through the edge function individually, with the user's own
+ * token, so its can_view_file check is unchanged; a file the user may not see
+ * comes back as an error for that entry only.
+ */
+async function downloadBatch(ctx: NonNullable<Awaited<ReturnType<typeof authenticate>>>, raw: unknown): Promise<Response> {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BATCH) {
+    return fail("invalid_request", `Send between 1 and ${MAX_BATCH} files.`);
+  }
+  const items: { ownerType: string; ownerId: string; key: string }[] = [];
+  for (const it of raw) {
+    const o = (it ?? {}) as Record<string, unknown>;
+    if (typeof o.ownerType !== "string" || !OWNER_TYPES.has(o.ownerType)) return fail("invalid_request", "Unsupported file category.");
+    if (typeof o.ownerId !== "string" || !o.ownerId || o.ownerId.length > 128) return fail("invalid_request", "A file owner is required.");
+    if (typeof o.key !== "string" || !o.key || o.key.length > 512) return fail("invalid_request", "A storage key is required.");
+    items.push({ ownerType: o.ownerType, ownerId: o.ownerId, key: o.key });
+  }
+
+  const rl = await rateLimit(`storage:${ctx.userId}`, STORAGE_LIMIT, items.length);
+  if (!rl.allowed) return fail("rate_limited", "Too many file operations. Please wait a moment.");
+
+  const results: ({ url: string } | { error: string })[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        const r = await callEdge(ctx.tokens.accessToken, { action: "presign-download", ...items[i] });
+        const url = (r.payload as { url?: unknown } | null)?.url;
+        results[i] = r.ok && typeof url === "string" ? { url } : { error: "unavailable" };
+        if (!r.ok) console.warn("[storage] batch item refused:", r.status);
+      } catch {
+        results[i] = { error: "unavailable" };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, items.length) }, worker));
+  return json({ ok: true, data: { results } });
+}
+
 export default async function handler(req: Request): Promise<Response> {
   const bad = methodGuard(req, "POST");
   if (bad) return bad;
@@ -47,9 +109,8 @@ export default async function handler(req: Request): Promise<Response> {
   if (!ctx) return fail("unauthenticated", "Your session has expired. Please sign in again.");
   if (!csrfValid(req)) return fail("forbidden", "Invalid request token.");
 
-  const rl = await rateLimit(`storage:${ctx.userId}`, 60);
-  if (!rl.allowed) return fail("rate_limited", "Too many file operations. Please wait a moment.");
-
+  // Peek at the body first: a batch is charged one rate-limit unit per file,
+  // so batching never raises how many links a user can obtain per minute.
   const body = await readJson<{
     action?: string;
     ownerType?: string;
@@ -58,8 +119,14 @@ export default async function handler(req: Request): Promise<Response> {
     contentType?: string;
     size?: number;
     key?: string;
-  }>(req, 8192);
+    items?: unknown;
+  }>(req, 32768);
   if (!body) return fail("invalid_request", "Malformed request.");
+
+  if (body.action === "presign-download-batch") return downloadBatch(ctx, body.items);
+
+  const rl = await rateLimit(`storage:${ctx.userId}`, STORAGE_LIMIT);
+  if (!rl.allowed) return fail("rate_limited", "Too many file operations. Please wait a moment.");
 
   const requestedAction = String(body.action ?? "");
   if (!["presign-upload", "presign-download", "delete"].includes(requestedAction)) {
@@ -99,19 +166,9 @@ export default async function handler(req: Request): Promise<Response> {
     // Called with the user's own token, so the edge function's own ownership
     // checks (0014_file_storage.sql) still apply — this proxy adds a layer,
     // it doesn't replace one.
-    const res = await fetch(`${env.supabaseUrl}/functions/v1/r2-storage`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${ctx.tokens.accessToken}`,
-        apikey: env.anonKey,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ ...body, action }),
-    });
-
-    const payload = await res.json().catch(() => null);
-    if (!res.ok || (payload && typeof payload === "object" && "error" in payload)) {
-      console.error("[storage] upstream refused:", res.status, payload);
+    const { ok, status, payload } = await callEdge(ctx.tokens.accessToken, { ...body, action });
+    if (!ok) {
+      console.error("[storage] upstream refused:", status, payload);
       return fail("upstream_error", "The file service couldn't handle that request.");
     }
     return json({ ok: true, data: payload });

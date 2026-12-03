@@ -8,9 +8,9 @@ self.addEventListener("activate", (event) => {
 
 async function getCurrentSchoolLogoUrl() {
   try {
+    // Cached for a few minutes by the endpoint, so a burst of pushes costs one call.
     const response = await fetch("/api/public-branding", {
       method: "GET",
-      cache: "no-store",
       credentials: "same-origin",
     });
     if (!response.ok) return null;

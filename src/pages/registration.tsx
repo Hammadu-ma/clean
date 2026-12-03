@@ -282,11 +282,11 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
       wide
       footer={
         <>
-          <Btn variant="ghost" disabled={saving} onClick={() => (step === 0 ? onClose() : setStep((s) => s - 1))}>
+          <Btn variant="soft" disabled={saving} onClick={() => (step === 0 ? onClose() : setStep((s) => s - 1))}>
             <ChevronLeft className="h-4 w-4" /> {step === 0 ? "Cancel" : "Back"}
           </Btn>
           {step < STEPS.length - 1 ? (
-            <Btn onClick={() => setStep((s) => s + 1)} disabled={!canNext}>
+            <Btn variant="gold" onClick={() => setStep((s) => s + 1)} disabled={!canNext}>
               Next: {STEPS[step + 1]} <ChevronRight className="h-4 w-4" />
             </Btn>
           ) : (
@@ -303,7 +303,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             onClick={() => i < step && setStep(i)}
             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition-all ${
               i === step ? "border-pine-700 bg-pine-800 text-white shadow-sm"
-              : i < step ? "cursor-pointer border-pine-300 bg-pine-50 text-pine-700"
+              : i < step ? "cursor-pointer border-pine-300 bg-pine-50 text-pine-700 dark:text-mint-200"
               : "border-mist bg-card text-soft"
             }`}
           >
@@ -363,7 +363,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             </Select>
           </Field>
           {f.classId && f.sectionId && (
-            <p className="rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12.5px] font-semibold text-pine-800 sm:col-span-2">
+            <p className="rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12.5px] font-semibold text-pine-800 dark:text-mint-100 sm:col-span-2">
               <GraduationCap className="mr-1.5 inline h-4 w-4" /> Will be enrolled in {sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}
             </p>
           )}
@@ -386,7 +386,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
                 <Btn size="sm" variant="soft" disabled={photoUploading} onClick={() => fileRef.current?.click()}>
                   <ImagePlus className="h-3.5 w-3.5" /> {photoUploading ? "Uploading…" : photo ? "Replace photo" : "Upload photo"}
                 </Btn>
-                {photo && !photoUploading && <Btn size="sm" variant="ghost" onClick={() => { setPhotoKey(undefined); setLocalPhotoPreview(undefined); }}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>}
+                {photo && !photoUploading && <Btn size="sm" variant="soft" onClick={() => { setPhotoKey(undefined); setLocalPhotoPreview(undefined); }}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>}
                 <p className="text-[11px] text-soft">JPG/PNG, square works best.</p>
               </div>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -401,7 +401,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
               onDrop={(e) => { e.preventDefault(); addDocs(Array.from(e.dataTransfer.files)); }}
               className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-mist bg-paper/50 px-4 py-7 text-center transition-all hover:border-pine-400 hover:bg-pine-50/50"
             >
-              <Upload className="h-6 w-6 text-pine-600" />
+              <Upload className="h-6 w-6 text-pine-600 dark:text-mint-300" />
               <p className="text-[13px] font-bold text-ink">Drag & drop or click to upload</p>
               <p className="text-[11px] text-soft">Files under 400 KB keep a preview you can open in-app</p>
             </div>
@@ -410,10 +410,10 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
               <ul className="mt-3 space-y-1.5">
                 {docs.map((dc) => (
                   <li key={dc.id} className="flex items-center gap-2.5 rounded-lg border border-mist bg-card px-3 py-2">
-                    <FileText className="h-4 w-4 shrink-0 text-pine-600" />
+                    <FileText className="h-4 w-4 shrink-0 text-pine-600 dark:text-mint-300" />
                     <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{dc.name}</span>
                     <span className="text-[10.5px] text-soft">{dc.size}</span>
-                    <button onClick={() => setDocs((d) => d.filter((x) => x.id !== dc.id))} className="cursor-pointer rounded p-1 text-soft hover:bg-rust-100 hover:text-rust-600"><X className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => setDocs((d) => d.filter((x) => x.id !== dc.id))} className="cursor-pointer rounded p-1 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"><X className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
               </ul>
@@ -426,12 +426,12 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
         <div className="anim-rise space-y-4">
           <div className="flex items-center gap-4 rounded-xl border border-mist bg-paper/60 p-4">
             <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-pine-700 ring-2 ring-pine-300">
-              {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <User className="h-7 w-7 text-pine-200" />}
+              {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <User className="h-7 w-7 text-mint-200" />}
             </div>
             <div className="min-w-0">
               <p className="font-display text-[16px] font-extrabold text-ink">{f.firstName} {f.middleName} {f.lastName}</p>
               <p className="font-mono text-[11.5px] text-soft">{f.regId || "ID assigned on save"} · {f.gender} · b. {f.dob}</p>
-              <p className="mt-1 text-[12px] font-semibold text-pine-700">{sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}</p>
+              <p className="mt-1 text-[12px] font-semibold text-pine-700 dark:text-mint-200">{sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}</p>
             </div>
           </div>
           <div className="grid gap-x-6 gap-y-1.5 text-[12.5px] sm:grid-cols-2">
@@ -445,8 +445,8 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             <div className="rounded-lg border border-pine-200 bg-pine-50 p-3.5">
               <label className="flex cursor-pointer items-center gap-2.5">
                 <input type="checkbox" checked={f.makeLogin} onChange={(e) => set({ makeLogin: e.target.checked })} className={checkboxCls} />
-                <span className="text-[12.5px] font-bold text-pine-900">Create a student login</span>
-                <span className="text-[11px] text-pine-700">— they sign in and see only their own records</span>
+                <span className="text-[12.5px] font-bold text-pine-900 dark:text-mint-50">Create a student login</span>
+                <span className="text-[11px] text-pine-700 dark:text-mint-200">— they sign in and see only their own records</span>
               </label>
               {f.makeLogin && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -566,7 +566,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
     <Modal title="Student ID card" kicker={`${student.regId} · CR80 format`} onClose={onClose} wide
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>Close</Btn>
+          <Btn variant="soft" onClick={onClose}>Close</Btn>
           {canExport && <Btn variant="soft" onClick={() => void printCard()}><Printer className="h-4 w-4" /> Print</Btn>}
           {canExport && <Btn variant="gold" onClick={downloadPdf}><Download className="h-4 w-4" /> Download PDF</Btn>}
         </>
@@ -578,7 +578,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
             <div className="relative bg-pine-900 px-14 py-2 text-center">
               <SchoolLogo settings={db.settings} size={34} className="absolute left-2.5 top-1/2 -translate-y-1/2 !bg-transparent !p-0 !ring-0 !rounded-none" />
               <p className="font-display text-[12px] font-extrabold uppercase tracking-wide text-white">{school}</p>
-              <p className="text-[7.5px] font-semibold tracking-[0.2em] text-pine-300">STUDENT IDENTITY CARD</p>
+              <p className="text-[7.5px] font-semibold tracking-[0.2em] text-mint-300">STUDENT IDENTITY CARD</p>
             </div>
             <div className="h-[3px] bg-gold-400" />
             <div className="flex flex-1 gap-3 p-3">
@@ -587,7 +587,7 @@ export function IDCardModal({ student, onClose }: { student: Student; onClose: (
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-display text-[15px] font-extrabold leading-tight text-ink">{student.firstName} {student.middleName} {student.lastName}</p>
-                <p className="font-mono text-[11px] font-bold text-pine-700">{student.regId}</p>
+                <p className="font-mono text-[11px] font-bold text-pine-700 dark:text-mint-200">{student.regId}</p>
                 <div className="mt-1.5 space-y-0.5 text-[10.5px] font-semibold text-soft">
                   <p className="text-ink">{placement}</p>
                   <p>AY {fmtYear(activeYear)}</p>

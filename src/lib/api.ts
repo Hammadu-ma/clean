@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { peekBootstrap, shareBootstrap } from "./bootstrapDedupe";
 import { subscribePush } from "./activity";
 import {
   useInfiniteQuery,
@@ -227,7 +228,8 @@ export function useBootstrap() {
     queryKey: qk.bootstrap(yearId ?? ""),
     enabled: Boolean(yearId),
     staleTime: STALE.session,
-    queryFn: () => rpc<Bootstrap>("get_bootstrap_v3", { p_year_id: yearId }),
+    // Shares the request hydrateCore() just made for this page load (see bootstrapDedupe.ts).
+    queryFn: () => shareBootstrap<Bootstrap>(yearId, () => rpc<Bootstrap>("get_bootstrap_v3", { p_year_id: yearId })),
   });
 }
 
@@ -241,9 +243,17 @@ export function useAdminPendingFeePayments(yearId: string | null, enabled = true
   const { data } = useQuery({
     queryKey: ["pending-fee-payments", yearId ?? ""] as const,
     enabled: enabled && Boolean(yearId),
-    staleTime: 60_000,
+    // Re-checked on tab focus at most every 5 minutes; a reload is always fresh.
+    staleTime: 5 * 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
+      // On page load the bootstrap already carries this exact count
+      // (summary.pendingFeePayments); reuse it instead of a second request.
+      try {
+        const shared = await peekBootstrap<Bootstrap>(yearId);
+        const n = shared?.summary?.pendingFeePayments;
+        if (typeof n === "number") return n;
+      } catch { /* fall through to the dedicated call */ }
       try {
         return Number((await rpc<number>("pending_fee_payments_count", { p_year_id: yearId })) ?? 0);
       } catch {
@@ -514,7 +524,59 @@ export interface AssessmentStructureRow {
   term_id: string;
   period: string;
   status: string;
-  items: { id: string; name: string; max: number; weight: number }[];
+  /** marks entered on this sheet (all students) */
+  mark_count?: number;
+  /** per component: marks entered and the highest one */
+  items: { id: string; name: string; max: number; weight: number; marks?: number; top?: number | null }[];
+}
+
+export interface StructurePayload {
+  id?: string; year_id: string; class_id: string; subject_id: string; period: string;
+  items: { id?: string; name: string; max: number; weight: number }[];
+  confirm_remove?: boolean;
+}
+/** Validated save: weights = 100, no max below a mark already entered, no grade/subject/semester change once marked. */
+export async function saveStructure(payload: StructurePayload) {
+  return write<{ structureId: string }>("save_structure", { p_payload: payload });
+}
+export async function copyStructure(structureId: string, targets: { class_id: string; subject_id: string }[]) {
+  return write<{ created: number; skipped: number }>("copy_structure", { p_structure_id: structureId, p_payload: { targets } });
+}
+export async function deleteStructure(structureId: string) {
+  return write("delete_assessment_structure", { p_structure_id: structureId });
+}
+/** The year's grading scale, without loading the whole academics group. */
+/** Which subjects each grade takes (the assignments board measures gaps against it). */
+export interface ClassSubjectRow { class_id: string; subject_id: string; weekly?: number | null }
+export function useClassSubjects(enabled = true) {
+  return useQuery({
+    queryKey: ["class-subjects"],
+    enabled,
+    staleTime: STALE.reference,
+    queryFn: () => rpc<ClassSubjectRow[]>("get_class_subjects", {}),
+  });
+}
+export async function setClassSubjects(classId: string, subjectIds: string[]) {
+  return write<{ count: number }>("set_class_subjects", { p_class_id: classId, p_payload: { subject_ids: subjectIds } });
+}
+/** Copies one year's teacher assignments into another; filled slots are kept. */
+export async function copyAssignments(fromYear: string, toYear: string) {
+  return write<{ copied: number }>("copy_assignments", { p_from_year: fromYear, p_to_year: toYear });
+}
+
+export async function copyTimetable(classId: string, sectionId: string, targets: { class_id: string; section_id: string }[], replace: boolean) {
+  return write<{ copied: number; removed: number; sections: number }>("copy_timetable", {
+    p_class_id: classId, p_section_id: sectionId, p_payload: { targets, replace },
+  });
+}
+
+export function useGradeBands(yearId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["grade-bands", yearId ?? ""],
+    enabled: Boolean(yearId),
+    staleTime: STALE.reference,
+    queryFn: () => rpc<{ id: string; min: number; max: number; grade: string; remark: string }[]>("get_grade_bands", { p_year_id: yearId }),
+  });
 }
 
 export function useAssessmentStructures() {
@@ -532,6 +594,7 @@ export interface MarksheetPageRow {
   student_id: string;
   full_name: string;
   reg_no: string;
+  photo_path?: string | null;
   roll_number: number | null;
   marks: Record<string, number>;
   total: number;
@@ -568,6 +631,12 @@ export function useMarksheetPage(structureId: string | null, sectionId?: string,
 
 export async function saveStudentMarks(structureId: string, studentId: string, values: Record<string, number>) {
   return write("save_student_marks", { p_structure_id: structureId, p_student_id: studentId, p_values: values });
+}
+
+export interface MarksBatchRow { student_id: string; set: Record<string, number>; clear: string[] }
+/** Saves many students' marks in one transaction (all or nothing). Unmentioned items are kept. */
+export async function saveMarksBatch(structureId: string, rows: MarksBatchRow[]) {
+  return write<{ ok: boolean; saved: number }>("save_marks_batch", { p_structure_id: structureId, p_payload: { rows } });
 }
 
 export async function setSubmissionStatus(structureId: string, status: "submitted" | "approved" | "returned" | "published" | "draft", reason?: string) {
@@ -858,6 +927,27 @@ export function fetchStudentResults(yearId: string, studentId: string, published
   return rpc<StudentResultsResponse>("get_student_results", { p_student_id: studentId, p_year_id: yearId, p_published_only: publishedOnly });
 }
 
+export interface ClassReportPeriod { avg: number | null; done: number; total: number; rank: number | null }
+export interface ClassReportStudent {
+  id: string; reg_no: string; name: string; section_id: string; roll: number | null; photo_path?: string | null;
+  periods: Record<string, ClassReportPeriod>;
+  year_avg: number | null; year_rank: number | null; section_size: number; absent: number;
+}
+export interface ClassReport { periods: { name: string; seq: number }[]; students: ClassReportStudent[] }
+/** A whole grade in one call: semester averages, year average, rank in section, missing results, days absent. */
+export function fetchClassReport(yearId: string, classId: string, sectionId: string | null, publishedOnly: boolean) {
+  return rpc<ClassReport>("get_class_report", { p_year_id: yearId, p_class_id: classId, p_section_id: sectionId, p_published_only: publishedOnly });
+}
+export function useClassReport(classId: string | null | undefined, sectionId: string | null, publishedOnly: boolean, enabled = true) {
+  const { yearId } = useAcademicYear();
+  return useQuery({
+    queryKey: ["class-report", yearId ?? "", classId ?? "", sectionId ?? "*", publishedOnly] as const,
+    enabled: enabled && Boolean(yearId && classId),
+    staleTime: 60_000,
+    queryFn: () => fetchClassReport(yearId!, classId!, sectionId, publishedOnly),
+  });
+}
+
 export function useStudentResults(studentId: string | null, publishedOnly = false) {
   const { yearId } = useAcademicYear();
   return useQuery({
@@ -929,7 +1019,8 @@ function usePulseRefetch(
   const { data } = useQuery({
     queryKey: pulseKey,
     enabled,
-    staleTime: 0,
+    // On focus at most every 5 minutes; a push re-checks immediately (above).
+    staleTime: 5 * 60_000,
     refetchInterval: intervalMs,
     refetchOnWindowFocus: true,
     retry: false,
@@ -1031,14 +1122,45 @@ export function useStaffProfile(key: string | undefined) {
 export interface StaffMember {
   id: string; full_name: string; username: string; role: "admin" | "teacher"; role_name: string;
   status: "active" | "disabled"; phone: string | null;
-  staff_no: string | null; photo_path: string | null;
+  staff_no: string | null; photo_path: string | null; teacher_id?: string | null;
+}
+
+export type DeleteKind = "user" | "teacher" | "class" | "subject" | "term";
+export interface DeleteImpact { name: string; items: { label: string; count: number; effect: "kept" | "deleted" | "disabled" }[] }
+/** What is attached to a record (and what deleting it would do to each part). */
+export function fetchDeleteImpact(kind: DeleteKind, id: string) {
+  return rpc<DeleteImpact>("delete_impact", { p_kind: kind, p_id: id });
+}
+/** Clears the record's history (as listed by fetchDeleteImpact) and deletes it. */
+export function forceDelete(kind: DeleteKind, id: string) {
+  return write<{ deleted: number; name: string }>("force_delete", { p_kind: kind, p_id: id });
+}
+
+/** Gives a staff account a teacher record (if it has none) so it can be assigned to teach. */
+export function ensureStaffTeacher(userId: string) {
+  return write<string>("ensure_staff_teacher", { p_user_id: userId });
+}
+
+/** Teacher name for every class/section/subject this year — readable by anyone who can view the timetable. */
+export function useTimetableTeachers(yearId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["timetable-teachers", yearId ?? ""] as const,
+    enabled: Boolean(yearId),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const rows = (await rpc<{ class_id: string; section_id: string; subject_id: string; name: string }[]>("get_timetable_teachers", { p_year_id: yearId })) ?? [];
+      return new Map(rows.map((r) => [`${r.class_id}|${r.section_id}|${r.subject_id}`, r.name] as const));
+    },
+  });
 }
 
 /** Every login account that is not a student or family account, with its staff ID and photo key. */
 export function useStaffDirectory() {
   return useQuery({
     queryKey: ["staff-directory"] as const,
-    staleTime: 30_000,
+    // Every staff edit on this device invalidates it explicitly; this only
+    // bounds how long another admin's change can take to show up.
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const rows = (await rpc<StaffMember[]>("staff_directory", {})) ?? [];
       return { list: rows, byId: new Map(rows.map((r) => [r.id, r] as const)) };
@@ -1259,6 +1381,27 @@ export function useMyChildren(enabled = true) {
   });
 }
 
+/** Whether the signed-in person has any linked children — all the sidebar
+ *  needs to decide on the "My children" link. Read from the bootstrap this
+ *  page load already fetched (0133 `hasChildren`); falls back to my_children
+ *  only when that is not available. */
+export function useHasLinkedChildren(enabled = true): boolean {
+  const { yearId } = useAcademicYear();
+  const { data } = useQuery({
+    queryKey: ["has-children", yearId] as const,
+    enabled,
+    queryFn: async () => {
+      try {
+        const shared = await peekBootstrap<{ hasChildren?: unknown }>(yearId);
+        if (typeof shared?.hasChildren === "boolean") return shared.hasChildren;
+      } catch { /* fall through */ }
+      const kids = await rpc<MyChild[]>("my_children", { p_year_id: yearId });
+      return Array.isArray(kids) && kids.length > 0;
+    },
+  });
+  return data === true;
+}
+
 /** Admin: replace the set of students a staff account is a parent of. */
 export async function setStaffChildren(profileId: string, studentIds: string[], relation = "Parent") {
   await callWrite("set_staff_children", { p_profile: profileId, p_children: studentIds, p_relation: relation });
@@ -1271,4 +1414,40 @@ export function useStaffChildren(profileId: string | null | undefined, enabled =
     enabled: enabled && !!profileId,
     queryFn: () => rpc<StaffChild[]>("staff_children", { p_profile: profileId! }),
   });
+}
+
+/** Renumbers this year's lessons after periods are removed/reordered.
+ *  map: old period number → new number; lessons in other periods are removed. */
+export async function remapTimetablePeriods(map: Record<string, number>, classIds?: string[]) {
+  return write<{ moved: number; removed: number }>("remap_timetable_periods", { p_map: map, ...(classIds ? { p_class_ids: classIds } : {}) });
+}
+export async function saveBellFormats(formats: import("../types").BellFormat[]) {
+  return write<{ saved: number }>("save_bell_formats", { p_payload: { formats } });
+}
+/** Swaps two slots of one section's timetable (either may be empty). */
+export async function swapTimetableSlots(classId: string, sectionId: string, a: { day: number; period: number }, b: { day: number; period: number }) {
+  return write<{ swapped: number }>("swap_timetable_slots", {
+    p_class_id: classId, p_section_id: sectionId,
+    p_payload: { day_a: a.day, period_a: a.period, day_b: b.day, period_b: b.period },
+  });
+}
+export async function setWeeklyLessons(items: { class_id: string; subject_id: string; weekly: number }[]) {
+  return write<{ saved: number }>("set_weekly_lessons", { p_payload: { items } });
+}
+export async function applyGeneratedTimetable(mode: "fill" | "rebuild", classIds: string[], entries: { class_id: string; section_id: string; day: number; period: number; subject_id: string }[]) {
+  return write<{ added: number; removed: number }>("apply_generated_timetable", { p_payload: { mode, class_ids: classIds, entries } });
+}
+
+export interface BlankReasons { reasons: { student_id: string; item_id: string; reason: string }[]; unexplained: number }
+/** Why some marks on a sheet are intentionally blank, and how many blanks have no reason. */
+export function useMarkBlankReasons(structureId: string | null) {
+  return useQuery({
+    queryKey: ["mark-blank-reasons", structureId ?? ""],
+    enabled: Boolean(structureId),
+    staleTime: STALE.record,
+    queryFn: () => rpc<BlankReasons>("get_mark_blank_reasons", { p_structure_id: structureId }),
+  });
+}
+export async function setMarkBlankReason(structureId: string, studentId: string, itemId: string, reason: string) {
+  return write("set_mark_blank_reason", { p_structure_id: structureId, p_payload: { student_id: studentId, item_id: itemId, reason } });
 }

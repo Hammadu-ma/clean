@@ -6,11 +6,29 @@ export const config = { runtime: "edge" };
 
 const SCHOOL_ID = "school-1";
 
+/**
+ * Public data (school name, motto, a signed logo URL valid for an hour), read
+ * on every page load and by the service worker for every push notification.
+ * Successful answers are reused for 5 minutes — on this instance, and by the
+ * browser/CDN via Cache-Control — so a logo change shows up within minutes and
+ * every URL handed out still has well over half an hour of validity left.
+ */
+const BRANDING_TTL_S = 300;
+let cached: { at: number; body: Record<string, unknown> } | null = null;
+const CACHE_HEADERS = {
+  "cache-control": `public, max-age=${BRANDING_TTL_S}, s-maxage=${BRANDING_TTL_S}, stale-while-revalidate=600`,
+  "vary": "Origin",
+};
+
 /** Public, unauthenticated projection used only by the getting/login screen. */
 export default async function handler(req: Request): Promise<Response> {
   const bad = methodGuard(req, "GET");
   if (bad) return bad;
   if (!originAllowed(req)) return fail("forbidden", "Request origin not allowed.");
+
+  if (cached && Date.now() - cached.at < BRANDING_TTL_S * 1000) {
+    return json(cached.body, 200, CACHE_HEADERS);
+  }
 
   try {
     const { data, error } = await adminClient()
@@ -42,10 +60,14 @@ export default async function handler(req: Request): Promise<Response> {
       else console.error("[public-branding] public logo signing failed:", res.status, payload);
     }
 
-    return json({
+    const body = {
       ok: true,
       branding: { schoolName, motto, logoKey: logoKey || undefined, logoUrl },
-    }, 200, {
+    };
+    // Only cache a complete answer: if logo signing failed, try again next time.
+    const complete = !logoKey || Boolean(logoUrl);
+    if (complete) cached = { at: Date.now(), body };
+    return json(body, 200, complete ? CACHE_HEADERS : {
       "cache-control": "no-store, max-age=0, must-revalidate",
       "vary": "Origin",
     });

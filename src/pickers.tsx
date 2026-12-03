@@ -279,10 +279,10 @@ export function SelectField({ value, options, onPick, cls, disabled, id, ariaLab
                       onClick={() => pick(o)} onMouseEnter={() => setActive(i)}
                       className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 ${mobile ? "py-3" : "py-2"} text-left text-[13.5px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                         i === active ? "bg-pine-50" : ""
-                      } ${isSel ? "font-semibold text-pine-800" : "text-ink"}`}
+                      } ${isSel ? "font-semibold text-pine-800 dark:text-mint-100" : "text-ink"}`}
                     >
                       <span className={`min-w-0 flex-1 ${o.value === "" ? "text-soft" : ""}`}>{o.label || "—"}</span>
-                      {isSel && <Check className="h-4 w-4 shrink-0 text-pine-700" />}
+                      {isSel && <Check className="h-4 w-4 shrink-0 text-pine-700 dark:text-mint-200" />}
                     </button>
                   </Fragment>
                 );
@@ -349,7 +349,7 @@ function CalendarPanel({ value, min, max, cal, onPick }: { value: string; min?: 
                 <button
                   key={d} type="button" disabled={off} onClick={() => onPick(iso)}
                   className={`mx-auto grid h-9 w-9 cursor-pointer place-items-center rounded-full text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
-                    isSel ? "bg-pine-700 font-bold text-white shadow-sm" : isToday ? "font-bold text-pine-800 ring-1 ring-inset ring-pine-500 hover:bg-pine-50" : "text-ink hover:bg-pine-50"
+                    isSel ? "bg-pine-700 font-bold text-white shadow-sm" : isToday ? "font-bold text-pine-800 dark:text-mint-100 ring-1 ring-inset ring-pine-500 hover:bg-pine-50" : "text-ink hover:bg-pine-50"
                   }`}
                 >{d}</button>
               );
@@ -391,7 +391,7 @@ function CalendarPanel({ value, min, max, cal, onPick }: { value: string; min?: 
       )}
       <div className="mt-2 flex items-center justify-between border-t border-mist pt-2">
         <button type="button" disabled={!!out(todayISO)} onClick={() => onPick(todayISO)}
-          className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold text-pine-700 transition-colors hover:bg-pine-50 disabled:cursor-not-allowed disabled:opacity-40">{t("Today")}</button>
+          className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold text-pine-700 dark:text-mint-200 transition-colors hover:bg-pine-50 disabled:cursor-not-allowed disabled:opacity-40">{t("Today")}</button>
         <span className="text-[11px] text-soft">{cal === "ethiopian" ? t("Ethiopian calendar") : ""}</span>
       </div>
     </div>
@@ -434,9 +434,9 @@ function TimePanel({ value, onPick, onDone }: { value: string; onPick: (hm: stri
         </div>
       </div>
       <div className="mt-2 flex items-center justify-between border-t border-mist pt-2">
-        <button type="button" className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold text-pine-700 transition-colors hover:bg-pine-50"
+        <button type="button" className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold text-pine-700 dark:text-mint-200 transition-colors hover:bg-pine-50"
           onClick={() => { const n = new Date(); onPick(`${pad(n.getHours())}:${pad(n.getMinutes())}`); }}>{t("Now")}</button>
-        {onDone && <button type="button" className="cursor-pointer rounded-lg bg-pine-700 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-pine-800" onClick={onDone}>{t("Done")}</button>}
+        {onDone && <button type="button" className="cursor-pointer rounded-lg bg-gold-400 px-3.5 py-1.5 text-[12.5px] font-bold text-pine-950 transition-colors hover:bg-gold-300" onClick={onDone}>{t("Done")}</button>}
       </div>
     </div>
   );
@@ -452,7 +452,7 @@ interface BaseProps {
 function ClearRow({ show, onClear }: { show: boolean; onClear: () => void }) {
   const { t } = useT();
   if (!show) return null;
-  return <div className="border-t border-mist px-3 py-2"><button type="button" onClick={onClear} className="cursor-pointer text-[12.5px] font-semibold text-rust-700 hover:underline">{t("Clear")}</button></div>;
+  return <div className="border-t border-mist px-3 py-2"><button type="button" onClick={onClear} className="cursor-pointer text-[12.5px] font-semibold text-rust-700 dark:text-ember-300 hover:underline">{t("Clear")}</button></div>;
 }
 
 export function DateField({ value, onPick, cls, disabled, required, id, ariaLabel, title, placeholder, min, max }: BaseProps) {
@@ -466,7 +466,7 @@ export function DateField({ value, onPick, cls, disabled, required, id, ariaLabe
   return (
     <>
       <Trigger btnRef={btn} cls={cls} open={open} disabled={disabled} id={id} ariaLabel={ariaLabel} title={title} label={label} placeholder={!dt}
-        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600" />} onClick={() => setOpen((o) => !o)}
+        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600 dark:text-mint-300" />} onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } }} />
       {open && (
         <Popover anchor={btn} onClose={close} width={304} title={ariaLabel || title || t("Select date")}>
@@ -488,7 +488,7 @@ export function TimeField({ value, onPick, cls, disabled, required, id, ariaLabe
   return (
     <>
       <Trigger btnRef={btn} cls={cls} open={open} disabled={disabled} id={id} ariaLabel={ariaLabel} title={title} label={label} placeholder={!hm}
-        icon={<Clock className="h-4 w-4 shrink-0 text-pine-600" />} onClick={() => setOpen((o) => !o)}
+        icon={<Clock className="h-4 w-4 shrink-0 text-pine-600 dark:text-mint-300" />} onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } }} />
       {open && (
         <Popover anchor={btn} onClose={close} width={256} title={ariaLabel || title || t("Select time")}>
@@ -516,7 +516,7 @@ export function DateTimeField({ value, onPick, cls, disabled, required, id, aria
   return (
     <>
       <Trigger btnRef={btn} cls={cls} open={open} disabled={disabled} id={id} ariaLabel={ariaLabel} title={title} label={label} placeholder={!dt}
-        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600" />} onClick={() => setOpen((o) => !o)}
+        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600 dark:text-mint-300" />} onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } }} />
       {open && (
         <Popover anchor={btn} onClose={close} width={304} title={ariaLabel || title || t("Select date & time")}>
@@ -540,7 +540,7 @@ export function MonthField({ value, onPick, cls, disabled, id, ariaLabel, title,
   return (
     <>
       <Trigger btnRef={btn} cls={cls} open={open} disabled={disabled} id={id} ariaLabel={ariaLabel} title={title} label={label} placeholder={!m}
-        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600" />} onClick={() => setOpen((o) => !o)}
+        icon={<CalendarIcon className="h-4 w-4 shrink-0 text-pine-600 dark:text-mint-300" />} onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } }} />
       {open && (
         <Popover anchor={btn} onClose={close} width={288} title={ariaLabel || title || t("Select month")}>

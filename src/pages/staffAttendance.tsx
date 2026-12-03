@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
-import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, ExternalLink, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
+import { Camera, CalendarCheck2, CheckCircle2, Clock, Copy, ExternalLink, FileDown, Maximize2, QrCode, RefreshCw, ScanLine, UserCheck, UserX, Users, AlertTriangle } from "lucide-react";
 import { fmtDate, isWorkingDay, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -122,7 +122,7 @@ function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings |
   return (
     <Panel className="p-4">
       <div className="flex items-start gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700"><Clock className="h-4 w-4" /></span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pine-100 text-pine-700 dark:text-mint-200"><Clock className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-ink">{t("Check-in times")}</p>
         </div>
@@ -142,10 +142,10 @@ function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings |
           <TextInput type="time" value={late} onChange={(e) => setLate(e.target.value)} disabled={!end} />
         </div>
       </div>
-      <div className="mt-3"><Btn size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn></div>
+      <div className="mt-3"><Btn variant="gold" size="sm" busy={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>{t("Save")}</Btn></div>
 
       {unavailable && (
-        <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold-300 bg-gold-100/50 px-3 py-2 text-[12px] text-gold-700">
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold-300 bg-gold-100/50 px-3 py-2 text-[12px] text-gold-700 dark:text-gold-300">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{t("The check-in times need the latest database update (0102).")}</span>
         </p>
@@ -154,7 +154,7 @@ function CheckInTimesCard({ settings, unavailable }: { settings: ResetSettings |
       {settings && (
         <p className="mt-3 text-[12px] text-soft">
           {t("Today")}: <b className="text-ink">{fmtDate(settings.today)}</b>
-          {settings.checkin_state && <> · <b className={settings.checkin_state === "open" ? "text-pine-700" : "text-rust-700"}>{settings.checkin_state === "open" ? t("Check-in is open") : settings.checkin_state === "before" ? t("Not open yet") : t("Closed for today")}</b></>}
+          {settings.checkin_state && <> · <b className={settings.checkin_state === "open" ? "text-pine-700 dark:text-mint-200" : "text-rust-700 dark:text-ember-300"}>{settings.checkin_state === "open" ? t("Check-in is open") : settings.checkin_state === "before" ? t("Not open yet") : t("Closed for today")}</b></>}
         </p>
       )}
     </Panel>
@@ -181,6 +181,7 @@ export function StaffAttendancePage() {
   const from = pickedFrom ?? schoolDay.slice(0, 8) + "01";
   const to = pickedTo ?? schoolDay;
   const [full, setFull] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const tokenQ = useQuery({
     queryKey: ["staff-att-token"],
@@ -209,6 +210,38 @@ export function StaffAttendancePage() {
     enabled: allowed && tab === "summary" && Boolean(from && to),
     queryFn: () => callRpc<SummaryRow[]>("get_staff_attendance_summary", { p_from: from, p_to: to }),
   });
+
+  /** Downloads the table currently on screen (same date range, same numbers) as a PDF. */
+  const downloadSummaryPdf = async () => {
+    const rows = summaryQ.data ?? [];
+    if (!rows.length || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      // Loaded on demand so the PDF libraries never weigh down the rest of the page.
+      const [{ buildAttendanceSummaryPdf }, { loadSchoolLogo }] = await Promise.all([
+        import("../lib/attendanceSummaryPdf"),
+        import("../lib/pdfLogo"),
+      ]);
+      const { doc } = await buildAttendanceSummaryPdf(rows, {
+        schoolName: db.settings.schoolName ?? "",
+        motto: db.settings.motto ?? "",
+        logo: await loadSchoolLogo(db.settings),
+        title: `${t("Staff attendance")} — ${t("Summary")}`,
+        periodText: `${t("From")} ${fmtDate(from)}  —  ${t("To")} ${fmtDate(to)}`,
+        generatedText: fmtDate(new Date().toISOString().slice(0, 10)),
+        roleLabel: (role) => t(role.charAt(0).toUpperCase() + role.slice(1)),
+        labels: {
+          no: "#", name: t("Name"), present: t("Present"), late: t("Late"), excused: t("Excused"), absent: t("Absent"), days: t("Days"),
+          staff: t("Staff"), schoolDays: t("School days"), average: t("Average attendance"), page: t("Page"), generated: t("Generated"),
+        },
+      });
+      doc.save(`staff-attendance-${from}_to_${to}.pdf`);
+    } catch {
+      toast(t("Could not create the PDF. Please try again."), "warn");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   const setStatus = useMutation({
     mutationFn: (v: { profileId: string; status: Status }) =>
@@ -289,7 +322,7 @@ export function StaffAttendancePage() {
             ) : tokenQ.isLoading ? (
               <div className="grid h-[280px] w-[280px] place-items-center text-[13px] text-soft">{t("Loading…")}</div>
             ) : tokenQ.isError ? (
-              <div className="grid h-[280px] w-[280px] place-items-center px-4 text-center text-[13px] text-rust-700">{errText(tokenQ.error)}</div>
+              <div className="grid h-[280px] w-[280px] place-items-center px-4 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(tokenQ.error)}</div>
             ) : tokenQ.data && !tokenQ.data.token ? (
               <div className="grid min-h-[200px] w-full max-w-[280px] place-items-center rounded-lg border border-dashed border-mist px-4 text-center">
                 <span>
@@ -306,8 +339,8 @@ export function StaffAttendancePage() {
             <div className="flex flex-wrap justify-center gap-2">
               <Btn size="sm" variant="gold" onClick={() => setFull(true)} disabled={!link}><Maximize2 className="h-3.5 w-3.5" /> Show full screen</Btn>
               <Btn size="sm" variant="soft" onClick={() => window.open(`${window.location.origin}${window.location.pathname}#/staff-qr`, "_blank", "noopener")} disabled={!link}><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</Btn>
-              <Btn size="sm" variant="ghost" onClick={() => void copyLink()} disabled={!link}><Copy className="h-3.5 w-3.5" /> Copy link</Btn>
-              <Btn size="sm" variant="ghost" busy={regenerate.isPending} onClick={() => void askRegenerate()} disabled={!link}><RefreshCw className="h-3.5 w-3.5" /> New code</Btn>
+              <Btn size="sm" variant="soft" onClick={() => void copyLink()} disabled={!link}><Copy className="h-3.5 w-3.5" /> Copy link</Btn>
+              <Btn size="sm" variant="soft" busy={regenerate.isPending} onClick={() => void askRegenerate()} disabled={!link}><RefreshCw className="h-3.5 w-3.5" /> New code</Btn>
             </div>
           </Panel>
 
@@ -347,14 +380,14 @@ export function StaffAttendancePage() {
             </div>
           </div>
           {!dayOpen && (
-            <p className="border-b border-mist bg-gold-100 px-4 py-2.5 text-[12.5px] font-semibold text-gold-700">
+            <p className="border-b border-mist bg-gold-100 px-4 py-2.5 text-[12.5px] font-semibold text-gold-700 dark:text-gold-300">
               {t("This is not a working day, so attendance can't be marked. Change working days in Settings → Working days.")}
             </p>
           )}
           {dayQ.isLoading ? (
             <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>
           ) : dayQ.isError ? (
-            <p className="p-6 text-center text-[13px] text-rust-700">{errText(dayQ.error)}</p>
+            <p className="p-6 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(dayQ.error)}</p>
           ) : (dayQ.data ?? []).length === 0 ? (
             <EmptyState icon={<Users className="h-6 w-6" />} title="No staff yet" body="Active admin and teacher accounts appear here." />
           ) : (
@@ -423,11 +456,14 @@ export function StaffAttendancePage() {
               <TextInput type="date" value={to} min={from} max={schoolDay} onChange={(e) => e.target.value && setPickedTo(e.target.value)} />
             </div>
             <p className="pb-2 text-[11.5px] text-soft">{t("Only working days when the QR was opened or attendance was recorded count as school days.")}</p>
+            <Btn variant="secondary" className="ml-auto" busy={pdfBusy} disabled={summaryQ.isLoading || (summaryQ.data ?? []).length === 0} onClick={() => void downloadSummaryPdf()}>
+              <FileDown className="h-4 w-4" /> {pdfBusy ? t("Preparing…") : t("Download PDF")}
+            </Btn>
           </div>
           {summaryQ.isLoading ? (
             <p className="p-6 text-center text-[13px] text-soft">{t("Loading…")}</p>
           ) : summaryQ.isError ? (
-            <p className="p-6 text-center text-[13px] text-rust-700">{errText(summaryQ.error)}</p>
+            <p className="p-6 text-center text-[13px] text-rust-700 dark:text-ember-300">{errText(summaryQ.error)}</p>
           ) : (summaryQ.data ?? []).length === 0 ? (
             <EmptyState icon={<CalendarCheck2 className="h-6 w-6" />} title="Nothing to show" body="No staff or no school days in this range." />
           ) : (
@@ -451,7 +487,7 @@ export function StaffAttendancePage() {
                       <td className={tdCls()}>{r.present}</td>
                       <td className={tdCls()}>{r.late}</td>
                       <td className={tdCls()}>{r.excused}</td>
-                      <td className={`${tdCls()} ${r.absent ? "font-bold text-rust-700" : ""}`}>{r.absent}</td>
+                      <td className={`${tdCls()} ${r.absent ? "font-bold text-rust-700 dark:text-ember-300" : ""}`}>{r.absent}</td>
                       <td className={tdCls()}>{r.total_days}</td>
                       <td className={tdCls()}><Chip tone={r.pct >= 90 ? "pine" : r.pct >= 75 ? "gold" : "rust"}>{Number(r.pct)}%</Chip></td>
                     </tr>
@@ -733,7 +769,7 @@ function QrScannerModal({ onToken, onClose }: { onToken: (token: string) => void
     <Modal title="Scan the check-in QR" onClose={onClose}>
       {error ? (
         <div className="py-6 text-center">
-          <AlertTriangle className="mx-auto mb-2 h-9 w-9 text-rust-600" />
+          <AlertTriangle className="mx-auto mb-2 h-9 w-9 text-rust-600 dark:text-ember-400" />
           <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-soft">{t(error)}</p>
         </div>
       ) : (
@@ -804,13 +840,13 @@ export function StaffCheckInPage() {
           <p className="text-[14px] font-semibold text-soft">{t("Checking you in…")}</p>
         ) : checkIn.isError ? (
           <>
-            <AlertTriangle className="mx-auto mb-2 h-10 w-10 text-rust-600" />
-            <p className="text-[15px] font-bold text-rust-700">{t("Could not check you in")}</p>
+            <AlertTriangle className="mx-auto mb-2 h-10 w-10 text-rust-600 dark:text-ember-400" />
+            <p className="text-[15px] font-bold text-rust-700 dark:text-ember-300">{t("Could not check you in")}</p>
             <p className="mx-auto mt-1 max-w-sm text-[13px] text-soft">{errText(checkIn.error)}</p>
           </>
         ) : shownStatus && shownStatus !== "absent" ? (
           <>
-            <CheckCircle2 className="mx-auto mb-2 h-12 w-12 text-pine-600" />
+            <CheckCircle2 className="mx-auto mb-2 h-12 w-12 text-pine-600 dark:text-mint-300" />
             <p className="text-[16px] font-bold text-ink">
               {result && !result.already ? t("You're checked in") : t("You're already checked in today")}
             </p>
@@ -859,7 +895,7 @@ export function StaffCheckInPage() {
         )}
       </Panel>
       <div className="mt-4 flex justify-center">
-        <Btn variant="ghost" onClick={() => nav(-1)}>{t("Back")}</Btn>
+        <Btn variant="soft" onClick={() => nav(-1)}>{t("Back")}</Btn>
       </div>
       {scanning && (
         <QrScannerModal
@@ -924,10 +960,10 @@ export function StaffQrFullscreenPage() {
     else void document.documentElement.requestFullscreen().catch(() => {});
   };
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white p-4 text-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white dark:bg-card p-4 text-center">
       <p className="font-display text-[22px] font-extrabold text-ink">{db.settings.schoolName || "MATIF Mati Academy"}</p>
       {tokenQ.isError ? (
-        <p className="text-[14px] text-rust-700">{errText(tokenQ.error)}</p>
+        <p className="text-[14px] text-rust-700 dark:text-ember-300">{errText(tokenQ.error)}</p>
       ) : tokenQ.data && !tokenQ.data.token ? (
         <p className="max-w-md text-[18px] font-semibold text-soft">{closedText(tokenQ.data.state, tokenQ.data.opens_at, tokenQ.data.closes_at)}</p>
       ) : !link ? (
@@ -936,7 +972,7 @@ export function StaffQrFullscreenPage() {
         <QrCanvas value={link} size={size} />
       )}
       <p className="text-[16px] font-semibold text-soft">{link ? "Scan to check in" : ""}{tokenQ.data ? ` · ${fmtDate(tokenQ.data.day)}` : ""}</p>
-      <Btn size="sm" variant="ghost" onClick={toggleFull}><Maximize2 className="h-3.5 w-3.5" /> {isFull ? "Exit full screen" : "Full screen"}</Btn>
+      <Btn size="sm" variant="soft" onClick={toggleFull}><Maximize2 className="h-3.5 w-3.5" /> {isFull ? "Exit full screen" : "Full screen"}</Btn>
     </div>
   );
 }

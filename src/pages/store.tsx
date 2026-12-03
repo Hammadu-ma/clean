@@ -179,7 +179,7 @@ export function StorePage() {
   return (
     <div>
       <PageHead kicker="Resources" title="School store" sub="Borrow school materials and bring them back. Consumables like markers are handed out and not returned.">
-        {canManage && <Btn onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn>}
+        {canManage && <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn>}
       </PageHead>
 
       {canManage ? (
@@ -227,7 +227,7 @@ export function StorePage() {
           <Panel>
             <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category ? "No items match" : "The store is empty"}
               body={q || category ? "Try a different search or category." : canManage ? "Add the first item to start tracking school materials." : "No items have been added to the store yet."}
-              action={canManage && !q && !category ? <Btn onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn> : undefined} />
+              action={canManage && !q && !category ? <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn> : undefined} />
           </Panel>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -252,18 +252,18 @@ export function StorePage() {
                     </Chip>
                     {it.kind === "returnable" && it.qty_out > 0 && <span className="text-[12px] text-soft">{it.qty_out} out</span>}
                     {!it.active && <Chip tone="steel">Archived</Chip>}
-                    {it.active && low && !none && <span className="text-[12px] font-semibold text-gold-700">Running low</span>}
+                    {it.active && low && !none && <span className="text-[12px] font-semibold text-gold-700 dark:text-gold-300">Running low</span>}
                   </div>
                   {it.notes && <p className="break-words text-[12.5px] text-soft">{it.notes}</p>}
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
                     {it.active && canRequest && <Btn size="sm" disabled={none} onClick={() => setRequestFor(it)}><Send className="h-3.5 w-3.5" /> {none ? "Unavailable" : "Request"}</Btn>}
                     {it.active && canManage && <Btn size="sm" variant="outline" disabled={none} onClick={() => setIssueFor(it)}><ArrowRightLeft className="h-3.5 w-3.5" /> Hand out</Btn>}
-                    {it.active && canManage && <Btn size="sm" variant="ghost" onClick={() => setReceiveFor(it)}><PackagePlus className="h-3.5 w-3.5" /> Stock</Btn>}
-                    <Btn size="sm" variant="ghost" onClick={() => setHistoryFor(it)}><History className="h-3.5 w-3.5" /> History</Btn>
-                    {canManage && <Btn size="sm" variant="ghost" onClick={() => setItemModal(it)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
+                    {it.active && canManage && <Btn size="sm" variant="soft" onClick={() => setReceiveFor(it)}><PackagePlus className="h-3.5 w-3.5" /> Stock</Btn>}
+                    {canManage && <Btn size="sm" variant="soft" onClick={() => setHistoryFor(it)}><History className="h-3.5 w-3.5" /> History</Btn>}
+                    {canManage && <Btn size="sm" variant="soft" onClick={() => setItemModal(it)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
                     {canManage && (it.active
-                      ? <Btn size="sm" variant="ghost" onClick={() => onArchive(it)}>Archive</Btn>
-                      : <Btn size="sm" variant="ghost" onClick={() => archive.mutate({ id: it.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>)}
+                      ? <Btn size="sm" variant="soft" onClick={() => onArchive(it)}>Archive</Btn>
+                      : <Btn size="sm" variant="soft" onClick={() => archive.mutate({ id: it.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>)}
                   </div>
                 </Panel>
               );
@@ -333,28 +333,28 @@ export function StorePage() {
                 </div>
                 <p className="break-words text-[12.5px] text-soft">
                   {tab !== "mine" && (canManage
-                    ? <button type="button" onClick={() => openBorrower(l.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 hover:underline">{l.borrower_name}</button>
+                    ? <button type="button" onClick={() => openBorrower(l.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 dark:hover:text-mint-200 hover:underline">{l.borrower_name}</button>
                     : <b className="font-semibold text-ink">{l.borrower_name}</b>)}
                   {tab !== "mine" && l.purpose ? " · " : ""}{l.purpose}
                 </p>
                 <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-soft">
                   <span>Requested {day(l.requested_at)}</span>
-                  {l.status === "issued" && !l.consumed && <span className={l.overdue ? "font-semibold text-rust-700" : ""}>Due {day(l.due_date)}</span>}
+                  {l.status === "issued" && !l.consumed && <span className={l.overdue ? "font-semibold text-rust-700 dark:text-ember-300" : ""}>Due {day(l.due_date)}</span>}
                   {l.returned_at && <span>Returned {day(l.returned_at)}</span>}
                 </p>
                 {(l.return_note || l.decision_note) && <p className="break-words rounded-lg bg-paper px-3 py-2 text-[12.5px] text-soft">{l.return_note || l.decision_note}</p>}
                 <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
                   {l.status === "requested" && canManage && tab !== "mine" && (
                     <>
-                      <Btn size="sm" onClick={() => approve.mutate(l.id)} busy={approve.isPending}><Check className="h-3.5 w-3.5" /> Approve &amp; hand over</Btn>
+                      <Btn variant="gold" size="sm" onClick={() => approve.mutate(l.id)} busy={approve.isPending}><Check className="h-3.5 w-3.5" /> Approve &amp; hand over</Btn>
                       <Btn size="sm" variant="outline" onClick={() => setDeclineFor(l)}><X className="h-3.5 w-3.5" /> Decline</Btn>
                     </>
                   )}
                   {l.status === "requested" && (tab === "mine" || l.borrower_id === currentUser?.id) && (
-                    <Btn size="sm" variant="ghost" onClick={() => cancel.mutate(l.id)}>Cancel request</Btn>
+                    <Btn size="sm" variant="soft" onClick={() => cancel.mutate(l.id)}>Cancel request</Btn>
                   )}
                   {l.status === "issued" && !l.consumed && canManage && tab !== "mine" && (
-                    <Btn size="sm" onClick={() => setReturnFor(l)}><Undo2 className="h-3.5 w-3.5" /> Receive return</Btn>
+                    <Btn variant="gold" size="sm" onClick={() => setReturnFor(l)}><Undo2 className="h-3.5 w-3.5" /> Receive return</Btn>
                   )}
                 </div>
               </Panel>
@@ -398,14 +398,14 @@ function ItemModal({ item, categories, onClose }: { item: StoreItem | null; cate
   );
   return (
     <Modal title={item ? "Edit item" : "Add item"} kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>{item ? "Save changes" : "Add item"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>{item ? "Save changes" : "Add item"}</Btn></>}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Item name" required className="sm:col-span-2"><TextInput value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Projector, Football, Whiteboard markers" autoFocus /></Field>
         <Field label="Type" required className="sm:col-span-2" hint={kind === "returnable" ? "Borrowed and brought back" : "Handed out, not returned"}>
           <div className="grid grid-cols-2 gap-2">
             {(["returnable", "consumable"] as const).map((k) => (
               <button key={k} type="button" onClick={() => setKind(k)}
-                className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${kind === k ? "border-pine-600 bg-pine-50 text-pine-800" : "border-mist bg-card text-ink hover:bg-paper"}`}>
+                className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${kind === k ? "border-pine-600 bg-pine-50 text-pine-800 dark:text-mint-100" : "border-mist bg-card text-ink hover:bg-paper"}`}>
                 <span className="block text-[13px] font-bold">{k === "returnable" ? "Returnable" : "Consumable"}</span>
                 <span className="block text-[11.5px] text-soft">{k === "returnable" ? "Projector, laptop, keys…" : "Markers, paper, chalk…"}</span>
               </button>
@@ -416,7 +416,7 @@ function ItemModal({ item, categories, onClose }: { item: StoreItem | null; cate
           <TextInput value={category} maxLength={60} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Electronics, Sports, Stationery" />
           {categories.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {categories.map((c) => <button key={c} type="button" onClick={() => setCategory(c)} className="cursor-pointer rounded-full border border-mist bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-soft hover:bg-pine-50 hover:text-pine-800">{c}</button>)}
+              {categories.map((c) => <button key={c} type="button" onClick={() => setCategory(c)} className="cursor-pointer rounded-full border border-mist bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-soft hover:bg-pine-50 hover:text-pine-800 dark:hover:text-mint-100">{c}</button>)}
             </div>
           )}
         </Field>
@@ -441,7 +441,7 @@ function RequestModal({ item, onClose }: { item: StoreItem; onClose: () => void 
   const save = useAct(() => callRpc("request_store_item", { p_item: item.id, p_qty: q, p_purpose: purpose.trim() || undefined, p_due: item.kind === "returnable" ? due : undefined }), "Request sent to the storekeeper", onClose);
   return (
     <Modal title={`Request ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Send request</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Send request</Btn></>}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="How many?" required hint={`${item.qty_available} available`}><TextInput type="number" inputMode="numeric" min={1} max={item.qty_available} step={1} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
         {item.kind === "returnable" && <Field label="Return by" required><TextInput type="date" value={due} min={todayStr()} onChange={(e) => setDue(e.target.value)} /></Field>}
@@ -463,7 +463,7 @@ function IssueModal({ item, onClose }: { item: StoreItem; onClose: () => void })
   const save = useAct(() => callRpc("issue_store_item", { p_item: item.id, p_borrower: who, p_qty: q, p_purpose: purpose.trim() || undefined, p_due: item.kind === "returnable" ? due : undefined }), "Handover recorded", onClose);
   return (
     <Modal title={`Hand out ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Record handover</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => save.mutate(undefined)} disabled={!valid} busy={save.isPending}>Record handover</Btn></>}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Who is taking it?" required className="sm:col-span-2">
           <Select value={who} onChange={(e) => setWho(e.target.value)}>
@@ -486,7 +486,7 @@ function ReceiveModal({ item, onClose }: { item: StoreItem; onClose: () => void 
   const save = useAct(() => callRpc("receive_store_stock", { p_item: item.id, p_qty: q, p_note: note.trim() || undefined }), "Stock added", onClose);
   return (
     <Modal title={`Add stock · ${item.name}`} kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} disabled={!Number.isInteger(q) || q < 1} busy={save.isPending}>Add stock</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => save.mutate(undefined)} disabled={!Number.isInteger(q) || q < 1} busy={save.isPending}>Add stock</Btn></>}>
       <div className="grid grid-cols-1 gap-3">
         <Field label="Units received" required hint={`Now ${item.qty_total}`}><TextInput type="number" inputMode="numeric" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} autoFocus /></Field>
         <Field label="Note"><TextInput value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Optional — supplier, delivery note" /></Field>
@@ -500,13 +500,13 @@ function ReturnModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
   const [note, setNote] = useState("");
   const save = useAct(() => callRpc("return_store_item", { p_id: loan.id, p_condition: cond, p_note: note.trim() || undefined }), "Return recorded", onClose);
   const opts = [
-    { id: "good", label: "Good", hint: "Back in stock", on: "border-pine-600 bg-pine-50 text-pine-800" },
-    { id: "damaged", label: "Damaged", hint: "Written off", on: "border-gold-500 bg-gold-100 text-gold-700" },
-    { id: "lost", label: "Lost", hint: "Written off", on: "border-rust-500 bg-rust-100 text-rust-700" },
+    { id: "good", label: "Good", hint: "Back in stock", on: "border-pine-600 bg-pine-50 text-pine-800 dark:text-mint-100" },
+    { id: "damaged", label: "Damaged", hint: "Written off", on: "border-gold-500 bg-gold-100 text-gold-700 dark:text-gold-300" },
+    { id: "lost", label: "Lost", hint: "Written off", on: "border-rust-500 bg-rust-100 text-rust-700 dark:text-ember-300" },
   ] as const;
   return (
     <Modal title="Receive return" kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => save.mutate(undefined)} busy={save.isPending}>Record return</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => save.mutate(undefined)} busy={save.isPending}>Record return</Btn></>}>
       <p className="mb-3 break-words text-[13.5px] text-ink"><b>{loan.qty} × {loan.item_name}</b> from {loan.borrower_name}</p>
       <Field label="Condition" required>
         <div className="grid grid-cols-3 gap-2">
@@ -529,7 +529,7 @@ function DeclineModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
   const save = useAct(() => callRpc("decide_store_request", { p_id: loan.id, p_approve: false, p_note: note.trim() || undefined }), "Request declined", onClose);
   return (
     <Modal title="Decline request" kicker="Store" onClose={onClose} closeOnBackdrop={false}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={() => save.mutate(undefined)} busy={save.isPending}>Decline</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={() => save.mutate(undefined)} busy={save.isPending}>Decline</Btn></>}>
       <p className="mb-3 break-words text-[13.5px] text-ink"><b>{loan.qty} × {loan.item_name}</b> for {loan.borrower_name}</p>
       <Field label="Reason" hint="Shown to the requester"><TextInput value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Already booked for that day" autoFocus /></Field>
     </Modal>
@@ -544,7 +544,7 @@ const MOVE_LABEL: Record<string, { label: string; tone: "pine" | "gold" | "rust"
 function HistoryModal({ item, onClose }: { item: StoreItem; onClose: () => void }) {
   const moves = useQuery({ queryKey: ["store-moves", item.id], queryFn: () => callRpc<Move[]>("get_store_movements", { p_item: item.id, p_limit: 100 }) });
   return (
-    <Modal title={item.name} kicker="Item history" onClose={onClose} footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
+    <Modal title={item.name} kicker="Item history" onClose={onClose} footer={<Btn variant="soft" onClick={onClose}>Close</Btn>}>
       {moves.isLoading ? <SkeletonRows rows={3} />
         : !moves.data?.length ? <p className="py-6 text-center text-[13px] text-soft">Nothing recorded for this item yet.</p>
         : (
@@ -618,7 +618,7 @@ function HistoryView({ data, loading, outcome, period, page, onOutcome, onPeriod
                 <span className="shrink-0">{outcomeChip(r.outcome)}</span>
               </div>
               <p className="break-words text-[12.5px] text-soft">
-                <button type="button" onClick={() => onOpen(r.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 hover:underline">{r.borrower_name}</button>
+                <button type="button" onClick={() => onOpen(r.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 dark:hover:text-mint-200 hover:underline">{r.borrower_name}</button>
                 {r.purpose ? ` · ${r.purpose}` : ""}
               </p>
               <ol className="space-y-0.5 border-l-2 border-mist pl-3 text-[12px] text-soft">

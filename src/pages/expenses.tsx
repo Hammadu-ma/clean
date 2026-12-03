@@ -143,9 +143,9 @@ export function ExpensesPage() {
     <div className="space-y-4">
       <PageHead kicker="Finance" title="School expenses" sub="Every amount the school spends is recorded here. Mistaken entries are voided with a reason, never deleted, so the record stays complete.">
         <div className="flex flex-wrap gap-2">
-          <Btn variant="ghost" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
-          {canManage && <Btn variant="ghost" onClick={() => setManagingCats(true)}><Settings2 className="h-4 w-4" /> Categories</Btn>}
-          {canManage && <Btn onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn>}
+          <Btn variant="soft" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
+          {canManage && <Btn variant="soft" onClick={() => setManagingCats(true)}><Settings2 className="h-4 w-4" /> Categories</Btn>}
+          {canManage && <Btn variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn>}
         </div>
       </PageHead>
 
@@ -208,10 +208,10 @@ export function ExpensesPage() {
         {list.isLoading ? (
           <p className="p-4 text-sm text-soft">Loading…</p>
         ) : list.isError ? (
-          <p className="p-4 text-sm text-rust-700">{(list.error as Error).message}</p>
+          <p className="p-4 text-sm text-rust-700 dark:text-ember-300">{(list.error as Error).message}</p>
         ) : rows.length === 0 ? (
           <EmptyState icon={<Coins className="h-5 w-5" />} title="No expenses found" body={canManage ? "Nothing matches these filters. Use “Add expense” to record one." : "Nothing matches these filters."}
-            action={canManage ? <Btn onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn> : undefined} />
+            action={canManage ? <Btn variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn> : undefined} />
         ) : (
           <table className="w-full min-w-[860px]">
             <thead>
@@ -230,7 +230,7 @@ export function ExpensesPage() {
                     {(r.reference || r.recorded_by) && (
                       <div className="text-[11.5px] text-soft">{[r.reference && `Ref ${r.reference}`, r.recorded_by && `by ${r.recorded_by}`].filter(Boolean).join(" · ")}</div>
                     )}
-                    {r.voided && <div className="text-[11.5px] text-rust-700">Voided: {r.void_reason}</div>}
+                    {r.voided && <div className="text-[11.5px] text-rust-700 dark:text-ember-300">Voided: {r.void_reason}</div>}
                   </td>
                   <td className={tdCls()}>{r.payee || "—"}</td>
                   <td className={tdCls()}>{r.payment_method}</td>
@@ -238,8 +238,8 @@ export function ExpensesPage() {
                   <td className={`${tdCls()} whitespace-nowrap text-right`}>
                     {r.voided ? <Chip tone="gold">Voided</Chip> : canManage && (
                       <>
-                        <Btn size="sm" variant="ghost" onClick={() => setEditing(r)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
-                        <Btn size="sm" variant="ghost" onClick={() => setVoiding(r)}><Ban className="h-3.5 w-3.5" /> Void</Btn>
+                        <Btn size="sm" variant="soft" onClick={() => setEditing(r)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
+                        <Btn size="sm" variant="soft" onClick={() => setVoiding(r)}><Ban className="h-3.5 w-3.5" /> Void</Btn>
                       </>
                     )}
                   </td>
@@ -250,9 +250,9 @@ export function ExpensesPage() {
         )}
         {(page > 0 || rows.length === PAGE_SIZE) && (
           <div className="flex items-center justify-between gap-2 border-t border-mist p-3 text-[12.5px] text-soft">
-            <Btn size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+            <Btn size="sm" variant="soft" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
             <span>Page {page + 1}</span>
-            <Btn size="sm" variant="ghost" disabled={rows.length < PAGE_SIZE} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+            <Btn size="sm" variant="soft" disabled={rows.length < PAGE_SIZE} onClick={() => setPage((p) => p + 1)}>Next</Btn>
           </div>
         )}
       </Panel>
@@ -305,8 +305,8 @@ function ExpenseModal({ expense, categories, onClose }: { expense: ExpenseRow | 
       title={expense ? "Edit expense" : "Add expense"} kicker="Expenses" onClose={onClose} closeOnBackdrop={false}
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn onClick={() => save.mutate()} disabled={!valid} busy={save.isPending}>{expense ? "Save changes" : "Record expense"}</Btn>
+          <Btn variant="soft" onClick={onClose}>Cancel</Btn>
+          <Btn variant="gold" onClick={() => save.mutate()} disabled={!valid} busy={save.isPending}>{expense ? "Save changes" : "Record expense"}</Btn>
         </>
       }
     >
@@ -318,7 +318,7 @@ function ExpenseModal({ expense, categories, onClose }: { expense: ExpenseRow | 
             <option value="">Choose a category…</option>
             {categories.filter((c) => c.active || c.name === expense?.category).map((c) => <option key={c.id} value={c.name}>{c.name}{c.active ? "" : " (archived)"}</option>)}
           </Select>
-          {categories.every((c) => !c.active) && <p className="mt-1 text-[12px] text-rust-700">No active categories yet. Close this and use “Categories” to add some.</p>}
+          {categories.every((c) => !c.active) && <p className="mt-1 text-[12px] text-rust-700 dark:text-ember-300">No active categories yet. Close this and use “Categories” to add some.</p>}
         </Field>
         <Field label="What was it for?" required className="sm:col-span-2"><TextInput value={desc} maxLength={200} onChange={(e) => setDesc(e.target.value)} placeholder="e.g. Electricity bill for October" /></Field>
         <Field label="Paid to"><TextInput value={payee} maxLength={120} onChange={(e) => setPayee(e.target.value)} placeholder="Supplier or person" /></Field>
@@ -347,7 +347,7 @@ function VoidModal({ expense, onClose }: { expense: ExpenseRow; onClose: () => v
       title="Void this expense?" kicker="Expenses" onClose={onClose} closeOnBackdrop={false}
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+          <Btn variant="soft" onClick={onClose}>Cancel</Btn>
           <Btn onClick={() => doVoid.mutate()} disabled={reason.trim().length < 3} busy={doVoid.isPending}>Void expense</Btn>
         </>
       }
@@ -406,13 +406,13 @@ function CategoriesModal({ onClose }: { onClose: () => void }) {
 
   const cats = q.data ?? [];
   return (
-    <Modal title="Expense categories" kicker="Expenses" onClose={onClose} wide footer={<Btn onClick={onClose}>Done</Btn>}>
+    <Modal title="Expense categories" kicker="Expenses" onClose={onClose} wide footer={<Btn variant="gold" onClick={onClose}>Done</Btn>}>
       <div className="mb-4 flex items-end gap-2">
         <Field label="New category" className="flex-1">
           <TextInput value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Library books"
             onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) add.mutate(); }} />
         </Field>
-        <Btn onClick={() => add.mutate()} disabled={!name.trim()} busy={add.isPending}><Plus className="h-4 w-4" /> Add</Btn>
+        <Btn variant="gold" onClick={() => add.mutate()} disabled={!name.trim()} busy={add.isPending}><Plus className="h-4 w-4" /> Add</Btn>
       </div>
       {q.isLoading ? <p className="text-sm text-soft">Loading…</p> : cats.length === 0 ? (
         <p className="text-sm text-soft">No categories yet. Add your first one above.</p>
@@ -425,7 +425,7 @@ function CategoriesModal({ onClose }: { onClose: () => void }) {
                   <TextInput className="w-full sm:min-w-[160px] sm:flex-1" value={editName} maxLength={60} autoFocus onChange={(e) => setEditName(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && editName.trim()) rename.mutate(); if (e.key === "Escape") setEditId(null); }} />
                   <div className="flex items-center gap-2">
-                    <Btn size="sm" onClick={() => rename.mutate()} disabled={!editName.trim()} busy={rename.isPending}><Check className="h-3.5 w-3.5" /> Save</Btn>
+                    <Btn variant="gold" size="sm" onClick={() => rename.mutate()} disabled={!editName.trim()} busy={rename.isPending}><Check className="h-3.5 w-3.5" /> Save</Btn>
                     <Btn size="sm" variant="ghost" onClick={() => setEditId(null)}><X className="h-3.5 w-3.5" /></Btn>
                   </div>
                 </>
@@ -439,11 +439,11 @@ function CategoriesModal({ onClose }: { onClose: () => void }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:justify-end">
-                    <Btn size="sm" variant="ghost" onClick={() => { setEditId(c.id); setEditName(c.name); }}><Pencil className="h-3.5 w-3.5" /> Rename</Btn>
+                    <Btn size="sm" variant="soft" onClick={() => { setEditId(c.id); setEditName(c.name); }}><Pencil className="h-3.5 w-3.5" /> Rename</Btn>
                     {c.active
-                      ? <Btn size="sm" variant="ghost" onClick={() => onArchive(c)}><Ban className="h-3.5 w-3.5" /> Archive</Btn>
-                      : <Btn size="sm" variant="ghost" onClick={() => setActive.mutate({ id: c.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>}
-                    {n(c.used_count) === 0 && <Btn size="sm" variant="ghost" onClick={() => onDelete(c)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /> <span className="sm:hidden">Delete</span></Btn>}
+                      ? <Btn size="sm" variant="soft" onClick={() => onArchive(c)}><Ban className="h-3.5 w-3.5" /> Archive</Btn>
+                      : <Btn size="sm" variant="soft" onClick={() => setActive.mutate({ id: c.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>}
+                    {n(c.used_count) === 0 && <Btn size="sm" variant="soft" onClick={() => onDelete(c)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /> <span className="sm:hidden">Delete</span></Btn>}
                   </div>
                 </>
               )}

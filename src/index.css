@@ -40,6 +40,57 @@
   --color-steel-100: #e2eaf1;
   --color-steel-500: #3a6b8c;
   --color-steel-700: #2b516b;
+
+  /* Fixed light shades for text that sits on dark surfaces (sidebar, buttons) or
+     replaces dark text in dark mode. Unlike pine-*, rust-* and gold-*, these never change with the theme. */
+  --color-mint-50: #edf4ef;
+  --color-mint-100: #dce9e0;
+  --color-mint-200: #bcd6c6;
+  --color-mint-300: #93bba4;
+  --color-ember-300: #f4a899;
+  --color-ember-400: #ee8d7a;
+  --color-sky-300: #8fb8d3;
+}
+
+/* Dark mode: the `dark:` variant follows data-theme on <html> (set by src/lib/theme.ts). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* A forest night rather than neutral grey: surfaces are green-black, the light pine/gold/rust
+   tints become low-key washes, gold stays the one bright accent. Solid pine-600…950 are
+   untouched, so the sidebar, buttons and toasts keep their identity. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #0b1410;
+  --color-card: #121e18;
+  --color-ink: #e6eee8;
+  --color-soft: #94a79b;
+  --color-mist: #25372c;
+
+  --color-pine-50: #15271f;
+  --color-pine-100: #1a3127;
+  --color-pine-200: #25453a;
+  --color-pine-300: #3f6e58;
+
+  --color-gold-100: #34290f;
+  --color-gold-200: #4a3a12;
+  --color-rust-100: #361b17;
+  --color-rust-200: #522820;
+  --color-steel-100: #182a37;
+}
+:root[data-theme="dark"] body {
+  background-image: radial-gradient(rgba(147, 187, 164, 0.06) 1px, transparent 1px);
+}
+:root[data-theme="dark"] * {
+  scrollbar-color: rgba(147, 187, 164, 0.35) transparent;
+}
+:root[data-theme="dark"] *::-webkit-scrollbar-thumb {
+  background: rgba(147, 187, 164, 0.3);
+}
+:root[data-theme="dark"] img:not([src^="data:image/svg"]) {
+  filter: brightness(0.92);
+}
+:root[data-theme="dark"] ::selection {
+  background: rgba(238, 183, 63, 0.35);
 }
 
 html,

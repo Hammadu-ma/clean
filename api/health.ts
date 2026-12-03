@@ -51,6 +51,17 @@ const CRITICAL: Record<string, string> = {
   list_students: "0024 (paged queries)",
 };
 
+/**
+ * A healthy result is remembered on this instance for a few minutes. The app
+ * calls this endpoint on every page load to decide it is connected, and once
+ * the migrations are known to be present they don't disappear between loads —
+ * re-probing four functions per page view was pure overhead. Failures are
+ * never remembered, so a broken deployment is re-checked on every request.
+ */
+const HEALTHY_TTL_MS = 5 * 60_000;
+let healthyAt = 0;
+let healthyReport: { latencyMs: number; functions: Record<string, string> } | null = null;
+
 export default async function handler(req: Request): Promise<Response> {
   const bad = methodGuard(req, "GET");
   if (bad) return bad;
@@ -81,9 +92,8 @@ export default async function handler(req: Request): Promise<Response> {
       stage: "environment",
       problem: `Missing required environment variable(s): ${missing.join(", ")}.`,
       fix:
-        "Add them in Vercel → Settings → Environment Variables for the Production " +
-        "environment, then REDEPLOY. Vercel only picks up new variables on a new " +
-        "build — saving them does not affect the running deployment.",
+        "Add them in your hosting provider’s application environment settings, " +
+        "then restart or redeploy the application so the running server receives them.",
       ...report,
     });
   }
@@ -101,6 +111,23 @@ export default async function handler(req: Request): Promise<Response> {
   };
 
   /* ---- 3. reachability + 4. migrations ---- */
+  if (healthyReport && Date.now() - healthyAt < HEALTHY_TTL_MS) {
+    return json({
+      ok: true,
+      stage: "ready",
+      message:
+        "Environment, Supabase connection and database functions all check out. " +
+        "If the app still reports a connection problem, open the browser's " +
+        "Network tab and look at the first failing /api/ request — its JSON body " +
+        "carries a specific error code.",
+      ...report,
+      latencyMs: healthyReport.latencyMs,
+      functions: healthyReport.functions,
+      allowlistSize: Object.keys(RPC_ALLOWLIST).length,
+      cachedForSeconds: Math.round((HEALTHY_TTL_MS - (Date.now() - healthyAt)) / 1000),
+    });
+  }
+
   try {
     const url = process.env.SUPABASE_URL!.trim();
     const anon = process.env.SUPABASE_ANON_KEY!.trim();
@@ -111,8 +138,10 @@ export default async function handler(req: Request): Promise<Response> {
     const started = Date.now();
     const results: Record<string, string> = {};
 
-    for (const fn of Object.keys(CRITICAL)) {
-      const { error } = await db.rpc(fn, {});
+    const probed = await Promise.all(
+      Object.keys(CRITICAL).map(async (fn) => ({ fn, error: (await db.rpc(fn, {})).error }))
+    );
+    for (const { fn, error } of probed) {
       if (!error) {
         results[fn] = "present";
       } else if (error.code === "PGRST202" || /could not find the function|does not exist/i.test(error.message)) {
@@ -150,6 +179,9 @@ export default async function handler(req: Request): Promise<Response> {
         ...report,
       });
     }
+
+    healthyAt = Date.now();
+    healthyReport = { latencyMs: report.latencyMs as number, functions: results };
 
     return json({
       ok: true,

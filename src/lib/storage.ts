@@ -78,9 +78,9 @@ export async function uploadFile(opts: {
 
 /** Returns a short-lived signed GET URL for a stored object. */
 // Signed URLs are cached (memory + sessionStorage, see urlCache.ts) until just
-// before they expire, shared between in-flight requests, and presigned at most
-// 4 at a time, so a screen with hundreds of avatars costs one request per
-// photo per hour instead of one per render.
+// before they expire, shared between in-flight requests, and presigned in
+// batches of up to 20 (at most 4 batches at a time), so a screen with hundreds
+// of avatars costs a handful of requests per hour instead of one per photo.
 const urlInflight = new Map<string, Promise<string>>();
 let activePresigns = 0;
 const presignWaiters: Array<() => void> = [];
@@ -92,6 +92,57 @@ async function presignSlot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const downloadKey = (ownerType: string, ownerId: string, key: string) => `${ownerType}:${ownerId}:${key}`;
+
+/* Download links requested within a few milliseconds of each other (a list
+   rendering its avatars) are fetched together: one request to our server per
+   batch of up to 20 files instead of one per file. The server still checks
+   each file separately, exactly as before. */
+type DownloadJob = { ownerType: FileOwnerType; ownerId: string; key: string; resolve: (u: string) => void; reject: (e: Error) => void };
+let downloadQueue: DownloadJob[] = [];
+let downloadTimer: ReturnType<typeof setTimeout> | null = null;
+let batchDownloadsUnsupported = false;
+const DOWNLOAD_BATCH = 20;
+
+function queueDownload(ownerType: FileOwnerType, ownerId: string, key: string): Promise<string> {
+  if (batchDownloadsUnsupported) {
+    return presignSlot(() => invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key })).then((r) => r.url);
+  }
+  return new Promise((resolve, reject) => {
+    downloadQueue.push({ ownerType, ownerId, key, resolve, reject });
+    if (!downloadTimer) downloadTimer = setTimeout(flushDownloads, 20);
+  });
+}
+
+function flushDownloads() {
+  downloadTimer = null;
+  const jobs = downloadQueue;
+  downloadQueue = [];
+  for (let i = 0; i < jobs.length; i += DOWNLOAD_BATCH) {
+    const chunk = jobs.slice(i, i + DOWNLOAD_BATCH);
+    void presignSlot(async () => {
+      try {
+        const { results } = await invokeStorage<{ results: ({ url?: string; error?: string })[] }>({
+          action: "presign-download-batch",
+          items: chunk.map(({ ownerType, ownerId, key }) => ({ ownerType, ownerId, key })),
+        });
+        chunk.forEach((job, n) => {
+          const url = results?.[n]?.url;
+          if (typeof url === "string") job.resolve(url);
+          else job.reject(new Error("File unavailable."));
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/unsupported storage action/i.test(msg)) {
+          // Server without batch support: fetch these one by one, as before.
+          batchDownloadsUnsupported = true;
+          for (const job of chunk) queueDownload(job.ownerType, job.ownerId, job.key).then(job.resolve, job.reject);
+          return;
+        }
+        for (const job of chunk) job.reject(e instanceof Error ? e : new Error(msg));
+      }
+    });
+  }
+}
 
 /** Cached URL if we already have a live one, else undefined (no network). */
 export function peekDownloadUrl(ownerType: FileOwnerType, ownerId: string | undefined, key: string | undefined): string | undefined {
@@ -105,8 +156,8 @@ export async function getDownloadUrl(ownerType: FileOwnerType, ownerId: string, 
   if (hit) return hit;
   const pending = urlInflight.get(ck);
   if (pending) return pending;
-  const p = presignSlot(() => invokeStorage<DownloadResult>({ action: "presign-download", ownerType, ownerId, key }))
-    .then(({ url }) => { cacheSetUrl(ck, url); return url; })
+  const p = queueDownload(ownerType, ownerId, key)
+    .then((url) => { cacheSetUrl(ck, url); return url; })
     .finally(() => { urlInflight.delete(ck); });
   urlInflight.set(ck, p);
   return p;

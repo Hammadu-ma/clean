@@ -1,15 +1,15 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3,
   Banknote, Bell, CalendarCheck2, QrCode, ScanLine, Smartphone, CalendarDays, CalendarRange, Settings2, ClipboardList, Clock as ClockIcon, FileBarChart2, GraduationCap,
   HeartHandshake, History, Inbox, KeyRound, LayoutDashboard, Layers, Megaphone, Menu,
-  ShieldAlert, ShieldCheck, Table2, Users, X, Contact, FileSpreadsheet,
+  ShieldAlert, ShieldCheck, Table2, Users, X, Search, Contact, FileSpreadsheet,
   AlertTriangle, Check, User, BookOpen, Library as LibraryIcon, Baby, PenLine, Wallet, Receipt, Coins, Boxes, UserMinus,
 } from "lucide-react";
 import { SelectField } from "./pickers";
 import { fmtYear, homePathFor, timeAgo, useApp, useLazyGroups } from "./store";
-import { useAdminPendingFeePayments, useMyChildren } from "./lib/api";
+import { useAdminPendingFeePayments, useHasLinkedChildren } from "./lib/api";
 import { useGlobalStaffScan } from "./lib/staffScan";
 import { hasPermission, notificationBelongsToUser, notificationDestination, totalUnreadMessages, unreadNotifications } from "./rbac";
 import { MfaNudge } from "./pages/TwoFactor";
@@ -33,6 +33,34 @@ interface NavItem {
 interface NavGroup {
   group: string;
   items: NavItem[];
+}
+
+/* Sidebar scroll memory. The menu list remembers where you stopped scrolling, so
+ * opening the drawer (phones/tablets) or moving between pages never snaps it back
+ * to the top. Kept in module scope so it survives the drawer being unmounted on
+ * every navigation, and mirrored to sessionStorage so it survives a refresh. */
+const NAV_SCROLL_KEY = "sms.navScroll";
+let navScrollTop = (() => {
+  try { return Number(sessionStorage.getItem(NAV_SCROLL_KEY)) || 0; } catch { return 0; }
+})();
+let navScrollSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function rememberNavScroll(top: number) {
+  navScrollTop = top;
+  clearTimeout(navScrollSaveTimer);
+  navScrollSaveTimer = setTimeout(() => {
+    try { sessionStorage.setItem(NAV_SCROLL_KEY, String(Math.round(top))); } catch { /* ignore */ }
+  }, 150);
+}
+
+/** Scrolls the menu list just enough to show the current page's item (no-op when already visible). */
+function revealActiveNavItem(nav: HTMLElement) {
+  const a = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+  if (!a) return;
+  const nr = nav.getBoundingClientRect();
+  const ar = a.getBoundingClientRect();
+  if (ar.top < nr.top + 8) nav.scrollTop -= nr.top + 8 - ar.top;
+  else if (ar.bottom > nr.bottom - 8) nav.scrollTop += ar.bottom - (nr.bottom - 8);
 }
 
 // Messages, Notifications, Announcements and Events live under one hub with
@@ -81,6 +109,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/payment-analysis", label: "Payment analysis", icon: <BarChart3 className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/expenses", label: "Expenses", icon: <Coins className="h-4 w-4" />, perm: "expenses.view" },
+        { to: "/admin/purchase-slips", label: "Invoice", icon: <ClipboardList className="h-4 w-4" />, perm: "purchase_slips.view" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },
         { to: "/store", label: "Store", icon: <Boxes className="h-4 w-4" />, perm: "store.view" },
         { to: "/admin/users", label: "Users & roles", icon: <ShieldCheck className="h-4 w-4" />, perm: "users.manage" },
@@ -238,10 +267,32 @@ export function AppShell() {
   const loc = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Menu list scroll: restore on every (re)mount, e.g. each time the drawer opens.
+  // With nothing remembered yet (first visit) start at the current page, not the top.
+  const navElRef = useRef<HTMLElement | null>(null);
+  const navRef = useCallback((el: HTMLElement | null) => {
+    navElRef.current = el;
+    if (!el) return;
+    if (navScrollTop > 0) el.scrollTop = navScrollTop;
+    else revealActiveNavItem(el);
+  }, []);
+
+  // Sidebar search. Filters the menu by item or group name; cleared on navigation.
+  const [navQuery, setNavQuery] = useState("");
+  // Clearing the search puts the menu back exactly where it was before searching.
+  useEffect(() => {
+    if (!navQuery && navElRef.current) navElRef.current.scrollTop = navScrollTop;
+  }, [navQuery]);
+
   // any navigation closes the drawer; also scrolls to top
   useEffect(() => {
     setMobileOpen(false);
+    setNavQuery("");
     window.scrollTo({ top: 0 });
+    // The page content goes back to the top, but the menu keeps its place; it
+    // only moves if the new page's item is out of view.
+    const id = requestAnimationFrame(() => { if (navElRef.current) revealActiveNavItem(navElRef.current); });
+    return () => cancelAnimationFrame(id);
   }, [loc.pathname]);
 
   useEffect(() => {
@@ -319,37 +370,67 @@ export function AppShell() {
     });
   const baseGroups = extraItems.length ? [...ownGroups, { group: "Additional access", items: extraItems }] : ownGroups;
   // Staff who are also parents get a "My children" link (only when children are linked to them).
-  const myKids = useMyChildren(currentUser.role === "teacher" || currentUser.role === "admin");
+  const hasKids = useHasLinkedChildren(currentUser.role === "teacher" || currentUser.role === "admin");
   const familyGroup: NavGroup = { group: "Family", items: [{ to: "/my-children", label: "My children", icon: <HeartHandshake className="h-4 w-4" /> }] };
-  const groups: NavGroup[] = myKids.data?.length ? [...baseGroups, familyGroup] : baseGroups;
+  const groups: NavGroup[] = hasKids ? [...baseGroups, familyGroup] : baseGroups;
 
   const unreadMsgs = totalUnreadMessages(db, currentUser);
   const unreadNotifs = unreadNotifications(db, currentUser);
   const pendingFeePayments = useAdminPendingFeePayments(yearId, currentUser?.role === "admin");
-  const year = db.years.find((y) => y.id === yearId);
+  
+  // Menu after permission + search filtering. A search matching a group's name
+  // shows the whole group; otherwise only the items whose name matches.
+  const navQ = navQuery.trim().toLowerCase();
+  const navGroups = groups
+    .map((g) => {
+      const allowed = g.items.filter((it) => !it.perm || hasPermission(db, currentUser, it.perm));
+      const groupHit = navQ !== "" && t(g.group).toLowerCase().includes(navQ);
+      const items = navQ === "" || groupHit ? allowed : allowed.filter((it) => t(it.label).toLowerCase().includes(navQ));
+      return { g, items };
+    })
+    .filter((x) => x.items.length > 0);
 
   const sidebar = (
-    <div className="flex h-full w-[240px] flex-col bg-pine-950 text-pine-100"
+    <div className="flex h-full w-[240px] flex-col bg-pine-950 text-mint-100"
       style={{ backgroundImage: "repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 2px, transparent 2px 4px)" }}>
       <button onClick={() => nav(homePathFor(currentUser.role))} className="flex cursor-pointer items-center gap-3 px-5 pb-4 pt-5 text-left">
         <SchoolLogo settings={db.settings} size={40} />
         <span>
           <span className="font-display block max-w-[150px] truncate text-[15px] font-extrabold leading-none tracking-tight text-white">{db.settings.schoolName || "School"}</span>
-          <span className="mt-1 block max-w-[150px] truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-pine-300">{db.settings.motto || "School portal"}</span>
+          <span className="mt-1 block max-w-[150px] truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-mint-300">{db.settings.motto || "School portal"}</span>
         </span>
       </button>
 
-      <div className="mx-4 mb-3 flex items-center justify-between rounded-lg border border-pine-800 bg-pine-900/70 px-3 py-2">
-        <span className="font-mono text-[11px] font-semibold text-gold-300">AY {fmtYear(year)}</span>
-        <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-pine-300">
-          <span className="live-dot h-1.5 w-1.5 rounded-full bg-gold-400" /> {year?.active ? t("Active") : t("Archived")}
-        </span>
+      <div className="relative mx-4 mb-3">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-pine-400" />
+        <input
+          type="text"
+          value={navQuery}
+          onChange={(e) => setNavQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setNavQuery("");
+            else if (e.key === "Enter" && navGroups[0]?.items[0]) nav(navGroups[0].items[0].to);
+          }}
+          placeholder={t("Search menu")}
+          aria-label={t("Search menu")}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          className="w-full rounded-lg border border-pine-800 bg-pine-900/70 py-2 pl-8 pr-8 text-base text-white outline-none transition-colors placeholder:text-pine-400 focus:border-gold-400/70 lg:text-[12.5px]"
+        />
+        {navQuery && (
+          <button type="button" onClick={() => setNavQuery("")} aria-label={t("Clear search")} className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1.5 text-mint-300 hover:bg-pine-800 hover:text-white">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-4">
-        {groups.map((g) => {
-          const items = g.items.filter((it) => !it.perm || hasPermission(db, currentUser, it.perm));
-          if (!items.length) return null;
+      <nav ref={navRef} onScroll={(e) => { if (!navQuery) rememberNavScroll(e.currentTarget.scrollTop); }} className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+        {navQ !== "" && navGroups.length === 0 && (
+          <p className="px-3 py-6 text-center text-[12px] text-pine-400">{t("No matching menu items")}</p>
+        )}
+        {navGroups.map(({ g, items }) => {
           return (
             <div key={g.group} className="mt-3">
               <p className="px-2 pb-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-pine-400/80">{t(g.group)}</p>
@@ -365,7 +446,7 @@ export function AppShell() {
                     className={({ isActive: routeActive }) => {
                       const isActive = routeActive || (it.match?.some((m) => loc.pathname === m || loc.pathname.startsWith(`${m}/`)) ?? false);
                       return `group relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold transition-all duration-150 ${
-                        isActive ? "bg-pine-800 text-white shadow-sm" : "text-pine-200/85 hover:bg-pine-900 hover:text-white"
+                        isActive ? "bg-pine-800 text-white shadow-sm" : "text-mint-200/85 hover:bg-pine-900 hover:text-white"
                       }`;
                     }}
                   >
@@ -374,7 +455,7 @@ export function AppShell() {
                       return (
                       <>
                         {isActive && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-gold-400" />}
-                        <span className={isActive ? "text-gold-400" : "text-pine-400 group-hover:text-pine-200"}>{it.icon}</span>
+                        <span className={isActive ? "text-gold-400" : "text-pine-400 group-hover:text-mint-200"}>{it.icon}</span>
                         <span className="flex-1">{t(it.label)}</span>
                         {badge > 0 && <span className="live-dot rounded-full bg-gold-400 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-pine-950">{badge}</span>}
                       </>
@@ -407,7 +488,7 @@ export function AppShell() {
 
       <header className="sticky top-0 z-30 border-b border-mist bg-card/85 backdrop-blur-md">
         <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6">
-          <button onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg border border-mist p-2 text-soft transition-colors hover:border-pine-400 hover:text-pine-700 lg:hidden" aria-label="Open menu">
+          <button onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg border border-mist p-2 text-soft transition-colors hover:border-pine-400 hover:text-pine-700 dark:hover:text-mint-200 lg:hidden" aria-label="Open menu">
             <Menu className="h-4 w-4" />
           </button>
 
@@ -417,7 +498,7 @@ export function AppShell() {
               value={yearId} ariaLabel={t("Academic year")}
               options={db.years.map((y) => ({ value: y.id, label: `${fmtYear(y)}${y.active ? ` · ${t("active")}` : ""}` }))}
               onPick={(v) => setYear(v)}
-              cls="min-h-0 w-auto cursor-pointer rounded-lg border border-pine-300 bg-pine-50 py-1.5 pl-2.5 pr-2 font-mono text-[11.5px] font-semibold text-pine-800 outline-none transition-colors hover:border-pine-500"
+              cls="min-h-0 w-auto cursor-pointer rounded-lg border border-pine-300 bg-pine-50 py-1.5 pl-2.5 pr-2 font-mono text-[11.5px] font-semibold text-pine-800 dark:text-mint-100 outline-none transition-colors hover:border-pine-500"
             />
           </div>
 
@@ -431,7 +512,7 @@ export function AppShell() {
               title={unreadNotifs > 0 ? `${unreadNotifs} unread notifications` : "Notifications"}
               className={({ isActive }) =>
                 `relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition-colors ${
-                  isActive ? "border-pine-300 bg-pine-50 text-pine-700" : "border-mist text-soft hover:border-pine-300 hover:bg-pine-50 hover:text-pine-700"
+                  isActive ? "border-pine-300 bg-pine-50 text-pine-700 dark:text-mint-200" : "border-mist text-soft hover:border-pine-300 hover:bg-pine-50 hover:text-pine-700 dark:hover:text-mint-200"
                 }`
               }
             >
@@ -477,12 +558,12 @@ export function AppShell() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-start justify-between gap-3">
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-pine-700">New notification</span>
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-pine-700 dark:text-mint-200">New notification</span>
                   <span className="shrink-0 text-[10px] font-semibold text-soft">{timeAgo(incomingNotification.at)}</span>
                 </span>
                 <span className="mt-1 block truncate text-[13.5px] font-extrabold text-ink">{incomingNotification.title}</span>
                 <span className="mt-0.5 block max-h-10 overflow-hidden text-[12px] leading-relaxed text-soft">{incomingNotification.body}</span>
-                <span className="mt-2 block text-[11px] font-bold text-pine-700 transition-colors group-hover:text-pine-900">Tap to view →</span>
+                <span className="mt-2 block text-[11px] font-bold text-pine-700 dark:text-mint-200 transition-colors group-hover:text-pine-900 dark:group-hover:text-mint-50">Tap to view →</span>
               </span>
             </div>
           </button>
@@ -491,7 +572,7 @@ export function AppShell() {
 
       {ui.toast && (
         <div key={ui.toast.id} className="anim-toast fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-[70] sm:left-auto sm:right-5 lg:bottom-5">
-          <div className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 shadow-xl ${ui.toast.tone === "ok" ? "border-pine-800 bg-pine-900 text-pine-50" : "border-rust-700 bg-rust-600 text-white"}`}>
+          <div className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 shadow-xl ${ui.toast.tone === "ok" ? "border-pine-800 bg-pine-900 text-mint-50" : "border-rust-700 bg-rust-600 text-white"}`}>
             {ui.toast.tone === "ok" ? <Check className="h-4 w-4 text-gold-400" /> : <AlertTriangle className="h-4 w-4" />}
             <span className="text-[13px] font-semibold">{ui.toast.msg}</span>
           </div>

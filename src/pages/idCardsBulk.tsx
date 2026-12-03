@@ -113,7 +113,7 @@ export function BulkIdCardsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Bulk ID cards" kicker={`${picked.size} selected`} onClose={onClose} wide
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Close</Btn>
+        <Btn variant="soft" onClick={onClose}>Close</Btn>
         <span className="flex-1 text-[11.5px] font-semibold text-soft">{progress}</span>
         <Btn variant="gold" onClick={() => void download("front")} disabled={!!busy || picked.size === 0}><Download className="h-4 w-4" /> {busy === "front" ? "Working…" : "Download fronts"}</Btn>
         <Btn variant="gold" onClick={() => void download("back")} disabled={!!busy || picked.size === 0}><Download className="h-4 w-4" /> {busy === "back" ? "Working…" : "Download backs"}</Btn>
@@ -140,7 +140,7 @@ export function BulkIdCardsModal({ onClose }: { onClose: () => void }) {
         <Btn size="sm" variant="soft" onClick={() => void selectAllMatching()} disabled={!!busy || list.total === 0}>
           {busy === "all" ? "Selecting…" : `Select all ${list.total} matching`}
         </Btn>
-        {picked.size > 0 && <Btn size="sm" variant="ghost" onClick={() => setPicked(new Map())}>Clear selection</Btn>}
+        {picked.size > 0 && <Btn size="sm" variant="soft" onClick={() => setPicked(new Map())}>Clear selection</Btn>}
         <span className="ml-auto text-soft">{CARDS_PER_SHEET} cards per A4 page · 2 × 3 · 85.60 × 53.98 mm</span>
       </div>
 
@@ -150,7 +150,7 @@ export function BulkIdCardsModal({ onClose }: { onClose: () => void }) {
           return (
             <button key={r.student_id} type="button" onClick={() => toggle(r)}
               className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${on ? "border-gold-400 bg-gold-100/60" : "border-mist bg-card hover:border-pine-300"}`}>
-              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
+              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700 dark:text-mint-200" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-bold text-ink">{r.full_name}</span>
                 <span className="block truncate font-mono text-[10.5px] text-soft">{r.reg_no} · {getClass(db, r.class_id)?.name ?? ""}</span>
@@ -162,9 +162,9 @@ export function BulkIdCardsModal({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="mt-2 flex items-center justify-between text-[11.5px] text-soft">
-        <Btn size="sm" variant="ghost" disabled={page <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+        <Btn size="sm" variant="soft" disabled={page <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
         <span className="font-mono">Page {page + 1} / {list.pageCount}</span>
-        <Btn size="sm" variant="ghost" disabled={page + 1 >= list.pageCount} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+        <Btn size="sm" variant="soft" disabled={page + 1 >= list.pageCount} onClick={() => setPage((p) => p + 1)}>Next</Btn>
       </div>
       <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[11.5px] text-soft">
         Print the <b>fronts</b> file first, then put the same pages back in the printer and print the <b>backs</b> file — or print both sides (flip on the long edge). Set scale to 100% / actual size. The backs are mirrored by column so each back lands exactly behind its front.

@@ -33,6 +33,17 @@
     </noscript>
   </head>
   <body>
+    <script>
+      /* Apply the saved theme before first paint (no white flash). Keep in sync with src/lib/theme.ts. */
+      (function () {
+        try {
+          var p = localStorage.getItem("theme");
+          var dark = p === "dark" || (p !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+          if (dark) document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0b1410");
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

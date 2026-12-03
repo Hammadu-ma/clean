@@ -10,9 +10,10 @@ import { detachDevicePush, syncGrantedDevicePush } from "./lib/push";
 import { formatAcademicYear, formatCalendarDate } from "./lib/calendar";
 import { getLang } from "./lib/i18n";
 import { isUserActive, subscribeActivity, subscribePush } from "./lib/activity";
+import { groupDeps, stampForFetch } from "./lib/dataVersions";
 import {
   hydrate, hydrateCore, hydrateGroup, ALL_LAZY_GROUPS, sync, setProfileId, loadProfileForSession,
-  mapConversations, mapMessages, dbCache, fetchMyPermissions, fetchNotificationsPulse,
+  mapConversations, mapMessages, dbCache, fetchMyPermissions, fetchNotificationsPulse, lastNotificationsPulse, rememberNotificationsPulse,
   type DbMode, type LazyGroup,
 } from "./lib/backend";
 
@@ -83,7 +84,7 @@ export const sectionShort = (db: DB, classId?: string, sectionId?: string) => {
   const s = getSection(db, classId, sectionId);
   return c && s ? `${c.name} · ${s.name}` : "—";
 };
-export const fullName = (s: Student) => `${s.firstName} ${s.middleName} ${s.lastName}`;
+export const fullName = (s: Student) => [s.firstName, s.middleName, s.lastName].filter((x) => x && String(x).trim()).join(" ");
 export const shortName = (s: Student) => `${s.firstName} ${s.lastName}`;
 export const initials = (s: Student) => `${s.firstName[0] ?? ""}${s.lastName[0] ?? ""}`;
 export const studentsOf = (db: DB, classId?: string, sectionId?: string) =>
@@ -596,7 +597,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reconnect = async (): Promise<DbMode | "missing" | "error"> => {
     const wasLive = modeRef.current === "live";
     const loadedBefore = new Set(loadedGroupsRef.current);
-    const { db: loaded, mode: m, schemaMissing: missing, transientError } = await hydrateCore();
+    const { db: loaded, mode: m, schemaMissing: missing, transientError } = await hydrateCore(undefined, { fresh: true });
     if (transientError) return "error"; // nothing was cleared up front, so there is nothing to restore
     const nextYear = loaded.years.find((y) => y.active)?.id ?? loaded.years[0]?.id ?? "";
 
@@ -675,6 +676,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loadingGroupsRef.current.add(group);
     const requestEpoch = writeEpochRef.current[group] ?? 0;
     const requestYear = yearIdRef.current || undefined;
+    const stamp = stampForFetch(groupDeps(group));
 
     hydrateGroup(group, dbRef.current, requestYear)
       .then((partial) => {
@@ -689,7 +691,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const merged: DB = { ...dbRef.current, ...partial };
         dbRef.current = merged;
         setDb(merged);
-        if (sessionUserId && group !== "people") dbCache.writeCache(dbCache.cacheKey(sessionUserId, group), partial);
+        if (sessionUserId && group !== "people") dbCache.writeGroupCache(sessionUserId, group, partial, stamp, requestYear ?? "");
       })
       .catch((e) => console.warn(`[store] realtime refresh failed for ${group}:`, e))
       .finally(() => {
@@ -709,20 +711,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Same instant-paint trick as the core boot cache: if this group was
     // already fetched for this exact user earlier in this tab, show it
     // immediately while the real fetch below confirms/reconciles it.
-    if (sessionUserId) {
-      const cached = dbCache.readCache<Partial<DB>>(dbCache.cacheKey(sessionUserId, group));
-      if (cached) {
-        dbRef.current = { ...dbRef.current, ...cached };
+    const year = yearIdRef.current || "";
+    if (sessionUserId && group !== "people") {
+      const cached = dbCache.readGroupCache<Partial<DB>>(sessionUserId, group);
+      if (cached && (!cached.entry || cached.entry.year === year)) {
+        dbRef.current = { ...dbRef.current, ...cached.data };
         setDb(dbRef.current);
+        // The session this page load just fetched reported the same data
+        // versions this copy was downloaded under: nothing behind it has
+        // changed, so there is nothing to fetch (0134).
+        if (dbCache.groupCacheIsCurrent(group, cached.entry, year)) {
+          if (group === "notifications" && cached.entry?.pulse) rememberNotificationsPulse(year || undefined, cached.entry.pulse);
+          loadingGroupsRef.current.delete(group);
+          loadedGroupsRef.current.add(group);
+          setLoadedGroupsTick((t) => t + 1);
+          return;
+        }
       }
     }
 
-    hydrateGroup(group, dbRef.current, yearIdRef.current || undefined)
+    const stamp = stampForFetch(groupDeps(group));
+    hydrateGroup(group, dbRef.current, year || undefined)
       .then((partial) => {
         const merged: DB = { ...dbRef.current, ...partial };
         dbRef.current = merged;
         setDb(merged);
-        if (sessionUserId && group !== "people") dbCache.writeCache(dbCache.cacheKey(sessionUserId, group), partial);
+        if (sessionUserId && group !== "people") dbCache.writeGroupCache(sessionUserId, group, partial, stamp, year);
       })
       .catch((e) => console.warn(`[store] failed to load ${group}:`, e))
       .finally(() => {
@@ -947,7 +961,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast("Your permissions were just updated.");
     };
 
-    const onFocus = () => { void syncPermissions(); };
+    // At most once every 5 minutes: switching tabs back and forth used to
+    // re-ask on every single focus. A reload always picks up the latest set.
+    let lastSync = Date.now(); // boot just loaded permissions with the bootstrap
+    const onFocus = () => {
+      if (Date.now() - lastSync < 5 * 60_000) return;
+      lastSync = Date.now();
+      void syncPermissions();
+    };
     window.addEventListener("focus", onFocus);
     return () => { window.removeEventListener("focus", onFocus); };
   }, [sessionUserId]);
@@ -1170,14 +1191,19 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
   // Supabase credential, so a direct browser Realtime socket is not possible.
   // Keep communication genuinely live from the user perspective with a small
   // polling loop. It only refreshes the groups actually used by this page.
+  const liveGroup: LazyGroup | null = list.includes("messaging")
+    ? "messaging"
+    : list.includes("notifications")
+      ? "notifications"
+      : list.includes("announcements")
+        ? "announcements"
+        : null;
+  // Read during render, i.e. before this mount's ensureGroup() runs: true only
+  // when the group was loaded earlier (a page revisited), not when it was just
+  // served from a still-current cached copy on this load.
+  const liveWasLoaded = liveGroup ? isGroupLoaded(liveGroup) : false;
+
   useEffect(() => {
-    const liveGroup = list.includes("messaging")
-      ? "messaging"
-      : list.includes("notifications")
-        ? "notifications"
-        : list.includes("announcements")
-          ? "announcements"
-          : null;
     if (!liveGroup) return;
 
     // Keep notification delivery on the same bounded polling path as the
@@ -1203,12 +1229,15 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
       tick = () => {
         if (!isUserActive() || busy) return;
         busy = true;
+        // Baseline: the fingerprint that came with the latest notifications
+        // group download (0133), so the first check needs no extra request.
+        const base = lastNotificationsPulse(yearId || undefined) ?? lastPulse;
         void fetchNotificationsPulse(yearId || undefined).then((p) => {
           if (p === null) {
             if (Date.now() - lastFull > 60_000) full();
             return;
           }
-          if (lastPulse !== null && p !== lastPulse) full();
+          if (base !== null && p !== base) full();
           else if (Date.now() - lastFull > 10 * 60_000) full();
           lastPulse = p;
         }).finally(() => { busy = false; });
@@ -1217,12 +1246,12 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
       tick = () => { if (isUserActive()) full(); };
     }
     // No timer: refresh when the tab becomes visible/focused, when the user
-    // comes back from idle, and the moment a push arrives (at most once / 30s,
-    // except pushes which always go through).
+    // comes back from idle, and the moment a push arrives (at most once every
+    // 5 minutes, except pushes, which always go through immediately).
     let lastRun = 0;
     const run = (force = false) => {
       if (!isUserActive()) return;
-      if (!force && Date.now() - lastRun < 30_000) return;
+      if (!force && Date.now() - lastRun < 5 * 60_000) return;
       lastRun = Date.now();
       tick();
     };
@@ -1232,7 +1261,12 @@ export function useLazyGroups(groups: LazyGroup | LazyGroup[]): boolean {
     window.addEventListener("focus", onFocusEv);
     const offActivity = subscribeActivity(onVisible);
     const offPush = subscribePush(() => run(true));
-    run(true);
+    // First visit: ensureGroup() above is already fetching this group, so a
+    // forced refresh now would download it twice. Notifications still take
+    // their (tiny) baseline fingerprint, and a page revisited later refreshes.
+    // Notifications take their baseline fingerprint from that same download.
+    if (liveWasLoaded) run(true);
+    else lastRun = Date.now();
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocusEv);

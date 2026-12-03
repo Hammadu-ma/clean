@@ -10,7 +10,7 @@ import { AccessDenied, LoginPage } from "./pages/Auth";
 import { ConfirmProvider, SkeletonCards, SkeletonPanel } from "./ui";
 
 /**
- * Route-level code splitting: only the login screen + shell are in the
+ * Route-level code splitting: only the login screen + shell are in the.
  * initial bundle. Everything below (including the heavy recharts/jspdf/
  * dnd-kit-using academics page) is fetched on first navigation to a route
  * that needs it, not before — this is what actually gates first paint.
@@ -66,6 +66,8 @@ const payroll = named(() => import("./pages/payroll"));
 const { PayrollPage, MyPayslipsPage } = payroll;
 const expenses = named(() => import("./pages/expenses"));
 const { ExpensesPage } = expenses;
+const purchaseSlips = named(() => import("./pages/purchaseSlips"));
+const { PurchaseSlipsPage } = purchaseSlips;
 const store = named(() => import("./pages/store"));
 const { StorePage } = store;
 const paymentAnalysis = named(() => import("./pages/paymentAnalysis"));
@@ -217,6 +219,7 @@ export default function App() {
             <Route path="/admin/payment-analysis" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentAnalysisPage /></Guard>} />
             <Route path="/admin/payment-analysis/:chart" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentDetailPage /></Guard>} />
             <Route path="/admin/expenses" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="expenses.view permission"><ExpensesPage /></Guard>} />
+            <Route path="/admin/purchase-slips" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="purchase_slips.view permission"><PurchaseSlipsPage /></Guard>} />
             <Route path="/store" element={<Guard roles={["admin", "teacher"]} required="store.view permission"><StorePage /></Guard>} />
             <Route path="/admin/payroll" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="payroll.manage permission"><PayrollPage /></Guard>} />
             <Route path="/my-payslips" element={<Guard roles={["admin", "teacher"]} required="payroll.view_self permission"><MyPayslipsPage /></Guard>} />

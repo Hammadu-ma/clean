@@ -139,6 +139,13 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Today": "Har'a",
     "Yesterday": "Kaleessa",
     "Staff attendance": "Argama hojjettootaa",
+    "Download PDF": "PDF buusi",
+    "Preparing…": "Qophaa'aa jira…",
+    "Could not create the PDF. Please try again.": "PDF uumuun hin danda'amne. Mee irra deebi'ii yaali.",
+    "School days": "Guyyoota barnootaa",
+    "Average attendance": "Giddugaleessa argama",
+    "Page": "Fuula",
+    "Generated": "Kan qophaa'e",
     "Students Attendance": "Argama barattootaa",
     "Staff check-in": "Galmeessa hojjettootaa",
     "Payroll": "Kaffaltii mindaa", "My payslips": "Waraqaa mindaa koo",
@@ -349,6 +356,13 @@ const DICT: Record<Exclude<Lang, "en">, Record<string, string>> = {
     "Today": "ዛሬ",
     "Yesterday": "ትናንት",
     "Staff attendance": "የሠራተኞች መገኘት",
+    "Download PDF": "PDF አውርድ",
+    "Preparing…": "በማዘጋጀት ላይ…",
+    "Could not create the PDF. Please try again.": "ፒዲኤፍ መፍጠር አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+    "School days": "የትምህርት ቀናት",
+    "Average attendance": "አማካይ መገኘት",
+    "Page": "ገጽ",
+    "Generated": "የተዘጋጀበት ቀን",
     "Students Attendance": "የተማሪዎች መገኘት",
     "Staff check-in": "የሠራተኞች ተገኝነት ምዝገባ",
     "Payroll": "የደመወዝ ክፍያ", "My payslips": "የደመወዝ ደረሰኞቼ",
@@ -506,7 +520,7 @@ export function LanguageSwitch({ className = "" }: { className?: string }) {
       onChange={(e) => setLang(e.target.value as Lang)}
       aria-label={t("Language")}
       title={t("Language")}
-      className={`cursor-pointer rounded-lg border border-pine-300 bg-pine-50 px-2 py-1.5 text-[11.5px] font-semibold text-pine-800 outline-none transition-colors hover:border-pine-500 ${className}`}
+      className={`cursor-pointer rounded-lg border border-pine-300 bg-pine-50 px-2 py-1.5 text-[11.5px] font-semibold text-pine-800 dark:text-mint-100 outline-none transition-colors hover:border-pine-500 ${className}`}
     >
       {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
     </select>

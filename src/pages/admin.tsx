@@ -97,7 +97,7 @@ export function RolesPage() {
                 <tr key={r.id} className="transition-colors hover:bg-pine-50/50">
                   <td className={tdCls()}>
                     <span className="flex items-center gap-2.5">
-                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${(r.permissions.includes("*") || r.id === "superadmin") ? "bg-gold-100 text-gold-600" : "bg-pine-100 text-pine-700"}`}><KeyRound className="h-4 w-4" /></span>
+                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${(r.permissions.includes("*") || r.id === "superadmin") ? "bg-gold-100 text-gold-600 dark:text-gold-400" : "bg-pine-100 text-pine-700 dark:text-mint-200"}`}><KeyRound className="h-4 w-4" /></span>
                       <span>
                         <span className="block font-bold text-ink">{r.name}{r.system && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-soft">system</span>}</span>
                         <span className="block max-w-[320px] truncate text-[11px] text-soft">{r.description}</span>
@@ -117,8 +117,8 @@ export function RolesPage() {
                   </td>
                   <td className={`${tdCls()} text-right whitespace-nowrap`}>
                     <span className="inline-flex gap-1">
-                      <button onClick={() => setEdit({ ...r })} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700" title="Edit role"><Eye className="h-3.5 w-3.5" /></button>
-                      <button onClick={() => removeRole(r)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 disabled:opacity-30" disabled={r.system} title={r.system ? "System roles can't be deleted" : "Delete role"}><Trash2 className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => setEdit({ ...r })} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700 dark:hover:text-mint-200" title="Edit role"><Eye className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => removeRole(r)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400 disabled:opacity-30" disabled={r.system} title={r.system ? "System roles can't be deleted" : "Delete role"}><Trash2 className="h-3.5 w-3.5" /></button>
                     </span>
                   </td>
                 </tr>
@@ -193,9 +193,9 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-soft">Permissions — {draft.permissions.length} selected</p>
           <div className="flex items-center gap-1.5">
-          {!full && <Btn size="sm" variant="ghost" onClick={() => setPermFull(true)} title="Open the permissions full screen"><Maximize2 className="h-3.5 w-3.5" /> Full screen</Btn>}
+          {!full && <Btn size="sm" variant="soft" onClick={() => setPermFull(true)} title="Open the permissions full screen"><Maximize2 className="h-3.5 w-3.5" /> Full screen</Btn>}
           {canEditPerms && basePerms && (
-            <Btn size="sm" variant="ghost" onClick={resetPerms} disabled={isAtDefault} title="Restore the basic permissions for this role (applies when you press Save)">
+            <Btn size="sm" variant="soft" onClick={resetPerms} disabled={isAtDefault} title="Restore the basic permissions for this role (applies when you press Save)">
               <RotateCcw className="h-3.5 w-3.5" /> Reset permissions
             </Btn>
           )}
@@ -212,7 +212,7 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
             return (
               <div key={cat}>
                 <button onClick={() => toggleAll(cat)} className="mb-1.5 flex w-full cursor-pointer items-center justify-between rounded-md bg-paper px-2 py-1 text-left transition-colors hover:bg-pine-50">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-pine-800">{cat}</span>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-pine-800 dark:text-mint-100">{cat}</span>
                   <span className="text-[10.5px] font-semibold text-soft">{perms.filter((p) => draft.permissions.includes(p.id)).length}/{perms.length}</span>
                 </button>
                 <div className={`grid gap-1 ${full ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -243,8 +243,8 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
   return (
     <Modal title={draft.id ? `Edit role — ${draft.name}` : "New role"} kicker="Permission collection" onClose={onClose} wide
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={onSave}><ShieldCheck className="h-4 w-4" /> Save role</Btn>
+        <Btn variant="soft" onClick={onClose}>Cancel</Btn>
+        <Btn variant="gold" onClick={onSave}><ShieldCheck className="h-4 w-4" /> Save role</Btn>
       </>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Role name" required><TextInput value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Academic Coordinator" /></Field>
@@ -254,7 +254,7 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
               const on = draft.appliesTo.includes(br.value);
               return (
                 <button key={br.value} onClick={() => setDraft({ ...draft, appliesTo: on ? draft.appliesTo.filter((x) => x !== br.value) : [...draft.appliesTo, br.value] })}
-                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] font-semibold transition-all ${on ? "border-pine-700 bg-pine-800 text-pine-50" : "border-mist bg-card text-soft hover:border-pine-400"}`}>
+                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] font-semibold transition-all ${on ? "border-pine-700 bg-pine-800 text-mint-50" : "border-mist bg-card text-soft hover:border-pine-400"}`}>
                   {br.label}
                 </button>
               );
@@ -267,7 +267,7 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
       </div>
 
       {!canEditPerms && (
-        <p className="mt-3 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700">
+        <p className="mt-3 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700 dark:text-gold-300">
           This is a system role — only the Super Admin may change its permission set.
         </p>
       )}
@@ -278,8 +278,8 @@ function RoleModal({ draft, canEditPerms, onClose, onSave, setDraft }: {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mist bg-card px-4 py-3">
             <p className="text-[13px] font-bold text-ink">{draft.name || "New role"} — Permissions</p>
             <div className="flex items-center gap-2">
-              <Btn size="sm" variant="ghost" onClick={() => setPermFull(false)}><Minimize2 className="h-3.5 w-3.5" /> Exit full screen</Btn>
-              <Btn size="sm" onClick={onSave}><ShieldCheck className="h-4 w-4" /> Save role</Btn>
+              <Btn size="sm" variant="soft" onClick={() => setPermFull(false)}><Minimize2 className="h-3.5 w-3.5" /> Exit full screen</Btn>
+              <Btn variant="gold" size="sm" onClick={onSave}><ShieldCheck className="h-4 w-4" /> Save role</Btn>
             </div>
           </div>
           <div className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto p-4">{permsBlock(true)}</div>
@@ -470,7 +470,7 @@ export function AuditPage() {
               {sortBy === "when" ? (sortDirection === "desc" ? "Newest" : "Oldest") : (sortDirection === "desc" ? "Z–A" : "A–Z")}
             </Btn>
             <span className="ml-auto text-[11px] text-soft">{rows.length} entr{rows.length === 1 ? "y" : "ies"}</span>
-            {hasFilters && <Btn size="sm" variant="ghost" onClick={() => { setQuery(""); setActionFilter("all"); setActorFilter("all"); setFromDate(""); setToDate(""); }}>Clear filters</Btn>}
+            {hasFilters && <Btn size="sm" variant="soft" onClick={() => { setQuery(""); setActionFilter("all"); setActorFilter("all"); setFromDate(""); setToDate(""); }}>Clear filters</Btn>}
           </div>
         </div>
       </Panel>
@@ -540,7 +540,7 @@ function SchoolLogoSettingCard({ logo, active, onActivate, onDelete }: { logo: {
         {url ? <img src={url} alt={logo.name} className="max-h-full max-w-full object-contain" /> : <ImagePlus className="h-8 w-8 text-soft/50" />}
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-mist px-3 py-2.5">
-        <div className="min-w-0"><p className="truncate text-[12.5px] font-bold text-ink">{logo.name}</p>{active && <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-semibold text-gold-700"><Star className="h-3 w-3 fill-current" /> Active logo</p>}</div>
+        <div className="min-w-0"><p className="truncate text-[12.5px] font-bold text-ink">{logo.name}</p>{active && <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-semibold text-gold-700 dark:text-gold-300"><Star className="h-3 w-3 fill-current" /> Active logo</p>}</div>
         <div className="flex shrink-0 items-center gap-1">
           {!active && <Btn size="sm" variant="soft" onClick={onActivate}><Star className="h-3.5 w-3.5" /> Use</Btn>}
           <Btn size="sm" variant="dangerSoft" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /></Btn>
@@ -652,13 +652,13 @@ export function SchoolSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHead kicker="Administration" title="School settings" sub="Change the school's identity and operating schedule without editing the application code.">
-        <Btn onClick={save}><Settings2 className="h-4 w-4" /> Save settings</Btn>
+        <Btn variant="gold" onClick={save}><Settings2 className="h-4 w-4" /> Save settings</Btn>
       </PageHead>
 
       <div className="grid gap-4">
         <Panel className="anim-rise p-4 sm:p-5">
           <div className="mb-4 flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-100 text-pine-700"><Settings2 className="h-5 w-5" /></span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-100 text-pine-700 dark:text-mint-200"><Settings2 className="h-5 w-5" /></span>
             <div><h3 className="font-display text-[15px] font-bold text-ink">School identity</h3><p className="text-[12px] text-soft">These values drive the sidebar, login screen, reports and registration documents.</p></div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -671,7 +671,7 @@ export function SchoolSettingsPage() {
         <Panel className="anim-rise overflow-hidden p-0">
           <div className="border-b border-mist bg-paper/50 px-4 py-4 sm:px-5">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-100 text-pine-700"><ImagePlus className="h-5 w-5" /></span>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-100 text-pine-700 dark:text-mint-200"><ImagePlus className="h-5 w-5" /></span>
               <div>
                 <h3 className="font-display text-[15px] font-bold text-ink">School logos</h3>
                 <p className="text-[12px] text-soft">Upload multiple logos and switch the active one whenever your school identity changes.</p>
@@ -716,10 +716,10 @@ export function SchoolSettingsPage() {
                   }
                 }}
               />
-              <UploadCloud className="h-5 w-5 text-pine-600" />
+              <UploadCloud className="h-5 w-5 text-pine-600 dark:text-mint-300" />
               <span><span className="block text-[13px] font-bold text-ink">Upload logo files</span><span className="block text-[11px] text-soft">PNG, JPG, WEBP or SVG · up to 5 MB each</span></span>
             </label>
-            {!isStorageConfigured && <p className="text-[11px] text-rust-700">File storage is not configured, so logo uploads are currently unavailable.</p>}
+            {!isStorageConfigured && <p className="text-[11px] text-rust-700 dark:text-ember-300">File storage is not configured, so logo uploads are currently unavailable.</p>}
             {draft.logos.length === 0 ? (
               <EmptyState icon={<ImagePlus className="h-5 w-5" />} title="No logos uploaded" body="The default MATIF Mati Academy logo is in use. Upload a logo to replace it; remove all uploads to return to the default." />
             ) : (
@@ -749,35 +749,20 @@ export function SchoolSettingsPage() {
 
         <Panel className="anim-rise p-4 sm:p-5">
           <div className="mb-4 flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-100 text-gold-700"><CalendarDays className="h-5 w-5" /></span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-100 text-gold-700 dark:text-gold-300"><CalendarDays className="h-5 w-5" /></span>
             <div><h3 className="font-display text-[15px] font-bold text-ink">Working days</h3><p className="text-[12px] text-soft">Choose which weekdays are used by attendance and the school timetable.</p></div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {days.map((day, index) => {
               const on = draft.workingDays.includes(index);
-              return <button key={day} type="button" onClick={() => toggleDay(index)} className={`cursor-pointer rounded-lg border px-3 py-2 text-left text-[12.5px] font-semibold transition-colors ${on ? "border-pine-300 bg-pine-50 text-pine-800" : "border-mist bg-card text-soft hover:border-pine-200"}`}><span className="block text-[10px] uppercase tracking-[0.12em] opacity-70">Day {index}</span>{day}</button>;
+              return <button key={day} type="button" onClick={() => toggleDay(index)} className={`cursor-pointer rounded-lg border px-3 py-2 text-left text-[12.5px] font-semibold transition-colors ${on ? "border-pine-300 bg-pine-50 text-pine-800 dark:text-mint-100" : "border-mist bg-card text-soft hover:border-pine-200"}`}><span className="block text-[10px] uppercase tracking-[0.12em] opacity-70">Day {index}</span>{day}</button>;
             })}
           </div>
         </Panel>
 
-        <Panel className="anim-rise overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-mist bg-paper/50 px-4 py-3.5">
-            <div><h3 className="font-display text-[15px] font-bold text-ink">Timetable periods</h3><p className="text-[12px] text-soft">Add, remove, reorder and retime periods for the school day.</p></div>
-            <Btn size="sm" variant="soft" onClick={addPeriod}><Plus className="h-3.5 w-3.5" /> Add period</Btn>
-          </div>
-          <div className="divide-y divide-mist/70">
-            {draft.periods.map((period, index) => (
-              <div key={`${period.period}-${index}`} className="flex flex-wrap items-end gap-3 px-4 py-3">
-                <Field label="Period" className="w-full sm:w-[140px]"><TextInput type="number" min={1} value={period.period} onChange={(e) => updatePeriod(index, { period: Math.max(1, Number(e.target.value) || 1) })} /></Field>
-                <Field label="Start time" className="w-full sm:w-[160px]"><TextInput type="time" value={period.time} onChange={(e) => updatePeriod(index, { time: e.target.value })} /></Field>
-                <div className="ml-auto flex items-center gap-1">
-                  <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => movePeriod(index, -1)} aria-label="Move period up"><ChevronUp className="h-4 w-4" /></Btn>
-                  <Btn size="sm" variant="ghost" disabled={index === draft.periods.length - 1} onClick={() => movePeriod(index, 1)} aria-label="Move period down"><ChevronDown className="h-4 w-4" /></Btn>
-                  <Btn size="sm" variant="dangerSoft" disabled={draft.periods.length <= 1} onClick={() => removePeriod(index)}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>
-                </div>
-              </div>
-            ))}
-          </div>
+        <Panel className="anim-rise flex items-center justify-between gap-3 px-4 py-3.5">
+          <div><h3 className="font-display text-[15px] font-bold text-ink">Timetable periods and breaks</h3><p className="text-[12px] text-soft">Set up in Timetable → Time formats, where each grade can have its own times.</p></div>
+          <Btn size="sm" variant="soft" onClick={() => { window.location.hash = "#/admin/timetable"; }}>Open timetable</Btn>
         </Panel>
       </div>
     </div>

@@ -93,7 +93,7 @@ function rangeFor(p: Preset): { from: string; to: string } {
 /* ---------------------------------------------------------------- palette */
 const C = {
   pine: "#2c654c", pineSoft: "#93bba4", gold: "#e2a21d", goldSoft: "#eeb73f",
-  rust: "#c2503d", steel: "#3a6b8c", grid: "#e6e9e6", text: "#5f6f67", slate: "#8a94a0",
+  rust: "#c2503d", steel: "#3a6b8c", grid: "var(--color-mist)", text: "var(--color-soft)", slate: "#8a94a0",
 };
 const DONUT = [C.pine, C.steel, C.gold, C.rust, C.pineSoft, C.slate];
 
@@ -103,15 +103,15 @@ function Tip({ active, payload, label }: { active?: boolean; payload?: TipPayloa
   if (!active || !payload?.length) return null;
   const title = label ?? payload[0]?.name;
   return (
-    <div className="rounded-lg border border-mist bg-white px-3 py-2 text-xs shadow-lg">
-      {title !== undefined && <div className="mb-1 font-semibold text-pine-900">{title}</div>}
+    <div className="rounded-lg border border-mist bg-card px-3 py-2 text-xs shadow-lg">
+      {title !== undefined && <div className="mb-1 font-semibold text-pine-900 dark:text-mint-50">{title}</div>}
       {payload.map((p, i) => (
         <div key={i} className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-pine-800/80">
+          <span className="flex items-center gap-1.5 text-pine-800/80 dark:text-mint-100/80">
             <span className="h-2 w-2 rounded-full" style={{ background: p.color ?? p.fill }} />
             {p.name}
           </span>
-          <span className="font-medium tabular-nums text-pine-900">{etb(p.value)}</span>
+          <span className="font-medium tabular-nums text-pine-900 dark:text-mint-50">{etb(p.value)}</span>
         </div>
       ))}
     </div>
@@ -120,7 +120,7 @@ function Tip({ active, payload, label }: { active?: boolean; payload?: TipPayloa
 
 function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-pine-800/80">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-pine-800/80 dark:text-mint-100/80">
       {items.map((i) => (
         <span key={i.label} className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: i.color }} />{i.label}
@@ -137,11 +137,11 @@ function ChartCard({ title, sub, legend, detail, children, className = "" }: {
     <Panel className={`p-4 sm:p-5 ${className}`}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-pine-900">{title}</h3>
-          {sub && <p className="mt-0.5 text-xs text-pine-800/70">{sub}</p>}
+          <h3 className="text-sm font-semibold text-pine-900 dark:text-mint-50">{title}</h3>
+          {sub && <p className="mt-0.5 text-xs text-pine-800/70 dark:text-mint-100/70">{sub}</p>}
         </div>
         {detail && (
-          <Link to={detail} className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-mist bg-white px-2.5 py-1 text-xs font-medium text-pine-700 transition-colors hover:border-pine-300 hover:bg-pine-50">
+          <Link to={detail} className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-mist bg-card px-2.5 py-1 text-xs font-medium text-pine-700 dark:text-mint-200 transition-colors hover:border-pine-300 hover:bg-pine-50">
             Details <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         )}
@@ -168,18 +168,18 @@ function Donut({ data, center, centerSub }: { data: { name: string; value: numbe
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-semibold text-pine-900">{center}</span>
-          <span className="text-[11px] text-pine-800/70">{centerSub}</span>
+          <span className="text-2xl font-semibold text-pine-900 dark:text-mint-50">{center}</span>
+          <span className="text-[11px] text-pine-800/70 dark:text-mint-100/70">{centerSub}</span>
         </div>
       </div>
       <ul className="space-y-1.5 text-sm">
         {data.map((d) => (
           <li key={d.name} className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-pine-800/90">
+            <span className="flex items-center gap-2 text-pine-800/90 dark:text-mint-100/90">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: d.color }} />{d.name}
             </span>
-            <span className="tabular-nums text-pine-900">
-              {etb(d.value)} <span className="text-xs text-pine-800/60">· {pct(d.value, total)}%</span>
+            <span className="tabular-nums text-pine-900 dark:text-mint-50">
+              {etb(d.value)} <span className="text-xs text-pine-800/60 dark:text-mint-100/60">· {pct(d.value, total)}%</span>
             </span>
           </li>
         ))}
@@ -189,7 +189,7 @@ function Donut({ data, center, centerSub }: { data: { name: string; value: numbe
 }
 
 const NoData = ({ text = "No data for this period." }: { text?: string }) => (
-  <div className="flex h-[200px] items-center justify-center text-sm text-pine-800/60">{text}</div>
+  <div className="flex h-[200px] items-center justify-center text-sm text-pine-800/60 dark:text-mint-100/60">{text}</div>
 );
 
 /* ---------------------------------------------------- reusable chart blocks */
@@ -346,10 +346,10 @@ export function PaymentAnalysisPage() {
   return (
     <div className="space-y-5">
       <PageHead kicker="Finance" title="Payment analysis" sub="Everything the school collects and spends, in one place: fees, library sales, expenses and payroll. Tap Details on any chart to go deeper.">
-        <div className="inline-flex overflow-hidden rounded-lg border border-mist bg-white text-sm">
+        <div className="inline-flex overflow-hidden rounded-lg border border-mist bg-card text-sm">
           {([["6m", "6 months"], ["12m", "12 months"], ["year", "This year"], ["custom", "Custom"]] as [Preset, string][]).map(([k, label]) => (
             <button key={k} onClick={() => choose(k)}
-              className={`px-3 py-1.5 transition-colors ${preset === k ? "bg-pine-700 text-white" : "text-pine-800 hover:bg-pine-50"}`}>
+              className={`px-3 py-1.5 transition-colors ${preset === k ? "bg-pine-700 text-white" : "text-pine-800 dark:text-mint-100 hover:bg-pine-50"}`}>
               {label}
             </button>
           ))}
@@ -443,7 +443,7 @@ export function PaymentAnalysisPage() {
             </>
           )}
 
-          <p className="pb-2 text-center text-xs text-pine-800/60">
+          <p className="pb-2 text-center text-xs text-pine-800/60 dark:text-mint-100/60">
             Collections count payments by the date they were recorded. Fee totals, collection rate and ageing cover the whole current academic year. Spending uses the selected dates; payroll counts only runs marked paid.
           </p>
         </>
@@ -453,7 +453,7 @@ export function PaymentAnalysisPage() {
 }
 
 function SectionLabel({ icon, text }: { icon: ReactNode; text: string }) {
-  return <div className="flex items-center gap-2 pt-2 text-xs font-semibold uppercase tracking-wider text-pine-800/70">{icon} {text}</div>;
+  return <div className="flex items-center gap-2 pt-2 text-xs font-semibold uppercase tracking-wider text-pine-800/70 dark:text-mint-100/70">{icon} {text}</div>;
 }
 
 /* ------------------------------------------------------------ detail pages */
@@ -642,8 +642,8 @@ function ExpenseEntries({ from, to }: { from: string; to: string }) {
   return (
     <Panel className="overflow-hidden">
       <div className="border-b border-mist px-4 py-3 sm:px-5">
-        <h3 className="text-sm font-semibold text-pine-900">Expense entries</h3>
-        <p className="mt-0.5 text-xs text-pine-800/70">{q.isLoading ? "Loading…" : rows.length === LIMIT ? `Showing the latest ${LIMIT}. Open Expenses to see all.` : `${rows.length} entries in this period`}</p>
+        <h3 className="text-sm font-semibold text-pine-900 dark:text-mint-50">Expense entries</h3>
+        <p className="mt-0.5 text-xs text-pine-800/70 dark:text-mint-100/70">{q.isLoading ? "Loading…" : rows.length === LIMIT ? `Showing the latest ${LIMIT}. Open Expenses to see all.` : `${rows.length} entries in this period`}</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px]">
@@ -658,7 +658,7 @@ function ExpenseEntries({ from, to }: { from: string; to: string }) {
                 <td className={`${tdCls()} text-right tabular-nums`}>{etb(r.amount)}</td>
               </tr>
             ))}
-            {!q.isLoading && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-pine-800/60">No expenses in this period.</td></tr>}
+            {!q.isLoading && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-pine-800/60 dark:text-mint-100/60">No expenses in this period.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -698,7 +698,7 @@ export function PaymentDetailPage() {
 
   return (
     <div className="space-y-5">
-      <button onClick={() => nav(back)} className="inline-flex items-center gap-1.5 text-sm font-medium text-pine-700 hover:text-pine-900">
+      <button onClick={() => nav(back)} className="inline-flex items-center gap-1.5 text-sm font-medium text-pine-700 dark:text-mint-200 hover:text-pine-900 dark:hover:text-mint-50">
         <ArrowLeft className="h-4 w-4" /> Payment analysis
       </button>
 
@@ -712,7 +712,7 @@ export function PaymentDetailPage() {
           <PageHead kicker="Payment analysis" title={spec.title} sub={`${spec.sub} Period: ${from} to ${to}.`}>
             <div className="flex flex-wrap gap-2">
               {spec.link && <Btn variant="ghost" onClick={() => nav(spec.link!.to)}><ExternalLink className="h-4 w-4" /> {spec.link.label}</Btn>}
-              <Btn variant="ghost" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
+              <Btn variant="soft" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
             </div>
           </PageHead>
 
@@ -732,7 +732,7 @@ export function PaymentDetailPage() {
                   {spec.rows.map((r, ri) => (
                     <tr key={ri}>{r.map((v, ci) => <td key={ci} className={`${tdCls()} ${spec.cols[ci].fmt && spec.cols[ci].fmt !== "text" ? "text-right tabular-nums" : ""}`}>{cellText(v, spec.cols[ci].fmt)}</td>)}</tr>
                   ))}
-                  {spec.rows.length === 0 && <tr><td colSpan={spec.cols.length} className="px-3 py-8 text-center text-sm text-pine-800/60">No data for this period.</td></tr>}
+                  {spec.rows.length === 0 && <tr><td colSpan={spec.cols.length} className="px-3 py-8 text-center text-sm text-pine-800/60 dark:text-mint-100/60">No data for this period.</td></tr>}
                 </tbody>
                 {spec.foot && spec.rows.length > 0 && (
                   <tfoot className="border-t-2 border-mist bg-pine-50/60 font-semibold">

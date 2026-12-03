@@ -450,8 +450,13 @@ export interface Settings {
    *  time. Unlike workingDays this is a free-form list, not a subset of a
    *  fixed set: a school day has no natural fixed ceiling on periods, so
    *  add/remove/reorder freely. */
-  periods: { period: number; time: string }[];
+  periods: { period: number; time: string; end?: string }[];
+  /** Named period/break layouts, each linked to grades. "default" covers the rest. */
+  bellFormats?: BellFormat[];
 }
+
+export interface BellSlot { kind: "period" | "break"; period?: number; name?: string; time: string; end?: string }
+export interface BellFormat { id: string; name: string; slots: BellSlot[]; classIds: string[] }
 
 export interface Term {
   id: ID;

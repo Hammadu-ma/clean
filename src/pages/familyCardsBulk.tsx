@@ -78,7 +78,7 @@ export function BulkFamilyCardsModal({ event, card, ctx, logo, onClose }: {
   return (
     <Modal title="Family cards — all families" kicker={`${chosen.length} selected`} onClose={onClose} wide
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Close</Btn>
+        <Btn variant="soft" onClick={onClose}>Close</Btn>
         <span className="flex-1" />
         {!unicode && <Btn variant="gold" disabled={busy || chosen.length === 0} onClick={() => run("download")}><Download className="h-4 w-4" /> {busy ? "Working…" : "Download PDF"}</Btn>}
         <Btn variant={unicode ? "gold" : "soft"} disabled={busy || chosen.length === 0} onClick={() => run("print")}><Printer className="h-4 w-4" /> {unicode ? "Print / Save as PDF" : "Print"}</Btn>
@@ -102,7 +102,7 @@ export function BulkFamilyCardsModal({ event, card, ctx, logo, onClose }: {
           {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
         <Btn size="sm" variant="soft" onClick={() => setPicked(new Set([...sel, ...shown.map((f) => f.key)]))}>Select shown</Btn>
-        <Btn size="sm" variant="ghost" onClick={() => setPicked(new Set([...sel].filter((k) => !shown.some((f) => f.key === k))))}>Clear shown</Btn>
+        <Btn size="sm" variant="soft" onClick={() => setPicked(new Set([...sel].filter((k) => !shown.some((f) => f.key === k))))}>Clear shown</Btn>
       </div>
       <div className="grid max-h-[44vh] gap-1.5 overflow-y-auto rounded-lg border border-mist p-2 sm:grid-cols-2">
         {shown.map((f) => {
@@ -110,7 +110,7 @@ export function BulkFamilyCardsModal({ event, card, ctx, logo, onClose }: {
           return (
             <button key={f.key} type="button" onClick={() => toggle(f.key)}
               className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${on ? "border-gold-400 bg-gold-100/60" : "border-mist bg-card hover:border-pine-300"}`}>
-              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
+              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700 dark:text-mint-200" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-bold text-ink">{f.name}</span>
                 <span className="block truncate text-[10.5px] text-soft">{f.children.map((c) => c.firstName).join(", ")}</span>

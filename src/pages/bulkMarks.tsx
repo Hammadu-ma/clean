@@ -158,14 +158,14 @@ export function BulkMarksPage() {
         </Field>
       </div>
       {loading && <p className="mt-3 text-[12.5px] text-soft">Loading class list…</p>}
-      {loadError && <p className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{loadError}</p>}
+      {loadError && <p className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700 dark:text-ember-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{loadError}</p>}
       {sheet && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-mist bg-paper px-3 py-2 text-[12.5px]">
           <span className="font-extrabold text-ink">{labelOf()}</span>
           <Chip tone={editable ? "pine" : "gold"}>{sheet.status}</Chip>
           <Chip tone="gray">{sheet.rows.length} students</Chip>
           <Chip tone="gray">{sheet.items.length} item{sheet.items.length === 1 ? "" : "s"}: {sheet.items.map((i) => `${i.name} /${i.max}`).join(", ")}</Chip>
-          {!editable && <span className="flex items-center gap-1 text-gold-700"><Lock className="h-3.5 w-3.5" /> Marks are {sheet.status}. Reopen the assessment in Mark entry to import. You can still export.</span>}
+          {!editable && <span className="flex items-center gap-1 text-gold-700 dark:text-gold-300"><Lock className="h-3.5 w-3.5" /> Marks are {sheet.status}. Reopen the assessment in Mark entry to import. You can still export.</span>}
         </div>
       )}
     </Panel>
@@ -179,20 +179,20 @@ export function BulkMarksPage() {
         <PageHead kicker="Academics" title="Import & export marks" />
         <Panel className="p-5">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-6 w-6 text-pine-600" />
+            <CheckCircle2 className="mt-0.5 h-6 w-6 text-pine-600 dark:text-mint-300" />
             <div className="min-w-0 flex-1">
               <h2 className="font-display text-[17px] font-extrabold text-ink">Marks saved for {ok} student{ok === 1 ? "" : "s"}</h2>
               <p className="mt-0.5 text-[13px] text-soft">{chosen ? labelOf() : ""}. Review them in Mark entry, then submit as usual.</p>
               {failed.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-[13px] font-bold text-rust-700">{failed.length} row{failed.length === 1 ? "" : "s"} could not be saved</p>
+                  <p className="text-[13px] font-bold text-rust-700 dark:text-ember-300">{failed.length} row{failed.length === 1 ? "" : "s"} could not be saved</p>
                   <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-mist"><table className="w-full"><thead className="bg-paper"><tr><th className={thCls()}>Row</th><th className={thCls()}>Student</th><th className={thCls()}>Problem</th></tr></thead>
-                    <tbody>{failed.map((f) => <tr key={f.row} className="border-t border-mist"><td className={tdCls()}>{f.row}</td><td className={tdCls()}>{parsed?.rows.find((r) => r.rowNo === f.row)?.name}</td><td className={`${tdCls()} text-rust-700`}>{f.error}</td></tr>)}</tbody></table></div>
+                    <tbody>{failed.map((f) => <tr key={f.row} className="border-t border-mist"><td className={tdCls()}>{f.row}</td><td className={tdCls()}>{parsed?.rows.find((r) => r.rowNo === f.row)?.name}</td><td className={`${tdCls()} text-rust-700 dark:text-ember-300`}>{f.error}</td></tr>)}</tbody></table></div>
                 </div>
               )}
               <div className="mt-4 flex flex-wrap gap-2">
                 {failed.length > 0 && <Btn variant="outline" onClick={downloadProblems}><Download className="h-4 w-4" /> Download rows to fix</Btn>}
-                <Btn onClick={resetUpload}>Import another file</Btn>
+                <Btn variant="gold" onClick={resetUpload}>Import another file</Btn>
               </div>
             </div>
           </div>
@@ -206,11 +206,11 @@ export function BulkMarksPage() {
       <h2 className="text-[14px] font-extrabold text-ink">Step 2 — Upload the filled marksheet</h2>
       <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void handleFile(e.dataTransfer.files?.[0]); }}
         className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-mist bg-paper px-4 py-7 text-center hover:border-pine-600">
-        <Upload className="h-6 w-6 text-pine-700" />
+        <Upload className="h-6 w-6 text-pine-700 dark:text-mint-200" />
         <span className="text-[13px] font-bold text-ink">{fileName || "Choose a .csv or .xlsx file, or drop it here"}</span>
         <input ref={fileRef} type="file" accept=".csv,.xlsx,text/csv" className="sr-only" disabled={busy} onChange={(e) => void handleFile(e.target.files?.[0])} />
       </label>
-      {parsed?.fatal && <p className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{parsed.fatal}</p>}
+      {parsed?.fatal && <p className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700 dark:text-ember-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{parsed.fatal}</p>}
       {parsed && !parsed.fatal && (
         <div className="mt-4">
           <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -231,9 +231,9 @@ export function BulkMarksPage() {
                     <td className={tdCls()}>{r.name || r.regNo || "—"}<div className="font-mono text-[10.5px] text-soft">{r.regNo}</div></td>
                     {sheet.items.map((i) => {
                       const v = r.values[i.id]; const prev = r.previous[i.id];
-                      return <td key={i.id} className={tdCls()}>{v === undefined ? <span className="text-soft">—</span> : prev !== undefined && prev !== v ? <span><s className="text-soft">{prev}</s> <b className="text-pine-700">{v}</b></span> : <span>{v}</span>}</td>;
+                      return <td key={i.id} className={tdCls()}>{v === undefined ? <span className="text-soft">—</span> : prev !== undefined && prev !== v ? <span><s className="text-soft">{prev}</s> <b className="text-pine-700 dark:text-mint-200">{v}</b></span> : <span>{v}</span>}</td>;
                     })}
-                    <td className={tdCls()}>{r.errors.length ? <span className="text-rust-700">{r.errors.join(" ")}</span> : r.changed ? <Chip tone="pine">{r.changed} to save</Chip> : <Chip tone="gray">No change</Chip>}</td>
+                    <td className={tdCls()}>{r.errors.length ? <span className="text-rust-700 dark:text-ember-300">{r.errors.join(" ")}</span> : r.changed ? <Chip tone="pine">{r.changed} to save</Chip> : <Chip tone="gray">No change</Chip>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -242,9 +242,9 @@ export function BulkMarksPage() {
           {parsed.rows.length > 300 && <p className="mt-1 text-[11.5px] text-soft">Showing the first 300 of {parsed.rows.length} rows. All rows are validated and will be saved.</p>}
           {progress && <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-pine-600 transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div><p className="mt-1 text-[12px] text-soft">Saving {progress.done} / {progress.total}…</p></div>}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Btn busy={busy} disabled={!queue.length} onClick={() => void runImport()}>Save marks for {queue.length} student{queue.length === 1 ? "" : "s"}</Btn>
+            <Btn variant="gold" busy={busy} disabled={!queue.length} onClick={() => void runImport()}>Save marks for {queue.length} student{queue.length === 1 ? "" : "s"}</Btn>
             {counts.bad > 0 && <Btn variant="outline" disabled={busy} onClick={downloadProblems}><Download className="h-4 w-4" /> Download rows with errors</Btn>}
-            <Btn variant="ghost" disabled={busy} onClick={resetUpload}>Cancel</Btn>
+            <Btn variant="soft" disabled={busy} onClick={resetUpload}>Cancel</Btn>
           </div>
         </div>
       )}
@@ -297,7 +297,7 @@ export function BulkMarksPage() {
           </div>
         </div>
       </Panel>
-      {editable ? uploadPanel : <Panel className="p-5"><p className="flex items-center gap-2 text-[13px] text-gold-700"><Lock className="h-4 w-4" /> This assessment is {sheet.status}, so marks can't be imported right now.</p></Panel>}
+      {editable ? uploadPanel : <Panel className="p-5"><p className="flex items-center gap-2 text-[13px] text-gold-700 dark:text-gold-300"><Lock className="h-4 w-4" /> This assessment is {sheet.status}, so marks can't be imported right now.</p></Panel>}
     </div>
   );
 

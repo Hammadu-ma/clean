@@ -14,7 +14,7 @@ const money = (v: unknown) => `${n(v).toLocaleString("en-US", { minimumFractionD
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const attTone = (s: string) => (s === "present" ? "pine" : s === "late" ? "gold" : s === "excused" ? "steel" : "rust") as "pine" | "gold" | "steel" | "rust";
 const human = (action: string) => cap(action.replace(/[._]/g, " "));
-const darkChip = "!border-pine-700 !bg-pine-800 !text-pine-200";
+const darkChip = "!border-pine-700 !bg-pine-800 !text-mint-200";
 
 /** Label / value, in the same style as the family and student profile cards. */
 function Detail({ label, children }: { label: string; children?: ReactNode }) {
@@ -49,7 +49,7 @@ function TablePanel({ title, aside, children }: { title: string; aside?: ReactNo
 
 /** Small figure tile used in strips (same look as the student profile's strip). */
 function Tile({ label, value, tone = "pine", sub }: { label: string; value: ReactNode; tone?: "pine" | "rust" | "gold" | "ink"; sub?: string }) {
-  const color = tone === "rust" ? "text-rust-700" : tone === "gold" ? "text-gold-700" : tone === "ink" ? "text-ink" : "text-pine-800";
+  const color = tone === "rust" ? "text-rust-700 dark:text-ember-300" : tone === "gold" ? "text-gold-700 dark:text-gold-300" : tone === "ink" ? "text-ink" : "text-pine-800 dark:text-mint-100";
   return (
     <div className="bg-card px-3.5 py-3 sm:px-4">
       <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-soft">{label}</p>
@@ -177,7 +177,7 @@ export function StaffProfilePage() {
 
       {!ac.has_account && !borrowingOnly && (
         <p className="anim-rise mt-4 flex items-start gap-2 rounded-xl border border-gold-200 bg-gold-100/60 px-4 py-3 text-[12.5px] text-ink">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-700" />
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-700 dark:text-gold-300" />
           This teacher has no login yet, so attendance, payroll, library, store and a staff ID aren't tracked. Give them a login from Users &amp; roles to turn these on.
         </p>
       )}
@@ -348,7 +348,7 @@ export function StaffProfilePage() {
                           <td className={tdCls()}>{money(s.base_salary)}</td>
                           <td className={tdCls()}>{money(s.allowances)}</td>
                           <td className={tdCls()}>{money(n(s.deductions) + n(s.extra_deduction))}</td>
-                          <td className={`${tdCls()} font-bold text-pine-800`}>{money(s.net)}</td>
+                          <td className={`${tdCls()} font-bold text-pine-800 dark:text-mint-100`}>{money(s.net)}</td>
                           <td className={tdCls()}><Chip tone={s.status === "paid" ? "pine" : "gold"}>{s.status === "paid" ? (s.paid_at ? `Paid ${fmtDate(s.paid_at.slice(0, 10))}` : "Paid") : "Draft"}</Chip></td>
                         </tr>
                       ))}

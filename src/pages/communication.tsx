@@ -59,10 +59,10 @@ export function CommShell({ tab, children }: { tab: CommTab; children: ReactNode
 
 /* ================= shared bits ================= */
 const CAT_META: Record<string, { bg: string; dot: string }> = {
-  Urgent: { bg: "bg-rust-100 text-rust-700 border-rust-200", dot: "bg-rust-500" },
-  Academic: { bg: "bg-pine-100 text-pine-800 border-pine-200", dot: "bg-pine-500" },
-  Exams: { bg: "bg-steel-100 text-steel-700 border-steel-100", dot: "bg-steel-500" },
-  Event: { bg: "bg-gold-100 text-gold-700 border-gold-200", dot: "bg-gold-500" },
+  Urgent: { bg: "bg-rust-100 text-rust-700 dark:text-ember-300 border-rust-200", dot: "bg-rust-500" },
+  Academic: { bg: "bg-pine-100 text-pine-800 dark:text-mint-100 border-pine-200", dot: "bg-pine-500" },
+  Exams: { bg: "bg-steel-100 text-steel-700 dark:text-sky-300 border-steel-100", dot: "bg-steel-500" },
+  Event: { bg: "bg-gold-100 text-gold-700 dark:text-gold-300 border-gold-200", dot: "bg-gold-500" },
   General: { bg: "bg-paper text-soft border-mist", dot: "bg-soft" },
 };
 
@@ -108,7 +108,7 @@ function AudiencePicker({ value, onChange }: { value: Audience; onChange: (a: Au
         </>
       )}
       <div className="sm:col-span-3 flex items-center gap-2 text-[12px] text-soft">
-        <Users className="h-3.5 w-3.5 text-pine-600" />
+        <Users className="h-3.5 w-3.5 text-pine-600 dark:text-mint-300" />
         Reaches <strong className="text-ink">{audienceSize(db, value)}</strong> people — {audienceLabel(db, value)}
       </div>
     </div>
@@ -204,7 +204,7 @@ export function AnnouncementsPage() {
         <div className="flex min-w-max gap-2">
           {canManage ? (
             [["all", "All"], ["published", "Published"], ["scheduled", "Scheduled"], ["draft", "Drafts"], ["archived", "Archived"], ["mine", "Mine"]].map(([k, l]) => (
-              <button key={k} onClick={() => setFilter(k)} className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-all ${filter === k ? "border-pine-700 bg-pine-800 text-pine-50 shadow-sm" : "border-mist bg-card text-soft hover:border-pine-300 hover:text-ink"}`}>{l}</button>
+              <button key={k} onClick={() => setFilter(k)} className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-all ${filter === k ? "border-pine-700 bg-pine-800 text-mint-50 shadow-sm" : "border-mist bg-card text-soft hover:border-pine-300 hover:text-ink"}`}>{l}</button>
             ))
           ) : (
             categoryFilters.map((k) => {
@@ -247,7 +247,7 @@ export function AnnouncementsPage() {
       {open && <AnnouncementModal announcement={editing} onClose={closeModal} onSave={saveAnnouncement} />}
       {confirmDelete && (
         <Modal title="Delete this announcement?" kicker={confirmDelete.title} onClose={() => setConfirmDelete(null)}
-          footer={<><Btn variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Btn><Btn variant="danger" onClick={() => deleteAnnouncement(confirmDelete)}><Trash2 className="h-4 w-4" /> Delete</Btn></>}>
+          footer={<><Btn variant="soft" onClick={() => setConfirmDelete(null)}>Cancel</Btn><Btn variant="danger" onClick={() => deleteAnnouncement(confirmDelete)}><Trash2 className="h-4 w-4" /> Delete</Btn></>}>
           <p className="text-[13px] text-soft">This removes it permanently, including its read receipts. This can't be undone — archive it instead if you just want it off the active list.</p>
         </Modal>
       )}
@@ -308,7 +308,7 @@ function AnnouncementCard({
     : `${t("Published")} ${fmtStamp(a.publishedAt ?? a.createdAt)}`;
   const ago = st === "published" || st === "archived" ? timeAgo(a.publishedAt ?? a.createdAt) : "";
   const long = a.body.length > 240 || a.body.split("\n").length > 4;
-  const iconBtn = "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-soft transition-colors hover:bg-pine-50 hover:text-pine-800";
+  const iconBtn = "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-soft transition-colors hover:bg-pine-50 hover:text-pine-800 dark:hover:text-mint-100";
 
   return (
     <div ref={ref} className={`group relative overflow-hidden rounded-2xl border bg-card shadow-[0_8px_30px_rgba(30,30,47,0.06)] transition-all duration-200 hover:shadow-[0_14px_36px_rgba(30,30,47,0.10)] ${isNew ? "border-pine-300 border-l-4 border-l-pine-600" : "border-mist"}`}>
@@ -332,7 +332,7 @@ function AnnouncementCard({
               {canManage && (
                 <span className="flex shrink-0 items-center gap-0.5">
                   {st !== "archived" && <button type="button" className={iconBtn} onClick={onEdit} data-edit={a.id} title={t("Edit")} aria-label={t("Edit")}><Pencil className="h-3.5 w-3.5" /></button>}
-                  {st !== "published" && st !== "archived" && <button type="button" className={`${iconBtn} !bg-pine-700 !text-white hover:!bg-pine-800`} onClick={onPublish} title={t("Publish")} aria-label={t("Publish")}><Send className="h-3.5 w-3.5" /></button>}
+                  {st !== "published" && st !== "archived" && <button type="button" className={`${iconBtn} !bg-gold-400 !text-pine-950 hover:!bg-gold-300`} onClick={onPublish} title={t("Publish")} aria-label={t("Publish")}><Send className="h-3.5 w-3.5" /></button>}
                   {st !== "archived" && <button type="button" className={iconBtn} onClick={onArchive} title={t("Archive")} aria-label={t("Archive")}><Archive className="h-3.5 w-3.5" /></button>}
                   {st === "archived" && <button type="button" className={iconBtn} onClick={onRestore} title={t("Restore")} aria-label={t("Restore")}><ArchiveRestore className="h-3.5 w-3.5" /></button>}
                   <button type="button" className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} onClick={onDelete} title={t("Delete")} aria-label={t("Delete")}><Trash2 className="h-3.5 w-3.5" /></button>
@@ -342,7 +342,7 @@ function AnnouncementCard({
 
             <p className={`mt-2 whitespace-pre-line break-words text-[13px] leading-6 text-soft ${long && !open ? "line-clamp-4" : ""}`}>{a.body}</p>
             {long && (
-              <button type="button" onClick={() => setOpen((v) => !v)} className="mt-0.5 cursor-pointer text-[12px] font-bold text-pine-700 hover:underline">
+              <button type="button" onClick={() => setOpen((v) => !v)} className="mt-0.5 cursor-pointer text-[12px] font-bold text-pine-700 dark:text-mint-200 hover:underline">
                 {open ? t("Show less") : t("Read more")}
               </button>
             )}
@@ -351,12 +351,12 @@ function AnnouncementCard({
               <span>{audienceLabel(db, a.audience)}</span>
               {st === "published" && canManage && (
                 <button type="button" onClick={() => setShowReaders(true)} title={t("See who read this")} aria-label={t("See who read this")}
-                  className="flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-ink underline decoration-dotted underline-offset-2 transition-colors hover:bg-pine-50 hover:text-pine-800">
+                  className="flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-ink underline decoration-dotted underline-offset-2 transition-colors hover:bg-pine-50 hover:text-pine-800 dark:hover:text-mint-100">
                   <Eye className="h-3.5 w-3.5" /> {readCount} / {reach}
                 </button>
               )}
               {st === "published" && currentUser && !canManage && (
-                <span className={alreadyRead ? "font-semibold text-pine-700" : "font-semibold text-soft"}>{alreadyRead ? t("Read") : t("Unread")}</span>
+                <span className={alreadyRead ? "font-semibold text-pine-700 dark:text-mint-200" : "font-semibold text-soft"}>{alreadyRead ? t("Read") : t("Unread")}</span>
               )}
               <span className="tnum font-medium text-ink/70">{stamp}{ago && <span className="hidden sm:inline"> · {ago}</span>}</span>
               {a.editedAt && <span>{t("Edited")} {fmtStamp(a.editedAt)}</span>}
@@ -384,7 +384,7 @@ function ReadersModal({ db, title, recipientIds, readBy, onClose }: { db: import
   const shown = (tab === "read" ? read : unread).filter((u) => !q.trim() || u.name.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <Modal title={t("Read by")} kicker={title} onClose={onClose} footer={<Btn variant="ghost" onClick={onClose}>{t("Close")}</Btn>}>
+    <Modal title={t("Read by")} kicker={title} onClose={onClose} footer={<Btn variant="soft" onClick={onClose}>{t("Close")}</Btn>}>
       <Tabs
         tabs={[{ id: "read", label: `${t("Read")} (${read.length})` }, { id: "unread", label: `${t("Not yet")} (${unread.length})` }]}
         active={tab} onChange={(id) => setTab(id as "read" | "unread")} />
@@ -444,7 +444,7 @@ function AnnouncementModal({ announcement, onClose, onSave }: { announcement?: A
 
   return (
     <Modal title={isEdit ? "Edit announcement" : "New announcement"} kicker="One-to-many" onClose={onClose} wide
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={submit}>{isEdit ? "Save changes" : mode === "publish" ? "Publish now" : mode === "schedule" ? "Schedule" : "Save draft"}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={submit}>{isEdit ? "Save changes" : mode === "publish" ? "Publish now" : mode === "schedule" ? "Schedule" : "Save draft"}</Btn></>}>
       <div className="grid gap-4">
         <Field label="Title" required><TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. School closed tomorrow" /></Field>
         <Field label="Message" required><TextArea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the announcement…" /></Field>
@@ -667,7 +667,7 @@ export function MessagesPage() {
               const raw = rawConvs.find((x) => x.id === c.id); const peer = peerToUser(raw?.peer); const last = raw?.last_message; const un = Number(raw?.unread ?? 0); const peerOnline = peer ? onlineUserIds.has(peer.id) : false;
               return <li key={c.id}><button onClick={() => nav(`/messages/${c.id}`)} className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-pine-50/60 ${active?.id === c.id ? "bg-pine-50" : ""}`}>
                 <span className="relative shrink-0"><UserAvatar name={peer?.name ?? "?"} role={peer?.role ?? "admin"} size={40} />{peerOnline && <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-pine-500" />}</span>
-                <span className="min-w-0 flex-1"><span className="flex items-center justify-between"><span className={`truncate text-[13.5px] ${un ? "font-bold text-ink" : "font-semibold text-ink"}`}>{peer?.name ?? "—"}</span>{last?.at && <span className="ml-2 shrink-0 tnum text-[10.5px] text-soft">{timeAgo(last.at)}</span>}</span><span className={`block truncate text-[11.5px] ${un ? "font-semibold text-pine-800" : "text-soft"}`}>{last?.body ?? "No messages yet"}</span><span className="mt-0.5 block truncate text-[10.5px] text-soft/80">{roleNameOf(peerRoleOf(c), peer?.role ?? "other")}{raw?.related_student_name ? ` · about ${raw.related_student_name}` : ""}</span></span>
+                <span className="min-w-0 flex-1"><span className="flex items-center justify-between"><span className={`truncate text-[13.5px] ${un ? "font-bold text-ink" : "font-semibold text-ink"}`}>{peer?.name ?? "—"}</span>{last?.at && <span className="ml-2 shrink-0 tnum text-[10.5px] text-soft">{timeAgo(last.at)}</span>}</span><span className={`block truncate text-[11.5px] ${un ? "font-semibold text-pine-800 dark:text-mint-100" : "text-soft"}`}>{last?.body ?? "No messages yet"}</span><span className="mt-0.5 block truncate text-[10.5px] text-soft/80">{roleNameOf(peerRoleOf(c), peer?.role ?? "other")}{raw?.related_student_name ? ` · about ${raw.related_student_name}` : ""}</span></span>
                 {un > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-pine-700 px-1.5 font-mono text-[10px] font-bold text-white">{un}</span>}
               </button></li>;
             };
@@ -691,13 +691,13 @@ export function MessagesPage() {
       ) : (() => {
         const m = row.m; const mine = m.senderId === currentUser?.id; const sender = m.senderId === other?.id ? other : null;
         return <div key={row.key} className={`group flex ${mine ? "justify-end" : "justify-start"} ${row.grouped ? "mt-0.5" : "mt-3"}`}>
-          <div onPointerDown={() => beginLongPress(m.id, mine)} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress} onPointerLeave={cancelLongPress} onContextMenu={(e) => e.preventDefault()} className={`anim-bubble max-w-[82%] rounded-2xl border px-3.5 py-2 shadow-sm sm:max-w-[72%] select-text ${mine ? "chat-tail-mine border-pine-800 bg-pine-800 text-pine-50" : "chat-tail-theirs border-mist bg-card text-ink"} ${pressedMessageId === m.id ? "ring-2 ring-rust-300 ring-offset-1" : ""}`}>
-            {!mine && !row.grouped && <p className="mb-0.5 text-[10.5px] font-bold text-pine-700">{sender?.name ?? "User"}</p>}
+          <div onPointerDown={() => beginLongPress(m.id, mine)} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress} onPointerLeave={cancelLongPress} onContextMenu={(e) => e.preventDefault()} className={`anim-bubble max-w-[82%] rounded-2xl border px-3.5 py-2 shadow-sm sm:max-w-[72%] select-text ${mine ? "chat-tail-mine border-pine-800 bg-pine-800 text-mint-50" : "chat-tail-theirs border-mist bg-card text-ink"} ${pressedMessageId === m.id ? "ring-2 ring-rust-300 ring-offset-1" : ""}`}>
+            {!mine && !row.grouped && <p className="mb-0.5 text-[10.5px] font-bold text-pine-700 dark:text-mint-200">{sender?.name ?? "User"}</p>}
             <p className="whitespace-pre-line text-[13.5px] leading-relaxed">{m.body}</p>
-            <p className={`mt-1 flex items-center justify-end gap-1 text-[10px] tnum ${mine ? "text-pine-300" : "text-soft"}`}>{fmtClock(m.createdAt)}{mine && (m.status === "read" ? <CheckCheck className="h-3.5 w-3.5 text-gold-300" /> : <Check className="h-3.5 w-3.5 opacity-80" />)}</p>
+            <p className={`mt-1 flex items-center justify-end gap-1 text-[10px] tnum ${mine ? "text-mint-300" : "text-soft"}`}>{fmtClock(m.createdAt)}{mine && (m.status === "read" ? <CheckCheck className="h-3.5 w-3.5 text-gold-300" /> : <Check className="h-3.5 w-3.5 opacity-80" />)}</p>
           </div>
-          {mine && <button onClick={() => deleteMessage(m.id)} title="Delete message" aria-label="Delete message" className="ml-1.5 self-center rounded-full p-1.5 text-soft transition-colors hover:bg-rust-100 hover:text-rust-600 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>}
-          {!mine && <button onClick={() => { cancelLongPress(); setPressedMessageId(null); if (active) setReportMsg({ conv: active, messageId: m.id }); }} title="Report message" aria-label="Report message" className={`ml-1.5 self-center rounded p-1 text-soft transition-all hover:bg-rust-100 hover:text-rust-600 ${pressedMessageId === m.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}><Flag className="h-3.5 w-3.5" /></button>}
+          {mine && <button onClick={() => deleteMessage(m.id)} title="Delete message" aria-label="Delete message" className="ml-1.5 self-center rounded-full p-1.5 text-soft transition-colors hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>}
+          {!mine && <button onClick={() => { cancelLongPress(); setPressedMessageId(null); if (active) setReportMsg({ conv: active, messageId: m.id }); }} title="Report message" aria-label="Report message" className={`ml-1.5 self-center rounded p-1 text-soft transition-all hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400 ${pressedMessageId === m.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}><Flag className="h-3.5 w-3.5" /></button>}
         </div>;
       })())}
       {!messagesQuery.isPending && messages.length === 0 && <p className="pt-16 text-center text-[12.5px] text-soft">Say hello — messages stay private to this conversation.</p>}
@@ -723,8 +723,8 @@ export function MessagesPage() {
         <div className="flex gap-1.5 overflow-x-auto border-b border-mist px-3 py-2" role="tablist" aria-label="Inbox folders">
           {([["all", "All", convs.length], ["unread", "Unread", folderCounts.unread], ...folderCounts.roles.map((r) => [`role:${r.key}`, r.label, convs.filter((c) => peerRoleOf(c) === r.key).length])] as [string, string, number][]).map(([key, label, n]) => (
             <button key={key} type="button" role="tab" aria-selected={folder === key} onClick={() => setFolder(key)}
-              className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${folder === key ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-300"}`}>
-              {label}<span className={`ml-1 font-mono text-[10px] ${key === "unread" && n > 0 ? "text-pine-700" : "text-soft/70"}`}>{n}</span>
+              className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${folder === key ? "border-pine-700 bg-pine-50 text-pine-800 dark:text-mint-100" : "border-mist text-soft hover:border-pine-300"}`}>
+              {label}<span className={`ml-1 font-mono text-[10px] ${key === "unread" && n > 0 ? "text-pine-700 dark:text-mint-200" : "text-soft/70"}`}>{n}</span>
             </button>
           ))}
         </div>
@@ -794,9 +794,9 @@ function ContactPicker({ onClose, onPick }: { onClose: () => void; onPick: (u: U
     .sort((a, b) => roleRank(a.base) - roleRank(b.base) || a.label.localeCompare(b.label));
   const initialLoading = query.isPending || (loaded.length === 0 && query.isFetching);
 
-  return <Modal title="New message" kicker="Choose a connected person" onClose={onClose} wide footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
+  return <Modal title="New message" kicker="Choose a connected person" onClose={onClose} wide footer={<Btn variant="soft" onClick={onClose}>Close</Btn>}>
     <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" /><TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or username…" className="pl-9" /></div>
-    {chips.length > 1 && <div className="mt-3 flex flex-wrap gap-1.5">{([["", "Everyone", counts[""]], ...chips.map((r) => [r, roleLabel(r), counts[r]])] as [string, string, number][]).map(([key, label, n]) => <button key={key || "all"} type="button" onClick={() => setRoleFilter(key)} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${roleFilter === key ? "border-pine-700 bg-pine-50 text-pine-800" : "border-mist text-soft hover:border-pine-300"}`}>{label}<span className="ml-1 font-mono text-[10px] text-soft/70">{n}</span></button>)}</div>}
+    {chips.length > 1 && <div className="mt-3 flex flex-wrap gap-1.5">{([["", "Everyone", counts[""]], ...chips.map((r) => [r, roleLabel(r), counts[r]])] as [string, string, number][]).map(([key, label, n]) => <button key={key || "all"} type="button" onClick={() => setRoleFilter(key)} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${roleFilter === key ? "border-pine-700 bg-pine-50 text-pine-800 dark:text-mint-100" : "border-mist text-soft hover:border-pine-300"}`}>{label}<span className="ml-1 font-mono text-[10px] text-soft/70">{n}</span></button>)}</div>}
     <div className="mt-4 max-h-[420px] overflow-y-auto rounded-xl border border-mist"><ul className="divide-y divide-mist/70">
       {query.isError ? <li className="p-8 text-center text-[12.5px] text-rust-800">Couldn't load contacts: {(query.error as Error)?.message || "please try again."}</li> : initialLoading ? <li className="p-5"><SkeletonRows rows={6} /></li> : groupedUsers.map((g) => <Fragment key={g.roleId}><li className="sticky top-0 z-[1] bg-paper/95 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft backdrop-blur-sm">{g.label}<span className="ml-1.5 font-mono text-soft/70">{g.items.length}</span></li>{g.items.map((u) => <li key={u.id}><button onClick={() => onPick(u)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-pine-50"><UserAvatar name={u.name} role={u.role} size={38} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-ink">{u.name}</span><span className="text-[11px] text-soft">@{u.username} · {g.label}</span></span><RoleBadge role={u.role} /></button></li>)}</Fragment>)}
       {!initialLoading && !query.isError && users.length === 0 && <li className="p-8 text-center text-[12.5px] text-soft">No people found in your permitted contact directory.</li>}
@@ -823,7 +823,7 @@ function ReportModal({ onClose, conv, messageId }: { onClose: () => void; conv: 
   };
   return (
     <Modal title="Report message" kicker="Goes to authorized moderators" onClose={onClose} zClass="z-[90]"
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={submit}><Flag className="h-4 w-4" /> Submit report</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={submit}><Flag className="h-4 w-4" /> Submit report</Btn></>}>
       <div className="mb-3 rounded-xl border border-rust-200 bg-rust-50 px-3 py-2.5 text-[12px]">
         <span className="font-semibold text-rust-800">Reporting:</span>{" "}
         <span className="font-bold text-ink">{reportedName}</span>
@@ -906,7 +906,7 @@ export function NotificationsPage() {
     <div className="mx-auto max-w-3xl">
       <PageHead kicker="Communication" title="Notifications" sub={`${unreadNotifications(db, currentUser)} unread — system-generated updates about homework, results, attendance and announcements.`}>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Btn variant="ghost" onClick={markAll} disabled={!list.some((n) => !n.read)}><CheckCheck className="h-4 w-4" /> Mark all read</Btn>
+          <Btn variant="soft" onClick={markAll} disabled={!list.some((n) => !n.read)}><CheckCheck className="h-4 w-4" /> Mark all read</Btn>
           <Btn variant="soft" onClick={clearAll} disabled={!list.length}><Trash2 className="h-4 w-4" /> Clear all</Btn>
         </div>
       </PageHead>
@@ -916,7 +916,7 @@ export function NotificationsPage() {
           <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${devicePush.enabled ? "bg-pine-100 text-pine-800" : "bg-paper text-soft"}`}><Bell className="h-4 w-4" /></span>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${devicePush.enabled ? "bg-pine-100 text-pine-800 dark:text-mint-100" : "bg-paper text-soft"}`}><Bell className="h-4 w-4" /></span>
                 <div>
                   <p className="text-[13px] font-bold text-ink">Device notifications</p>
                   <p className="text-[11.5px] leading-relaxed text-soft">{devicePush.enabled ? "New alerts can pop up on this device even when the app is closed." : "Get school alerts as normal device notifications."}</p>
@@ -966,7 +966,7 @@ export function NotificationsPage() {
             const I = ICON[n.type] ?? Bell;
             return (
               <li key={n.id} className={`group flex items-start gap-3 px-4 py-3.5 transition-colors ${n.read ? "" : "bg-pine-50/60"}`}>
-                <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${n.read ? "bg-paper text-soft" : "bg-pine-800 text-pine-50"}`}><I className="h-4 w-4" /></span>
+                <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${n.read ? "bg-paper text-soft" : "bg-pine-800 text-mint-50"}`}><I className="h-4 w-4" /></span>
                 <button onClick={() => openNotification(n)} className="min-w-0 flex-1 cursor-pointer text-left">
                   <span className="flex items-center justify-between gap-2">
                     <span className={`min-w-0 text-[13px] ${n.read ? "font-semibold text-soft" : "font-bold text-ink"}`}>{n.title}</span>
@@ -976,13 +976,13 @@ export function NotificationsPage() {
                 </button>
                 <span className="mt-0.5 flex shrink-0 items-center gap-1">
                   {!n.read && (
-                    <button onClick={() => update((d) => { const x = d.notifications.find((y) => y.id === n.id); if (x) x.read = true; })} className="cursor-pointer rounded px-1.5 py-1 text-[11px] font-bold text-pine-700 hover:bg-pine-100 hover:underline">Mark read</button>
+                    <button onClick={() => update((d) => { const x = d.notifications.find((y) => y.id === n.id); if (x) x.read = true; })} className="cursor-pointer rounded px-1.5 py-1 text-[11px] font-bold text-pine-700 dark:text-mint-200 hover:bg-pine-100 hover:underline">Mark read</button>
                   )}
                   <button
                     onClick={() => deleteOne(n.id)}
                     title="Delete notification"
                     aria-label="Delete notification"
-                    className="cursor-pointer rounded-full p-1.5 text-soft transition-colors hover:bg-rust-100 hover:text-rust-600 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"
+                    className="cursor-pointer rounded-full p-1.5 text-soft transition-colors hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1126,7 +1126,7 @@ function EventModal({ event, onClose, onSave }: { event?: SchoolEvent | null; on
   const [audience, setAudience] = useState<Audience>(event?.audience ?? { kind: "everyone" });
   return (
     <Modal title={isEdit ? "Edit event" : "Add event"} kicker="School calendar" onClose={onClose} wide
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={() => {
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={() => {
         if (!f.title.trim() || !f.date) { toast("Title and date are required.", "warn"); return; }
         void onSave({
           id: event?.id ?? uid(),
@@ -1195,7 +1195,7 @@ function ModerationConversationModal({
       kicker={reportedUser ? `Reported user · ${reportedUser.name}` : "Reported conversation"}
       onClose={onClose}
       wide
-      footer={<Btn variant="ghost" onClick={onClose}><ArrowLeft className="h-4 w-4" /> Close</Btn>}
+      footer={<Btn variant="soft" onClick={onClose}><ArrowLeft className="h-4 w-4" /> Close</Btn>}
     >
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-mist bg-paper/60 px-3 py-2 text-[12px]">
         <span className="font-semibold text-ink">Reported by:</span>
@@ -1256,11 +1256,11 @@ export function ModerationPage() {
                     const report = { id:r.id, messageId:r.message_id, conversationId:r.conversation_id, reporterId:r.reporter_id, reportedUserId:r.reported_user_id ?? undefined, reason:r.reason, detail:r.detail ?? undefined, at:r.created_at, status:r.status } as import("../types").MessageReport;
                     return <tr key={r.id} className="align-top">
                       <td className={`${tdCls()} min-w-[160px]`}><div className="flex items-center gap-2"><UserAvatar name={r.reported_user_name ?? "Unknown user"} role={(r.reported_user_role ?? "student") as import("../types").Role} size={30} /><div className="min-w-0"><div className="truncate font-bold text-ink">{r.reported_user_name ?? "Unknown user"}</div><div className="text-[10.5px] text-soft">{r.reported_user_role ?? "User"}</div></div></div></td>
-                      <td className={`${tdCls()} max-w-[260px]`}><button onClick={() => setOpenReport(report)} className="cursor-pointer text-left hover:underline" title="View full conversation"><span className="block line-clamp-2 text-[12px] font-semibold text-ink">{r.message_body ?? "(removed)"}</span><span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-steel-700">View conversation <Eye className="h-3 w-3" /></span></button></td>
+                      <td className={`${tdCls()} max-w-[260px]`}><button onClick={() => setOpenReport(report)} className="cursor-pointer text-left hover:underline" title="View full conversation"><span className="block line-clamp-2 text-[12px] font-semibold text-ink">{r.message_body ?? "(removed)"}</span><span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-steel-700 dark:text-sky-300">View conversation <Eye className="h-3 w-3" /></span></button></td>
                       <td className={tdCls()}><Chip tone={r.status === "open" ? "rust" : "gray"}>{r.reason}</Chip>{r.detail && <div className="mt-1 max-w-[180px] text-[10.5px] text-soft">{r.detail}</div>}</td>
                       <td className={`${tdCls()} text-soft`}>{r.reporter_name ?? "—"}<span className="block text-[10.5px]">{timeAgo(r.created_at)}</span></td>
                       <td className={tdCls()}><Chip tone={r.status === "open" ? "gold" : r.status === "resolved" ? "pine" : "gray"}>{r.status}</Chip></td>
-                      <td className={`${tdCls()} whitespace-nowrap text-right`}><span className="flex justify-end gap-1.5"><Btn size="sm" variant="soft" onClick={() => setOpenReport(report)}><Eye className="h-3.5 w-3.5" /> View</Btn>{r.status === "open" && <><Btn size="sm" variant="soft" onClick={() => resolve(r.id,"resolved")}>Resolve</Btn><Btn size="sm" variant="ghost" onClick={() => resolve(r.id,"dismissed")}>Dismiss</Btn><Btn size="sm" variant="dangerSoft" onClick={() => hideConversation(r.conversation_id)}>Hide</Btn></>}</span></td>
+                      <td className={`${tdCls()} whitespace-nowrap text-right`}><span className="flex justify-end gap-1.5"><Btn size="sm" variant="soft" onClick={() => setOpenReport(report)}><Eye className="h-3.5 w-3.5" /> View</Btn>{r.status === "open" && <><Btn size="sm" variant="soft" onClick={() => resolve(r.id,"resolved")}>Resolve</Btn><Btn size="sm" variant="soft" onClick={() => resolve(r.id,"dismissed")}>Dismiss</Btn><Btn size="sm" variant="dangerSoft" onClick={() => hideConversation(r.conversation_id)}>Hide</Btn></>}</span></td>
                     </tr>;
                   })}
                   {reports.length === 0 && <tr><td colSpan={6}><EmptyState icon={<ShieldAlert className="h-5 w-5" />} title="Nothing to review" body="No messages have been reported." /></td></tr>}

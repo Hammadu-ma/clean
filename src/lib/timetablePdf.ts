@@ -8,8 +8,10 @@ export interface TimetableCell { subject: string; teacher: string; room: string;
 export interface TimetableSheet {
   title: string; // "Grade 5 · A"
   days: number[]; // 0 = Monday
-  periods: { period: number; time: string }[];
+  periods: { period: number; time: string; end?: string }[];
   cell: (day: number, period: number) => TimetableCell | null;
+  /** Break label shown before a period number, e.g. {4: "Lunch · 12:00–12:40"}. */
+  breaks?: Record<number, string>;
 }
 export interface TimetableMeta { schoolName: string; motto: string; year: string; logo: PdfLogo | null; lang: Lang; schoolColors?: boolean }
 
@@ -119,16 +121,32 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
   const top = 44, bottom = H - 30 - summaryH - 3;
   const gw = W - M * 2, firstW = 28, headH = 9;
   const colW = (gw - firstW) / s.days.length;
-  const rowH = Math.min(18, (bottom - top - headH) / s.periods.length);
-  const gridH = headH + rowH * s.periods.length;
+  const gaps = s.periods.map((p, i) => {
+    if (s.breaks) return s.breaks[p.period] ?? null;
+    const prev = s.periods[i - 1];
+    return prev?.end && p.time > prev.end ? `Break · ${prev.end}–${p.time}` : null;
+  });
+  const brkUnits = gaps.filter(Boolean).length * 0.4;
+  const rowH = Math.min(18, (bottom - top - headH) / (s.periods.length + brkUnits));
+  const brkH = rowH * 0.4;
+  const gridH = headH + rowH * s.periods.length + brkH * gaps.filter(Boolean).length;
   rect(M, top, gw, headH, T.pine);
   text(t.period, M + firstW / 2, top + headH / 2, 3.5, { bold: true, color: "#ffffff", maxW: firstW - 3 });
   s.days.forEach((d, i) => text(t.days[d], M + firstW + colW * (i + 0.5), top + headH / 2, 3.8, { bold: true, color: "#ffffff", maxW: colW - 3 }));
+  let y = top + headH;
+  const breakXs: [number, number][] = [];
   s.periods.forEach((p, r) => {
-    const y = top + headH + rowH * r;
+    const gap = gaps[r];
+    if (gap) {
+      rect(M, y, gw, brkH, T.paper);
+      text(gap, M + gw / 2, y + brkH / 2, Math.min(3, brkH * 0.6), { bold: true, color: T.soft });
+      breakXs.push([y, y + brkH]);
+      y += brkH;
+      line(M, y, M + gw, y);
+    }
     if (r % 2) rect(M, y, gw, rowH, T.paper);
     text(`P${p.period}`, M + firstW / 2, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true });
-    text(p.time, M + firstW / 2, y + rowH * 0.7, Math.min(3, rowH * 0.24), { color: T.soft, maxW: firstW - 3 });
+    text(p.end ? `${p.time}–${p.end}` : p.time, M + firstW / 2, y + rowH * 0.7, Math.min(3, rowH * 0.24), { color: T.soft, maxW: firstW - 3 });
     s.days.forEach((d, i) => {
       const x = M + firstW + colW * i, cx = x + colW / 2;
       const c = s.cell(d, p.period);
@@ -137,10 +155,20 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
       text(c.subject, cx, y + rowH * 0.34, Math.min(3.8, rowH * 0.3), { bold: true, maxW: colW - 6 });
       text([c.teacher, c.room].filter(Boolean).join(" · "), cx, y + rowH * 0.72, Math.min(2.8, rowH * 0.22), { color: T.soft, maxW: colW - 6 });
     });
-    line(M, y + rowH, M + gw, y + rowH);
+    y += rowH;
+    line(M, y, M + gw, y);
   });
   line(M, top, M, top + gridH);
-  for (let i = 0; i <= s.days.length; i++) line(M + firstW + colW * i, top, M + firstW + colW * i, top + gridH);
+  line(M + gw, top, M + gw, top + gridH);
+  // Day dividers skip break rows, which span the whole width.
+  const segs: [number, number][] = [];
+  let from = top;
+  for (const [a, b] of breakXs) { segs.push([from, a]); from = b; }
+  segs.push([from, top + gridH]);
+  for (let i = 0; i < s.days.length; i++) {
+    const x = M + firstW + colW * i;
+    for (const [a, b] of segs) line(x, a, x, b);
+  }
 
   // Summary in three columns
   if (items.length) {

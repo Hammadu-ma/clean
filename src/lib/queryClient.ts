@@ -1,6 +1,7 @@
 import { QueryClient, focusManager } from "@tanstack/react-query";
 import { isUserActive, subscribeActivity } from "./activity";
 import { clearUrlCache } from "./urlCache";
+import { clearBootstrapShare } from "./bootstrapDedupe";
 
 // React Query only runs interval/focus refreshes while "focused". Tie that to
 // real activity: hidden or idle (5 min) tabs stop polling entirely.
@@ -57,5 +58,6 @@ try { window.localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* ignore */
 export function clearPersistedCache() {
   queryClient.clear();
   clearUrlCache();
+  clearBootstrapShare();
   try { window.localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* ignore */ }
 }

@@ -101,6 +101,23 @@ export function deviceCookie(id: string): string {
   return serialize(DEVICE, id, { maxAge: 60 * 60 * 24 * 400, httpOnly: true });
 }
 
+/** Marks "this browser's device row was refreshed for this user recently".
+ *  While it lives, the plain session check (GET /api/auth/session with a valid
+ *  token) skips register_device_session(), so a device's "last active" time is
+ *  at most 2 minutes behind instead of a database write on every check.
+ *  Sign-in and token refresh — the paths that create or rotate a session and
+ *  run the one-browser-one-record cleanup — always record. Not a credential. */
+const DEVICE_SEEN = "sms_dseen";
+const DEVICE_SEEN_TTL = 120;
+
+export function deviceSeenRecently(req: Request, userId: string): boolean {
+  return parseCookies(req)[DEVICE_SEEN] === userId;
+}
+
+export function deviceSeenCookie(userId: string): string {
+  return serialize(DEVICE_SEEN, userId, { maxAge: DEVICE_SEEN_TTL, httpOnly: true });
+}
+
 export function readCsrfCookie(req: Request): string | null {
   return parseCookies(req)[CSRF] ?? null;
 }
@@ -168,6 +185,7 @@ export function clearCookies(): string[] {
     kill(CSRF, "/", false),
     kill(CSRF, "/api", false), // legacy path, see sessionCookies()
     kill(HINT, "/", false),
+    kill(DEVICE_SEEN, "/api", true),
   ];
 }
 

@@ -92,7 +92,7 @@ export function TwoFactorPanel() {
       </p>
 
       {enrolled === false && !setup && (
-        <Btn className="mt-4" onClick={start} disabled={busy}><ShieldCheck className="h-4 w-4" /> Set up 2FA</Btn>
+        <Btn variant="gold" className="mt-4" onClick={start} disabled={busy}><ShieldCheck className="h-4 w-4" /> Set up 2FA</Btn>
       )}
 
       {setup && (
@@ -103,7 +103,7 @@ export function TwoFactorPanel() {
             <code className="block break-all rounded bg-mist/50 px-2 py-1.5 font-mono text-[12px]">{setup.secret}</code>
             <TextInput inputMode="numeric" value={code} onChange={(e) => setCode(clean(e.target.value))} placeholder="6-digit code" className="max-w-[200px] font-mono tracking-widest" autoComplete="one-time-code" />
             <div className="flex gap-2">
-              <Btn onClick={confirm} disabled={busy || code.length !== 6}>Confirm and turn on</Btn>
+              <Btn variant="gold" onClick={confirm} disabled={busy || code.length !== 6}>Confirm and turn on</Btn>
               <Btn variant="outline" onClick={() => { setSetup(null); setCode(""); }}>Cancel</Btn>
             </div>
           </div>

@@ -74,7 +74,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
   return (
     <Modal title="Family card" kicker={event.title} onClose={onClose} wide
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Close</Btn>
+        <Btn variant="soft" onClick={onClose}>Close</Btn>
         <span className="flex-1" />
         {canManage && saved && <Btn variant="dangerSoft" disabled={busy} onClick={() => void remove()}><Trash2 className="h-4 w-4" /> Remove</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setBulkOpen(true)}><Users className="h-4 w-4" /> All families</Btn>}

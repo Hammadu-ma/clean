@@ -1,7 +1,7 @@
-import { fail, failFromPostgres, json, methodGuard, readJson, clientIp } from "../_lib/http";
+import { fail, failFromPostgres, json, methodGuard, rawJson, readJson, clientIp } from "../_lib/http";
 import { csrfValid } from "../_lib/cookies";
 import { originAllowed } from "../_lib/env";
-import { adminClient, authenticate } from "../_lib/supabase";
+import { adminClient, authenticate, rpcPassthrough } from "../_lib/supabase";
 import { RPC_ALLOWLIST, isReadOnly, rateLimitFor, validateArgs } from "../_lib/allowlist";
 import { rateHeaders, rateLimit } from "../_lib/ratelimit";
 import { updateProfileDirect } from "../_lib/profile-update";
@@ -136,13 +136,15 @@ export default async function handler(req: Request): Promise<Response> {
   const started = Date.now();
   try {
     if (readsFees(fn)) await refreshFeePenaltiesIfStale(ctx.db);
-    const { data, error } = await ctx.db.rpc(fn, validated.args ?? {});
-    if (error) return failFromPostgres(error, `rpc ${fn}`);
+    const result = await rpcPassthrough(ctx.tokens.accessToken, fn, validated.args ?? {});
+    if (!result.ok) return failFromPostgres(result.error, `rpc ${fn}`);
 
     const ms = Date.now() - started;
     if (ms > 1000) console.warn(`[rpc] slow: ${fn} took ${ms}ms for user ${ctx.userId}`);
 
-    return json({ ok: true, data: data ?? null }, 200, {
+    // PostgREST's body is already JSON; splice it in rather than parsing and
+    // re-stringifying it. Same envelope the client has always received.
+    return rawJson(`{"ok":true,"data":${result.body}}`, 200, {
       ...rateHeaders(rl, limit),
       "server-timing": `db;dur=${ms}`,
     });

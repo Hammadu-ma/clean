@@ -68,7 +68,7 @@ export function StaffIdCardsModal({ onClose, onlyId }: { onClose: () => void; on
   return (
     <Modal title="Staff ID cards" kicker={`${sel.size} selected`} onClose={onClose} wide
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Close</Btn>
+        <Btn variant="soft" onClick={onClose}>Close</Btn>
         <span className="flex-1" />
         <Btn variant="gold" onClick={() => void download("front")} disabled={!!busy || sel.size === 0}><Download className="h-4 w-4" /> {busy === "front" ? "Working…" : "Download fronts"}</Btn>
         <Btn variant="gold" onClick={() => void download("back")} disabled={!!busy || sel.size === 0}><Download className="h-4 w-4" /> {busy === "back" ? "Working…" : "Download backs"}</Btn>
@@ -76,7 +76,7 @@ export function StaffIdCardsModal({ onClose, onlyId }: { onClose: () => void; on
       <p className="mb-2 text-[12px] text-soft">All accounts except students and families: administrators, teachers and other staff roles.</p>
       <div className="mb-2 flex items-center gap-2 text-[12px]">
         <Btn size="sm" variant="soft" onClick={() => setPicked(new Set(staff.map((s) => s.id)))}>Select all</Btn>
-        <Btn size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Btn>
+        <Btn size="sm" variant="soft" onClick={() => setPicked(new Set())}>Clear</Btn>
         <span className="ml-auto text-soft">{CARDS_PER_SHEET} cards per A4 page · 85.60 × 53.98 mm</span>
       </div>
       <div className="grid max-h-[46vh] gap-1.5 overflow-y-auto rounded-lg border border-mist p-2 sm:grid-cols-2">
@@ -85,7 +85,7 @@ export function StaffIdCardsModal({ onClose, onlyId }: { onClose: () => void; on
           return (
             <button key={s.id} type="button" onClick={() => toggle(s.id)}
               className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${on ? "border-gold-400 bg-gold-100/60" : "border-mist bg-card hover:border-pine-300"}`}>
-              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
+              {on ? <CheckSquare className="h-4 w-4 shrink-0 text-pine-700 dark:text-mint-200" /> : <Square className="h-4 w-4 shrink-0 text-soft" />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-bold text-ink">{s.full_name}{s.status === "disabled" ? " (disabled)" : ""}</span>
                 <span className="block truncate font-mono text-[10.5px] text-soft">{s.staff_no ?? "…"} · {s.role_name}{s.photo_path ? "" : " · no photo"}</span>

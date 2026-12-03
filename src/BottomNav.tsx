@@ -56,11 +56,11 @@ export function BottomNav({ unread, menuOpen, onMenu }: { unread: number; menuOp
   const tab = (key: string, active: boolean, icon: ReactNode, label: string, badge = 0, node: "link" | "button" = "link", to = "", onClick?: () => void) => {
     const inner = (
       <>
-        <span className={`relative grid h-8 w-14 place-items-center rounded-full transition-all duration-200 ${active ? "bg-pine-100 text-pine-700" : "text-soft"}`}>
+        <span className={`relative grid h-8 w-14 place-items-center rounded-full transition-all duration-200 ${active ? "bg-pine-100 text-pine-700 dark:text-mint-200" : "text-soft"}`}>
           <span className={`transition-transform duration-200 ${active ? "scale-110" : ""}`}>{icon}</span>
           <Badge n={badge} />
         </span>
-        <span className={`text-[10.5px] leading-none ${active ? "font-bold text-pine-800" : "font-semibold text-soft"}`}>{t(label)}</span>
+        <span className={`text-[10.5px] leading-none ${active ? "font-bold text-pine-800 dark:text-mint-100" : "font-semibold text-soft"}`}>{t(label)}</span>
       </>
     );
     const cls = "flex w-full cursor-pointer flex-col items-center gap-1 py-1 outline-none transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-pine-500/40 rounded-xl";
@@ -86,7 +86,7 @@ export function BottomNav({ unread, menuOpen, onMenu }: { unread: number; menuOp
           <span className={`grid h-[58px] w-[58px] place-items-center rounded-full bg-gradient-to-br from-pine-500 via-pine-600 to-pine-800 text-white shadow-lg shadow-pine-900/30 ring-[5px] ring-card transition-all ${active ? "outline outline-2 outline-offset-2 outline-gold-400" : ""}`}>
             <ScanLine className="h-7 w-7" strokeWidth={2.2} />
           </span>
-          <span className="text-[10.5px] font-extrabold leading-none text-pine-800">{t("Check in")}</span>
+          <span className="text-[10.5px] font-extrabold leading-none text-pine-800 dark:text-mint-100">{t("Check in")}</span>
         </NavLink>
       </li>,
     );

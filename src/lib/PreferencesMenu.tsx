@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Globe, Check } from "lucide-react";
+import { Globe, Check, Sun, Moon, MonitorSmartphone } from "lucide-react";
 import { LANGS, setLang, useT } from "./i18n";
 import { setCalendar, useCalendar, type Calendar } from "./calendar";
+import { setThemePref, useThemePref, type ThemePref } from "./theme";
+
+const THEMES: { id: ThemePref; label: string; icon: typeof Sun }[] = [
+  { id: "light", label: "Light", icon: Sun },
+  { id: "dark", label: "Dark", icon: Moon },
+  { id: "auto", label: "Auto", icon: MonitorSmartphone },
+];
 
 const CALENDARS: { id: Calendar; label: string; short: string }[] = [
   { id: "gregorian", label: "Gregorian", short: "GC" },
@@ -12,6 +19,7 @@ const CALENDARS: { id: Calendar; label: string; short: string }[] = [
 export function PreferencesMenu() {
   const { t, lang } = useT();
   const cal = useCalendar();
+  const themePref = useThemePref();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -31,7 +39,7 @@ export function PreferencesMenu() {
 
   const row = (active: boolean) =>
     `flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold transition-colors ${
-      active ? "bg-pine-50 text-pine-800" : "text-ink hover:bg-paper"
+      active ? "bg-pine-50 text-pine-800 dark:text-mint-100" : "text-ink hover:bg-paper"
     }`;
 
   return (
@@ -43,7 +51,7 @@ export function PreferencesMenu() {
         aria-expanded={open}
         aria-label={`${t("Language")} / ${t("Calendar")}`}
         title={`${t("Language")} / ${t("Calendar")}`}
-        className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-mist px-2.5 text-soft transition-colors hover:border-pine-300 hover:bg-pine-50 hover:text-pine-700"
+        className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-mist px-2.5 text-soft transition-colors hover:border-pine-300 hover:bg-pine-50 hover:text-pine-700 dark:hover:text-mint-200"
       >
         <Globe className="h-4 w-4" />
         <span className="hidden font-mono text-[11px] font-bold uppercase sm:inline">{lang} · {cal === "ethiopian" ? "EC" : "GC"}</span>
@@ -64,6 +72,16 @@ export function PreferencesMenu() {
               {cal === c.id && <Check className="h-4 w-4" />}
             </button>
           ))}
+          <div className="my-1.5 h-px bg-mist" />
+          <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-soft">{t("Appearance")}</p>
+          <div className="grid grid-cols-3 gap-1 px-0.5 pb-0.5">
+            {THEMES.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" role="menuitemradio" aria-checked={themePref === id} onClick={() => setThemePref(id)}
+                className={`flex cursor-pointer flex-col items-center gap-1 rounded-md px-1 py-2 text-[11.5px] font-semibold transition-colors ${themePref === id ? "bg-pine-50 text-pine-800 dark:text-mint-100 ring-1 ring-pine-300" : "text-soft hover:bg-paper"}`}>
+                <Icon className="h-4 w-4" />{t(label)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

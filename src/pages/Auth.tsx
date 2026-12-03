@@ -79,7 +79,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen">
       {/* branded panel */}
-      <div className="auth-panel relative hidden w-[46%] flex-col justify-between overflow-hidden p-10 text-pine-100 lg:flex">
+      <div className="auth-panel relative hidden w-[46%] flex-col justify-between overflow-hidden p-10 text-mint-100 lg:flex">
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full border-[26px] border-pine-800/60" />
         <div className="pointer-events-none absolute -bottom-16 -left-16 h-72 w-72 rounded-full border-[20px] border-pine-900/80" />
         <div className="pointer-events-none absolute right-16 top-1/2 h-24 w-24 rounded-full border-[10px] border-gold-500/25" />
@@ -88,7 +88,7 @@ export function LoginPage() {
           <SchoolLogo settings={db.settings} size={48} />
           <span>
             <span className="font-display block text-[19px] font-extrabold leading-none tracking-tight text-white">{db.settings.schoolName}</span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.22em] text-pine-300">{db.settings.motto}</span>
+            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.22em] text-mint-300">{db.settings.motto}</span>
           </span>
         </div>
 
@@ -97,7 +97,7 @@ export function LoginPage() {
           <h1 className="font-display mt-4 text-[42px] font-extrabold leading-[1.05] tracking-tight text-white">
             Welcome to<br />MATIF Mati Academy.
           </h1>
-          <p className="mt-4 max-w-md text-[14px] leading-relaxed text-pine-200">
+          <p className="mt-4 max-w-md text-[14px] leading-relaxed text-mint-200">
             Sign in to continue to your school workspace. Your available pages and actions are loaded securely from your account.
           </p>
         </div>
@@ -115,7 +115,7 @@ export function LoginPage() {
           </div>
 
           <div className="mb-4 flex justify-end"><PreferencesMenu /></div>
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-gold-600">{t("Sign in")}</p>
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-gold-600 dark:text-gold-400">{t("Sign in")}</p>
           <h2 className="font-display mt-1 text-[28px] font-extrabold tracking-tight text-ink">{t("Who's signing in today?")}</h2>
           <p className="mt-1 text-[13px] text-soft">{t("Your school workspace loads automatically after authentication.")}</p>
 
@@ -181,12 +181,12 @@ export function LoginPage() {
               </>)}
 
               {error && (
-                <div className="anim-rise flex items-center gap-2 rounded-lg border border-rust-200 bg-rust-100 px-3.5 py-2.5 text-[12.5px] font-semibold text-rust-700">
+                <div className="anim-rise flex items-center gap-2 rounded-lg border border-rust-200 bg-rust-100 px-3.5 py-2.5 text-[12.5px] font-semibold text-rust-700 dark:text-ember-300">
                   <ShieldAlert className="h-4 w-4 shrink-0" /> {error}
                 </div>
               )}
 
-              <Btn type="submit" size="lg" className="w-full" disabled={busy}>
+              <Btn variant="gold" type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                 {busy ? t("Authenticating…") : t("Sign in")}
               </Btn>
@@ -211,8 +211,8 @@ export function AccessDenied({ required, reason }: { required?: string; reason?:
               <ShieldAlert className="h-5 w-5" />
             </span>
             <div>
-              <h1 className="font-display text-[20px] font-extrabold tracking-tight text-rust-700">{t("Access denied")}</h1>
-              <p className="text-[12px] font-semibold text-rust-600/80">{t("This route is protected by role-based authorization.")}</p>
+              <h1 className="font-display text-[20px] font-extrabold tracking-tight text-rust-700 dark:text-ember-300">{t("Access denied")}</h1>
+              <p className="text-[12px] font-semibold text-rust-600/80 dark:text-ember-400/80">{t("This route is protected by role-based authorization.")}</p>
             </div>
           </div>
         </div>
@@ -233,11 +233,11 @@ export function AccessDenied({ required, reason }: { required?: string; reason?:
           <div className="flex flex-wrap gap-2 pt-2">
             {currentUser ? (
               <>
-                <Btn onClick={() => nav(homePathFor(currentUser.role))}><ArrowLeft className="h-4 w-4" /> Back to my dashboard</Btn>
+                <Btn variant="gold" onClick={() => nav(homePathFor(currentUser.role))}><ArrowLeft className="h-4 w-4" /> Back to my dashboard</Btn>
                 <Btn variant="outline" onClick={() => { logout(); nav("/login", { replace: true }); }}>{t("Sign in as another user")}</Btn>
               </>
             ) : (
-              <Btn onClick={() => nav("/login")}><LogIn className="h-4 w-4" /> Go to sign in</Btn>
+              <Btn variant="gold" onClick={() => nav("/login")}><LogIn className="h-4 w-4" /> Go to sign in</Btn>
             )}
           </div>
         </div>

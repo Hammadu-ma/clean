@@ -188,22 +188,22 @@ function ImportPanel() {
     return (
       <Panel className="p-5">
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-6 w-6 text-pine-600" />
+          <CheckCircle2 className="mt-0.5 h-6 w-6 text-pine-600 dark:text-mint-300" />
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-[17px] font-extrabold text-ink">{ok} student{ok === 1 ? "" : "s"} imported into {fmtYear(year)}</h2>
             <p className="mt-0.5 text-[13px] text-soft">Student IDs and admission numbers were assigned automatically. Login accounts are not created by import.</p>
             {failed.length > 0 && (
               <div className="mt-4">
-                <p className="text-[13px] font-bold text-rust-700">{failed.length} row{failed.length === 1 ? "" : "s"} could not be saved</p>
+                <p className="text-[13px] font-bold text-rust-700 dark:text-ember-300">{failed.length} row{failed.length === 1 ? "" : "s"} could not be saved</p>
                 <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-mist">
                   <table className="w-full"><thead className="bg-paper"><tr><th className={thCls()}>Row</th><th className={thCls()}>Student</th><th className={thCls()}>Problem</th></tr></thead>
-                    <tbody>{failed.map((f) => <tr key={f.row} className="border-t border-mist"><td className={tdCls()}>{f.row}</td><td className={tdCls()}>{nameOf(f.row)}</td><td className={`${tdCls()} text-rust-700`}>{f.error}</td></tr>)}</tbody></table>
+                    <tbody>{failed.map((f) => <tr key={f.row} className="border-t border-mist"><td className={tdCls()}>{f.row}</td><td className={tdCls()}>{nameOf(f.row)}</td><td className={`${tdCls()} text-rust-700 dark:text-ember-300`}>{f.error}</td></tr>)}</tbody></table>
                 </div>
               </div>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
               {failed.length > 0 && <Btn variant="outline" onClick={downloadFailed}><Download className="h-4 w-4" /> Download rows to fix</Btn>}
-              <Btn onClick={reset}>Import another file</Btn>
+              <Btn variant="gold" onClick={reset}>Import another file</Btn>
             </div>
           </div>
         </div>
@@ -237,12 +237,12 @@ function ImportPanel() {
           onDrop={(e) => { e.preventDefault(); void handleFile(e.dataTransfer.files?.[0]); }}
           className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-mist bg-paper px-4 py-8 text-center hover:border-pine-600"
         >
-          <Upload className="h-6 w-6 text-pine-700" />
+          <Upload className="h-6 w-6 text-pine-700 dark:text-mint-200" />
           <span className="text-[13px] font-bold text-ink">{busy && !progress ? "Reading file…" : fileName || "Choose a .csv or .xlsx file, or drop it here"}</span>
           <span className="text-[11.5px] text-soft">Up to {MAX_ROWS} students and 5 MB per file</span>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,text/csv" className="sr-only" disabled={busy} onChange={(e) => void handleFile(e.target.files?.[0])} />
         </label>
-        {fatal.map((m, i) => <p key={i} className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{m}</p>)}
+        {fatal.map((m, i) => <p key={i} className="mt-3 flex items-start gap-2 text-[13px] font-semibold text-rust-700 dark:text-ember-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{m}</p>)}
         {ignored.length > 0 && !fatal.length && <p className="mt-3 text-[12px] text-soft">Ignored columns (not part of the import): {ignored.join(", ")}.</p>}
       </Panel>
 
@@ -281,8 +281,8 @@ function ImportPanel() {
                       <td className={tdCls()}>{r.payload ? String(r.payload.dob) : r.values.dob || "—"}</td>
                       <td className={tdCls()}>{[r.values.grade, r.values.section].filter(Boolean).join(" · ") || "—"}</td>
                       <td className={tdCls()}>
-                        {r.errors.length ? <span className="text-rust-700">{r.errors.join(" ")}</span>
-                          : <>{dup ? <Chip tone="gold">{skipDup ? "Skip: " : ""}{dup}</Chip> : <Chip tone="pine">Ready</Chip>}{r.warnings.map((w, i) => <span key={i} className="ml-1 text-[11.5px] text-gold-700">{w}</span>)}</>}
+                        {r.errors.length ? <span className="text-rust-700 dark:text-ember-300">{r.errors.join(" ")}</span>
+                          : <>{dup ? <Chip tone="gold">{skipDup ? "Skip: " : ""}{dup}</Chip> : <Chip tone="pine">Ready</Chip>}{r.warnings.map((w, i) => <span key={i} className="ml-1 text-[11.5px] text-gold-700 dark:text-gold-300">{w}</span>)}</>}
                       </td>
                     </tr>
                   );
@@ -293,9 +293,9 @@ function ImportPanel() {
           {rows.length > visible.length && !onlyProblems && <p className="mt-1 text-[11.5px] text-soft">Showing the first {visible.length} of {rows.length} rows. All rows are validated and will be imported.</p>}
           {progress && <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-pine-600 transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div><p className="mt-1 text-[12px] text-soft">Importing {progress.done} / {progress.total}…</p></div>}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Btn busy={busy} disabled={!counts.toImport} onClick={() => void runImport()}>Import {counts.toImport} student{counts.toImport === 1 ? "" : "s"}</Btn>
+            <Btn variant="gold" busy={busy} disabled={!counts.toImport} onClick={() => void runImport()}>Import {counts.toImport} student{counts.toImport === 1 ? "" : "s"}</Btn>
             {counts.bad > 0 && <Btn variant="outline" disabled={busy} onClick={downloadFailed}><Download className="h-4 w-4" /> Download rows with errors</Btn>}
-            <Btn variant="ghost" disabled={busy} onClick={reset}>Cancel</Btn>
+            <Btn variant="soft" disabled={busy} onClick={reset}>Cancel</Btn>
           </div>
         </Panel>
       )}

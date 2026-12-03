@@ -1,4 +1,5 @@
 import { apiSession, type ServerProfile } from "./http";
+import { isUserActive } from "./activity";
 
 /**
  * Instant session restore, without holding a credential.
@@ -85,9 +86,15 @@ export function prewarmSession(): void {
  * Safe to call once at startup; returns a stop function.
  */
 export function startSessionKeepAlive(): () => void {
-  let last = 0;
+  // Expired access tokens are refreshed on demand when any request comes back
+  // 401 (see http.ts), so this ping only keeps the session and the device's
+  // "last active" time warm for someone actually using the tab. Focus storms
+  // (alt-tabbing) collapse into one ping per 5 minutes, and a hidden or idle
+  // tab stops pinging entirely until it is used again.
+  let last = Date.now(); // boot already asked the server who we are
   const ping = () => {
-    if (Date.now() - last < 60_000) return;
+    if (!isUserActive()) return;
+    if (Date.now() - last < 5 * 60_000) return;
     last = Date.now();
     void apiSession().catch(() => { /* best effort */ });
   };

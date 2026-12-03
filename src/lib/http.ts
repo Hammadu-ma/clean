@@ -21,6 +21,8 @@
  *                  left to hang a loading spinner indefinitely.
  */
 
+import { setDataVersions } from "./dataVersions";
+
 export class ApiError extends Error {
   constructor(
     public readonly code: string,
@@ -71,7 +73,7 @@ async function refreshSession(): Promise<boolean> {
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
         });
-        if (res.ok) return true;
+        if (res.ok) { clearSessionShare(); return true; }
         // Definitive "session is gone" — don't hammer it.
         if (res.status === 401 || res.status === 403) return false;
       } catch { /* network blip: retry */ }
@@ -238,6 +240,7 @@ export async function apiLogin(username: string, password: string, code?: string
       body: JSON.stringify({ username, password, ...(code ? { code } : {}) }),
     });
     const payload = await res.json().catch(() => null);
+    clearSessionShare();
     if (payload?.ok && payload.mfaRequired) return { ok: false, error: "", mfaRequired: true };
     if (!res.ok || !payload?.ok) {
       return { ok: false, error: payload?.error?.message ?? "Sign-in failed. Please try again." };
@@ -274,6 +277,7 @@ export async function mfaCall<T = Record<string, unknown>>(body: Record<string, 
 }
 
 export async function apiLogout(): Promise<void> {
+  clearSessionShare();
   const token = csrfToken();
   try {
     await fetch("/api/auth/logout", {
@@ -315,7 +319,8 @@ export interface PublicSchoolBranding {
 /** Public school identity used before authentication on the login/loading page. */
 export async function apiPublicSchoolBranding(): Promise<PublicSchoolBranding | null> {
   try {
-    const res = await fetch("/api/public-branding", { credentials: "same-origin", cache: "no-store" });
+    // Public data, cached for a few minutes by the endpoint's own headers.
+    const res = await fetch("/api/public-branding", { credentials: "same-origin" });
     const payload = await res.json().catch(() => null);
     if (!res.ok || !payload?.ok || !payload.branding) return null;
     return payload.branding as PublicSchoolBranding;
@@ -324,13 +329,39 @@ export async function apiPublicSchoolBranding(): Promise<PublicSchoolBranding | 
   }
 }
 
-export async function apiSession(): Promise<ServerProfile | null> {
+/**
+ * One page load asks "who am I?" from several places at once (auth shim,
+ * store boot, hydrateCore, profile load). Each answer costs a server call, an
+ * Auth check and a profile read, so callers within a few seconds of each other
+ * share one request. Anything that changes the session (sign-in, sign-out,
+ * token refresh) clears the share, so nobody reads an answer from before it.
+ */
+const SESSION_SHARE_MS = 5_000;
+let sessionShare: { at: number; p: Promise<ServerProfile | null> } | null = null;
+
+export function clearSessionShare(): void {
+  sessionShare = null;
+}
+
+export function apiSession(): Promise<ServerProfile | null> {
+  const now = Date.now();
+  if (!sessionShare || now - sessionShare.at >= SESSION_SHARE_MS) {
+    sessionShare = { at: now, p: fetchSession() };
+  }
+  // Each caller gets its own copy, so nobody can mutate another's profile.
+  return sessionShare.p.then((p) => (p ? { ...p } : null));
+}
+
+async function fetchSession(): Promise<ServerProfile | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await fetch("/api/auth/session", { credentials: "same-origin" });
       if (res.status === 401 || res.status === 403) return null;
       if (res.ok) {
         const payload = await res.json().catch(() => null);
+        // Versions of the data behind each feature (0134), so cached downloads
+        // can be reused on this load when nothing changed.
+        setDataVersions(payload?.ok ? payload.versions : null);
         return payload?.ok ? ((payload.profile as ServerProfile | null) ?? null) : null;
       }
       // 5xx / cold start: retry rather than treating it as "signed out".

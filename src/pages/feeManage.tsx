@@ -41,7 +41,7 @@ export function EditFeeItemModal({ item, studentName, onClose, onSaved }: { item
 
   return (
     <Modal title="Edit fee" kicker={studentName} onClose={onClose}
-      footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn><Btn onClick={save} busy={busy}><Save className="h-4 w-4" /> Save changes</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose} disabled={busy}>Cancel</Btn><Btn variant="gold" onClick={save} busy={busy}><Save className="h-4 w-4" /> Save changes</Btn></>}>
       <div className="space-y-3">
         <Field label="Label" required><TextInput value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} /></Field>
         <Field label="Amount" required hint={item.paid > 0 ? `Paid: ${money(item.paid)}` : undefined}><TextInput type="number" min={item.paid} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
@@ -64,9 +64,9 @@ export function FeeGroupsModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="Manage added fees" kicker="Edit a fee for everyone it was added to, or remove it from some students" onClose={onClose} wide
-      footer={<Btn variant="ghost" onClick={onClose}>Close</Btn>}>
+      footer={<Btn variant="soft" onClick={onClose}>Close</Btn>}>
       {groups.isPending ? <SkeletonPanel rows={4} /> : groups.isError ? (
-        <p className="py-6 text-center text-[13px] text-rust-700">{errMsg(groups.error)}</p>
+        <p className="py-6 text-center text-[13px] text-rust-700 dark:text-ember-300">{errMsg(groups.error)}</p>
       ) : (groups.data ?? []).length === 0 ? (
         <EmptyState icon={<Pencil className="h-5 w-5" />} title="No fees added yet" body="Fees you add (one by one or in bulk) will be listed here." />
       ) : (
@@ -142,8 +142,8 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
 
   return (
     <Modal title={group.label} kicker="Edit this fee or remove it from some students" onClose={onClose} wide
-      footer={<><Btn variant="ghost" onClick={onClose} disabled={busy}>Back</Btn><Btn variant="ghost" onClick={onCloseAll} disabled={busy}>Close</Btn>
-        <Btn onClick={applyEdit} busy={busy} disabled={!edited}><Save className="h-4 w-4" /> Apply edit to {selIds.length}</Btn></>}>
+      footer={<><Btn variant="soft" onClick={onClose} disabled={busy}>Back</Btn><Btn variant="soft" onClick={onCloseAll} disabled={busy}>Close</Btn>
+        <Btn variant="gold" onClick={applyEdit} busy={busy} disabled={!edited}><Save className="h-4 w-4" /> Apply edit to {selIds.length}</Btn></>}>
       <div className="grid gap-2 sm:grid-cols-2">
         <Field label="Label"><TextInput value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} /></Field>
         <Field label="Amount"><TextInput type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} /></Field>
@@ -248,8 +248,8 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Billing whitelist" kicker="Students here are never billed — bulk fees and new fees skip them" onClose={onClose} wide
       footer={view === "list"
-        ? <><Btn variant="ghost" onClick={onClose}>Close</Btn><Btn variant="gold" onClick={() => setView("add")}><ShieldCheck className="h-4 w-4" /> Add students</Btn></>
-        : <><Btn variant="ghost" onClick={() => setView("list")} disabled={busy}>Back</Btn><Btn onClick={add} busy={busy} disabled={picked.size === 0}><ShieldCheck className="h-4 w-4" /> Whitelist {picked.size || ""} student{picked.size === 1 ? "" : "s"}</Btn></>}>
+        ? <><Btn variant="soft" onClick={onClose}>Close</Btn><Btn variant="gold" onClick={() => setView("add")}><ShieldCheck className="h-4 w-4" /> Add students</Btn></>
+        : <><Btn variant="soft" onClick={() => setView("list")} disabled={busy}>Back</Btn><Btn variant="gold" onClick={add} busy={busy} disabled={picked.size === 0}><ShieldCheck className="h-4 w-4" /> Whitelist {picked.size || ""} student{picked.size === 1 ? "" : "s"}</Btn></>}>
       {view === "list" ? (<>
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
@@ -267,7 +267,7 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
                   <p className="text-[11.5px] text-soft">{w.reason || "No reason noted"}</p>
                 </div>
                 <Chip tone={w.yearId ? "gold" : "steel"}>{w.yearId ? "This year only" : "All years"}</Chip>
-                <Btn size="sm" variant="ghost" onClick={() => remove(w.id, w.name)}><UserMinus className="h-3.5 w-3.5" /> Remove</Btn>
+                <Btn size="sm" variant="soft" onClick={() => remove(w.id, w.name)}><UserMinus className="h-3.5 w-3.5" /> Remove</Btn>
               </div>
             ))}
           </div>
@@ -282,13 +282,13 @@ export function FeeWhitelistModal({ onClose }: { onClose: () => void }) {
           <div className="flex flex-wrap items-center gap-2">
             <Btn size="sm" variant="outline" onClick={selectPage} disabled={students.rows.length === 0}>Select this page</Btn>
             <Btn size="sm" variant="soft" onClick={selectAllMatching} busy={loadingAll} disabled={students.total === 0}>Select all {students.total || ""} matching</Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setPicked(new Map())} disabled={picked.size === 0}>Clear</Btn>
+            <Btn size="sm" variant="soft" onClick={() => setPicked(new Map())} disabled={picked.size === 0}>Clear</Btn>
             <span className="text-[12px] text-soft">{picked.size} selected</span>
           </div>
           {picked.size > 0 && picked.size <= 12 && (
             <div className="flex flex-wrap gap-1.5">
               {[...picked.entries()].map(([id, name]) => (
-                <button key={id} type="button" onClick={() => toggle(id, name)} className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-pine-100 px-2.5 py-1 text-[12px] font-semibold text-pine-900">{name} <X className="h-3 w-3" /></button>
+                <button key={id} type="button" onClick={() => toggle(id, name)} className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-pine-100 px-2.5 py-1 text-[12px] font-semibold text-pine-900 dark:text-mint-50">{name} <X className="h-3 w-3" /></button>
               ))}
             </div>
           )}

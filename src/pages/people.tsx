@@ -3,7 +3,7 @@ import { windowText } from "./feeWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  BadgeCheck, Baby, BookOpen, Camera, CalendarCheck2, CreditCard, FileBarChart2, History, Inbox, KeyRound, Layers, Lock,
+  BadgeCheck, Baby, BookOpen, Camera, CalendarCheck2, CreditCard, FileBarChart2, FileDown, History, Inbox, KeyRound, Layers, Lock,
   FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
 } from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
@@ -20,6 +20,7 @@ import {
   checkboxCls,
 } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
+import { DeleteWithHistory } from "./deleteWithHistory";
 import { AccessDenied } from "./Auth";
 import { TwoFactorPanel } from "./TwoFactor";
 import { buildFamilies, familyKeyOf, onlyDigits, phoneKey, type Family } from "../lib/families";
@@ -27,8 +28,8 @@ import { AddLoginsModal } from "./addLogins";
 import { StaffAvatar, StaffIdCardsModal } from "./staffIdCards";
 import { canOpenStaffProfile } from "./staffProfile";
 import { defaultRoleIdFor, hasPermission, pushAudit } from "../rbac";
-import { changeUserPassword, createUserAccount, updateUserAccount, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, useStudentDetail, studentDetailToStudent } from "../lib/api";
-import { deleteStudentRecord, deleteUserAccount } from "../lib/backend";
+import { changeUserPassword, createUserAccount, updateUserAccount, setStaffPhoto, updateMyProfile, useStaffDirectory, useStudents, studentRowToStudent, listStudentRowsAll, useStudentDetail, studentDetailToStudent } from "../lib/api";
+import { deleteStudentRecord } from "../lib/backend";
 import { callRpc } from "../lib/http";
 import { IDCardModal, RegistrationWizard } from "./registration";
 import { BulkIdCardsModal } from "./idCardsBulk";
@@ -46,6 +47,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
   const [page, setPage] = useState(0);
   const [regOpen, setRegOpen] = useState(false);
   const [bulkIdOpen, setBulkIdOpen] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const isAdmin = currentUser?.role === "admin";
   const canRegister = hasPermission(db, currentUser, "students.create");
@@ -89,6 +91,51 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
   const studentsQuery = useStudents({ classId: cls || undefined, sectionId: sec || undefined, search: q, page, pageSize: 50 });
   const rows = studentsQuery.rows.map((r) => studentRowToStudent(r, yearId));
 
+
+  /* PDF of every student matching the current search / grade / section (not just the visible page).
+     The server applies the same role scoping as the table. */
+  const exportPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const [all, { buildStudentsPdf }, { loadSchoolLogo }] = await Promise.all([
+        listStudentRowsAll(yearId, { classId: cls || undefined, sectionId: sec || undefined, search: q }),
+        import("../lib/studentsPdf"),
+        import("../lib/pdfLogo"),
+      ]);
+      if (all.length === 0) { toast("There are no students to export.", "warn"); return; }
+      const cl = getClass(db, cls);
+      const scope = [cl ? cl.name : "All grades", cl && sec ? `Section ${getSection(db, cls, sec)?.name ?? ""}`.trim() : "", q.trim() ? `Search "${q.trim()}"` : ""].filter(Boolean).join("  |  ");
+      const yearName = db.years.find((y) => y.id === yearId)?.name ?? "";
+      const students = all.map((r) => studentRowToStudent(r, yearId));
+      const { doc } = await buildStudentsPdf(
+        students.map((s) => {
+          const c = getClass(db, s.enrollment?.classId);
+          const sc = getSection(db, s.enrollment?.classId, s.enrollment?.sectionId);
+          return {
+            regId: s.regId, name: fullName(s), gender: s.gender,
+            placement: c ? (sc ? `${c.name} - ${sc.name}` : c.name) : "—",
+            roll: s.enrollment?.rollNumber != null ? String(s.enrollment.rollNumber) : "—",
+            dob: s.dob ? fmtDate(s.dob) : "—", phone: s.guardian.phone || "—",
+          };
+        }),
+        {
+          schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "",
+          logo: await loadSchoolLogo(db.settings),
+          title: scoped ? (role === "teacher" ? "My Students" : "My Children") : "Student List",
+          subtitle: `${scope}  |  AY ${yearName}`,
+          generatedText: fmtDate(new Date().toISOString().slice(0, 10)),
+          labels: { no: "#", student: "Student", gender: "Gender", placement: "Grade / section", roll: "Roll", dob: "Date of birth", guardianPhone: "Guardian phone", total: "Students", boys: "Boys", girls: "Girls", page: "Page", generated: "Generated", male: "Male", female: "Female" },
+        },
+      );
+      doc.save(`students-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const profilePath = (id: string) =>
     role === "admin" ? `/admin/students/${id}` : role === "teacher" ? `/teacher/students/${id}` : `/guardian/children/${id}`;
 
@@ -101,6 +148,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead {...head}>
+        <Btn variant="soft" onClick={exportPdf} busy={pdfBusy} disabled={studentsQuery.total === 0}><FileDown className="h-4 w-4" /> PDF</Btn>
         {isAdmin && !scoped && (
           <Btn variant="soft" onClick={() => setBulkIdOpen(true)}><CreditCard className="h-4 w-4" /> ID cards</Btn>
         )}
@@ -177,7 +225,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
                             <button
                               type="button"
                               onClick={() => removeStudent(s)}
-                              className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"
+                              className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"
                               title={`Delete ${shortName(s)}`}
                               aria-label={`Delete ${shortName(s)}`}
                             >
@@ -197,9 +245,9 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mist bg-paper/40 px-4 py-3">
             <p className="text-[11px] font-semibold text-soft">{studentsQuery.total} student{studentsQuery.total === 1 ? "" : "s"}</p>
             <div className="flex items-center gap-2">
-              <Btn size="sm" variant="ghost" disabled={page <= 0 || studentsQuery.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+              <Btn size="sm" variant="soft" disabled={page <= 0 || studentsQuery.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
               <span className="min-w-[86px] text-center font-mono text-[11px] text-soft">Page {page + 1} / {studentsQuery.pageCount}</span>
-              <Btn size="sm" variant="ghost" disabled={page + 1 >= studentsQuery.pageCount || studentsQuery.isFetching} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+              <Btn size="sm" variant="soft" disabled={page + 1 >= studentsQuery.pageCount || studentsQuery.isFetching} onClick={() => setPage((p) => p + 1)}>Next</Btn>
             </div>
           </div>
         )}
@@ -288,8 +336,8 @@ function RegisterStudentModal({ onClose, onSaved }: { onClose: () => void; onSav
         wide
         footer={
           <>
-            <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-            <Btn onClick={save}><Plus className="h-4 w-4" /> Save student</Btn>
+            <Btn variant="soft" onClick={onClose}>Cancel</Btn>
+            <Btn variant="gold" onClick={save}><Plus className="h-4 w-4" /> Save student</Btn>
           </>
         }
       >
@@ -331,8 +379,8 @@ function RegisterStudentModal({ onClose, onSaved }: { onClose: () => void; onSav
         <div className="mt-4 rounded-lg border border-pine-200 bg-pine-50 p-3.5">
           <label className="flex cursor-pointer items-center gap-2.5">
             <input type="checkbox" checked={f.makeLogin} onChange={(e) => set("makeLogin", e.target.checked)} className={checkboxCls} />
-            <span className="text-[12.5px] font-bold text-pine-900">Create a student login</span>
-            <span className="text-[11px] text-pine-700">— they sign in and see only their own records</span>
+            <span className="text-[12.5px] font-bold text-pine-900 dark:text-mint-50">Create a student login</span>
+            <span className="text-[11px] text-pine-700 dark:text-mint-200">— they sign in and see only their own records</span>
           </label>
 
           {f.makeLogin && (
@@ -531,14 +579,14 @@ export function StudentProfilePage() {
                   </Chip>
                 )}
 
-                <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">
+                <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">
                   {s.gender}
                 </Chip>
 
                 {isDropped && <Chip tone="rust">Dropped</Chip>}
 
                 {!isAdmin && (
-                  <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">
+                  <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">
                     <Lock className="h-3 w-3" />
                     Read-only for {currentUser?.role}
                   </Chip>
@@ -608,7 +656,7 @@ export function StudentProfilePage() {
             {
               label: "Average",
               node: groupsLoaded ? (
-                <span className="font-display text-[20px] font-extrabold text-pine-800 sm:text-[24px]">
+                <span className="font-display text-[20px] font-extrabold text-pine-800 dark:text-mint-100 sm:text-[24px]">
                   {avg != null ? `${avg}%` : "—"}
                 </span>
               ) : (
@@ -954,8 +1002,8 @@ export function StudentProfilePage() {
                               <td
                                 className={`${tdCls()} whitespace-nowrap font-mono text-[12.5px] font-bold ${
                                   calc.complete
-                                    ? "text-pine-800"
-                                    : "text-gold-600"
+                                    ? "text-pine-800 dark:text-mint-100"
+                                    : "text-gold-600 dark:text-gold-400"
                                 }`}
                               >
                                 {calc.complete
@@ -1240,7 +1288,7 @@ export function StudentProfilePage() {
                             >
                               {f.id.startsWith("pen-") ? "Late fee" : windowText(f.dueFrom, f.due)}
                               {(f.penaltyPerDay ?? 0) > 0 && (
-                                <span className="block text-[10.5px] text-rust-600">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
+                                <span className="block text-[10.5px] text-rust-600 dark:text-ember-400">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
                               )}
                             </td>
                             <td className={tdCls()}>
@@ -1297,7 +1345,7 @@ export function StudentProfilePage() {
                       key={dc.id}
                       className="flex items-center gap-3 px-5 py-3"
                     >
-                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine-100 text-pine-700">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine-100 text-pine-700 dark:text-mint-200">
                         <Notebook className="h-4 w-4" />
                       </span>
 
@@ -1316,7 +1364,7 @@ export function StudentProfilePage() {
                       {(dc.storagePath || dc.dataUrl) && (
                         <Btn
                           size="sm"
-                          variant="ghost"
+                          variant="soft"
                           onClick={() =>
                             openDocument(dc)
                           }
@@ -1372,7 +1420,7 @@ export function StudentProfilePage() {
                             }`}
                           />
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[12px] font-bold text-pine-700">
+                            <span className="font-mono text-[12px] font-bold text-pine-700 dark:text-mint-200">
                               {fmtYear(yr)}
                             </span>
                             <span className="font-display text-[15px] font-bold text-ink">
@@ -1463,7 +1511,7 @@ function DropStudentModal({ student, onClose, onDone }: { student: Student; onCl
       title={`Drop ${shortName(student)}?`}
       onClose={onClose}
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn variant="soft" onClick={onClose}>Cancel</Btn>
         <Btn variant="danger" busy={busy} onClick={submit}>Drop student</Btn>
       </>}
     >
@@ -1501,7 +1549,7 @@ function ReactivateStudentModal({ studentId, name, classId, sectionId, onClose, 
       title={`Reactivate ${name}?`}
       onClose={onClose}
       footer={<>
-        <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+        <Btn variant="soft" onClick={onClose}>Cancel</Btn>
         <Btn variant="gold" busy={busy} disabled={!cls || !sec} onClick={submit}>Reactivate</Btn>
       </>}
     >
@@ -1601,9 +1649,9 @@ export function DroppedStudentsPage() {
         )}
         {rows.length > 0 && pageCount > 1 && (
           <div className="flex items-center justify-end gap-2 border-t border-mist bg-paper/40 px-4 py-3">
-            <Btn size="sm" variant="ghost" disabled={page <= 0 || query.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
+            <Btn size="sm" variant="soft" disabled={page <= 0 || query.isFetching} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Btn>
             <span className="min-w-[86px] text-center font-mono text-[11px] text-soft">Page {page + 1} / {pageCount}</span>
-            <Btn size="sm" variant="ghost" disabled={page + 1 >= pageCount || query.isFetching} onClick={() => setPage((p) => p + 1)}>Next</Btn>
+            <Btn size="sm" variant="soft" disabled={page + 1 >= pageCount || query.isFetching} onClick={() => setPage((p) => p + 1)}>Next</Btn>
           </div>
         )}
       </Panel>
@@ -1762,13 +1810,13 @@ function PayFeeModal({
       onClose={onClose}
       footer={
         submitted ? (
-          <Btn onClick={onClose}>Done</Btn>
+          <Btn variant="gold" onClick={onClose}>Done</Btn>
         ) : (
           <>
-            <Btn variant="ghost" onClick={onClose}>
+            <Btn variant="soft" onClick={onClose}>
               Cancel
             </Btn>
-            <Btn onClick={submit} busy={busy}>
+            <Btn variant="gold" onClick={submit} busy={busy}>
               <Wallet className="h-4 w-4" />
               Upload receipt
             </Btn>
@@ -1779,10 +1827,10 @@ function PayFeeModal({
       {submitted ? (
         <div className="space-y-3">
           <div className="rounded-xl border border-pine-200 bg-pine-50 px-4 py-3 text-center">
-            <p className="text-[13px] font-bold text-pine-800">
+            <p className="text-[13px] font-bold text-pine-800 dark:text-mint-100">
               Receipt uploaded
             </p>
-            <p className="mt-1 text-[11.5px] text-pine-700">
+            <p className="mt-1 text-[11.5px] text-pine-700 dark:text-mint-200">
               The school will review it before the payment is
               confirmed.
             </p>
@@ -2099,7 +2147,7 @@ export function GuardianFeesPage() {
                                 >
                                   {f.id.startsWith("pen-") ? "Late fee" : windowText(f.dueFrom, f.due)}
                                   {(f.penaltyPerDay ?? 0) > 0 && (
-                                    <span className="block text-[10.5px] text-rust-600">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
+                                    <span className="block text-[10.5px] text-rust-600 dark:text-ember-400">Late fee Br {f.penaltyPerDay!.toLocaleString()}/day</span>
                                   )}
                                 </td>
                                 <td className={tdCls()}>
@@ -2257,10 +2305,10 @@ function EditStudentModal({
       onClose={onClose}
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>
+          <Btn variant="soft" onClick={onClose}>
             Cancel
           </Btn>
-          <Btn onClick={save}>Save changes</Btn>
+          <Btn variant="gold" onClick={save}>Save changes</Btn>
         </>
       }
     >
@@ -2395,7 +2443,7 @@ function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRem
   const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
   const has = !!preview || !!existing;
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-gradient-to-br from-pine-50 via-white to-gold-100/40 p-5 ring-1 ring-pine-100 sm:col-span-2">
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-gradient-to-br from-pine-50 via-white dark:via-card to-gold-100/40 p-5 ring-1 ring-pine-100 sm:col-span-2">
       <label
         className={`group relative block ${locked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
         onDragOver={(e) => { if (!locked) e.preventDefault(); }}
@@ -2407,7 +2455,7 @@ function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRem
           ) : existing ? (
             <span className="block h-full w-full [&>*]:!h-full [&>*]:!w-full">{existing}</span>
           ) : initials ? (
-            <span className="font-display text-[32px] font-extrabold text-pine-700">{initials}</span>
+            <span className="font-display text-[32px] font-extrabold text-pine-700 dark:text-mint-200">{initials}</span>
           ) : (
             <Camera className="h-9 w-9 text-pine-400" />
           )}
@@ -2416,7 +2464,7 @@ function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRem
           <Camera className="h-4 w-4" />
         </span>
         {busy && (
-          <span className="absolute inset-0 grid place-items-center rounded-full bg-white/80 text-[11px] font-bold text-pine-800">Uploading…</span>
+          <span className="absolute inset-0 grid place-items-center rounded-full bg-white/80 dark:bg-card/80 text-[11px] font-bold text-pine-800 dark:text-mint-100">Uploading…</span>
         )}
         <input type="file" accept="image/*" className="hidden" disabled={!!locked || busy}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} />
@@ -2429,7 +2477,7 @@ function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRem
       </div>
       {!locked && has && onRemove && (
         <button type="button" onClick={onRemove} disabled={busy}
-          className="cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold text-rust-600 transition hover:bg-rust-100 disabled:opacity-50">
+          className="cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold text-rust-600 dark:text-ember-400 transition hover:bg-rust-100 disabled:opacity-50">
           Remove photo
         </button>
       )}
@@ -2438,6 +2486,7 @@ function StaffPhotoPicker({ name, preview, existing, busy, locked, onPick, onRem
 }
 
 export function TeachersPage() {
+  const [delTeacherId, setDelTeacherId] = useState<string | null>(null);
   const { db, currentUser, yearId, update, toast, reconnect } =
     useApp();
   const qcStaff = useQueryClient();
@@ -2636,45 +2685,11 @@ export function TeachersPage() {
     setEditT(null);
   };
 
-  const removeTeacher = async (id: string) => {
-    if (
-      db.assignments.some(
-        (a) => a.teacherId === id
-      )
-    ) {
-      toast(
-        "Reassign their subjects first — this teacher still holds assignments.",
-        "warn"
-      );
-      return;
-    }
-
-    const who = db.teachers.find((t) => t.id === id)?.name ?? "this teacher";
-    const ok = await confirm({
-      title: `Remove ${who}?`,
-      body: "The staff record is deleted and any linked login is disabled. This cannot be undone.",
-      confirmLabel: "Remove teacher",
-      variant: "danger",
-    });
-    if (!ok) return;
-
-    update((d) => {
-      d.teachers = d.teachers.filter(
-        (t) => t.id !== id
-      );
-
-      const u = d.users.find(
-        (x) => x.teacherId === id
-      );
-
-      if (u) u.status = "disabled";
-    });
-
-    toast("Teacher removed.");
-  };
+  const removeTeacher = (id: string) => setDelTeacherId(id);
 
   return (
     <div className="mx-auto max-w-6xl">
+      {delTeacherId && <DeleteWithHistory kind="teacher" id={delTeacherId} title={db.teachers.find((t) => t.id === delTeacherId)?.name ?? "this teacher"} onClose={() => setDelTeacherId(null)} />}
       <PageHead
         kicker="People"
         title="Staff"
@@ -2817,10 +2832,10 @@ export function TeachersPage() {
                                         kind: r.teaching ? "teacher" : "staff", name: r.name, specialty: dbT?.specialty ?? "",
                                         phone: r.phone, email: r.email, roleId: r.roleId ?? "",
                                       })}
-                                      className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-pine-100 hover:text-pine-800"><Pencil className="h-3.5 w-3.5" /></button>
+                                      className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-pine-100 hover:text-pine-800 dark:hover:text-mint-100"><Pencil className="h-3.5 w-3.5" /></button>
                                     {dbT && (
                                       <button type="button" aria-label="Remove" title="Remove" onClick={() => removeTeacher(dbT.id)}
-                                        className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                                        className="cursor-pointer rounded p-1.5 text-soft transition hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"><Trash2 className="h-3.5 w-3.5" /></button>
                                     )}
                                   </>
                                 )}
@@ -2859,12 +2874,12 @@ export function TeachersPage() {
           footer={
             <>
               <Btn
-                variant="ghost"
+                variant="soft"
                 onClick={() => setEditT(null)}
               >
                 Cancel
               </Btn>
-              <Btn onClick={saveTeacher} busy={savingStaff} disabled={savingStaff}>
+              <Btn variant="gold" onClick={saveTeacher} busy={savingStaff} disabled={savingStaff}>
                 Save
               </Btn>
             </>
@@ -3090,7 +3105,7 @@ function StudentPicker({
               setCls("");
               setSec("");
             }}
-            className="cursor-pointer text-[11px] font-semibold text-soft hover:text-pine-700"
+            className="cursor-pointer text-[11px] font-semibold text-soft hover:text-pine-700 dark:hover:text-mint-200"
           >
             Clear
           </button>
@@ -3144,7 +3159,7 @@ function StudentPicker({
               </span>
 
               {on && (
-                <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-gold-600" />
+                <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-gold-600 dark:text-gold-400" />
               )}
             </button>
           );
@@ -3157,7 +3172,7 @@ function StudentPicker({
         )}
 
         {studentsQuery.isError && (
-          <p className="col-span-full rounded-lg bg-rust-50 px-3 py-6 text-center text-[11.5px] text-rust-700">
+          <p className="col-span-full rounded-lg bg-rust-50 px-3 py-6 text-center text-[11.5px] text-rust-700 dark:text-ember-300">
             Couldn't load students. Close this and try again.
           </p>
         )}
@@ -3328,9 +3343,9 @@ export function FamiliesPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mist bg-paper/40 px-4 py-3">
             <p className="text-[11px] font-semibold text-soft">{rows.length} guardian{rows.length === 1 ? "" : "s"}</p>
             <div className="flex items-center gap-2">
-              <Btn size="sm" variant="ghost" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>Previous</Btn>
+              <Btn size="sm" variant="soft" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>Previous</Btn>
               <span className="min-w-[86px] text-center font-mono text-[11px] text-soft">Page {safePage + 1} / {pageCount}</span>
-              <Btn size="sm" variant="ghost" disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>Next</Btn>
+              <Btn size="sm" variant="soft" disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>Next</Btn>
             </div>
           </div>
         )}
@@ -3390,12 +3405,12 @@ export function FamilyProfilePage() {
               <h1 className="font-display text-[21px] font-extrabold leading-tight tracking-tight text-white sm:text-[25px]">{family.name}</h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <Chip tone="gold">{family.relation || "Guardian"}</Chip>
-                <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">
+                <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">
                   {family.children.length} child{family.children.length === 1 ? "" : "ren"}
                 </Chip>
                 {family.account
                   ? <Chip className="!border-pine-700 !bg-pine-800 font-mono !text-gold-300">@{family.account.username}</Chip>
-                  : <Chip className="!border-pine-700 !bg-pine-800 !text-pine-200">No login</Chip>}
+                  : <Chip className="!border-pine-700 !bg-pine-800 !text-mint-200">No login</Chip>}
               </div>
             </div>
             <div className="ml-auto flex gap-2">
@@ -3530,7 +3545,7 @@ function EditFamilyModal({ family, onClose, onSaved }: { family: Family; onClose
       title={`Edit ${family.name}`}
       kicker="Applies to all linked children"
       onClose={() => { if (!busy) onClose(); }}
-      footer={<><Btn variant="ghost" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}>Save changes</Btn></>}
+      footer={<><Btn variant="soft" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}>Save changes</Btn></>}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Guardian name" required><TextInput value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
@@ -3585,13 +3600,13 @@ function AddFamilyLoginModal({ family, onClose }: { family: Family; onClose: () 
       title={`Add login for ${family.name}`}
       kicker="Optional — lets the guardian sign in"
       onClose={() => { if (!busy) onClose(); }}
-      footer={<><Btn variant="ghost" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}><KeyRound className="h-4 w-4" />Create login</Btn></>}
+      footer={<><Btn variant="soft" disabled={busy} onClick={onClose}>Cancel</Btn><Btn variant="gold" busy={busy} onClick={save}><KeyRound className="h-4 w-4" />Create login</Btn></>}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Username" required><TextInput value={username} onChange={(e) => setUsername(e.target.value)} className="font-mono" autoComplete="off" /></Field>
         <Field label="Temporary password" required hint="share this with the guardian"><TextInput value={password} onChange={(e) => setPassword(e.target.value)} className="font-mono" autoComplete="off" /></Field>
       </div>
-      <p className="mt-3 rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12px] text-pine-800">
+      <p className="mt-3 rounded-lg border border-pine-200 bg-pine-50 px-3 py-2.5 text-[12px] text-pine-800 dark:text-mint-100">
         Will be linked to {family.children.length} child{family.children.length === 1 ? "" : "ren"}: {family.children.map((c) => shortName(c)).join(", ")}.
       </p>
     </Modal>
@@ -3600,6 +3615,7 @@ function AddFamilyLoginModal({ family, onClose }: { family: Family; onClose: () 
 
 /* ================= user management (admin, req 16) ================= */
 export function UsersPage() {
+  const [delUser, setDelUser] = useState<User | null>(null);
   const {
     db,
     currentUser,
@@ -3963,50 +3979,9 @@ export function UsersPage() {
     toast(`${u.name} is now ${next}.`);
   };
 
-  const removeUser = async (
-    user: User
-  ) => {
-    if (
-      user.id ===
-      currentUser?.id
-    ) {
-      toast(
-        "You can't delete your own account.",
-        "warn"
-      );
-      return;
-    }
-
-    const ok = await confirm({
-      title: `Delete ${user.name}?`,
-      body: `This permanently removes the ${user.role} account and prevents future sign-in. Accounts with important school history may need to be disabled instead so their records remain intact.`,
-      confirmLabel:
-        "Delete user",
-      cancelLabel:
-        "Keep user",
-      variant: "danger",
-    });
-
-    if (!ok) return;
-
-    const result =
-      await deleteUserAccount(
-        user.id
-      );
-
-    if (result.error) {
-      toast(
-        result.error,
-        "warn"
-      );
-      return;
-    }
-
-    toast(
-      `${user.name}'s account was permanently deleted.`
-    );
-
-    await reconnect();
+  const removeUser = (user: User) => {
+    if (user.id === currentUser?.id) { toast("You can't delete your own account.", "warn"); return; }
+    setDelUser(user);
   };
 
   const save = async () => {
@@ -4102,6 +4077,7 @@ export function UsersPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
+      {delUser && <DeleteWithHistory kind="user" id={delUser.id} title={delUser.name} onClose={() => setDelUser(null)} />}
       <PageHead
         kicker="Administration"
         title="Users & roles"
@@ -4337,7 +4313,7 @@ export function UsersPage() {
 
                           {u.id ===
                             currentUser?.id && (
-                            <span className="ml-1.5 text-[10.5px] font-semibold text-gold-600">
+                            <span className="ml-1.5 text-[10.5px] font-semibold text-gold-600 dark:text-gold-400">
                               (you)
                             </span>
                           )}
@@ -4404,7 +4380,7 @@ export function UsersPage() {
                             password: "",
                           })
                         }
-                        className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700"
+                        className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700 dark:hover:text-mint-200"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -4417,7 +4393,7 @@ export function UsersPage() {
                           u.id ===
                           currentUser?.id
                         }
-                        className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 disabled:cursor-not-allowed disabled:opacity-30"
+                        className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400 disabled:cursor-not-allowed disabled:opacity-30"
                         title={
                           u.id ===
                           currentUser?.id
@@ -4460,7 +4436,7 @@ export function UsersPage() {
           footer={
             <>
               <Btn
-                variant="ghost"
+                variant="soft"
                 onClick={() =>
                   setEdit(null)
                 }
@@ -4468,7 +4444,7 @@ export function UsersPage() {
                 Cancel
               </Btn>
 
-              <Btn onClick={save}>
+              <Btn variant="gold" onClick={save}>
                 <ShieldCheck className="h-4 w-4" />
                 Save user
               </Btn>
@@ -4663,13 +4639,13 @@ export function UsersPage() {
           </div>
 
           {!!draft.id && draft.id === currentUser?.id && (
-            <p className="mt-2 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700">
+            <p className="mt-2 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[11.5px] font-semibold text-gold-700 dark:text-gold-300">
               This is your own account — you can't change your role, permission profile or status. Ask another administrator.
             </p>
           )}
 
           <div className="mt-4 rounded-lg border border-pine-200 bg-pine-50 p-3.5">
-            <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.1em] text-pine-800">
+            <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.1em] text-pine-800 dark:text-mint-100">
               Relationship — what this
               account can reach
             </p>
@@ -4796,7 +4772,7 @@ export function UsersPage() {
 
             {draft.role ===
               "admin" && (
-              <p className="text-[12px] text-pine-800">
+              <p className="text-[12px] text-pine-800 dark:text-mint-100">
                 Administrators manage
                 the whole school — users,
                 records, settings and
@@ -4819,7 +4795,7 @@ export function UsersPage() {
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && draft.id) void uploadStaffPhoto(draft.id, f); }} />
                 </label>
                 {staffDir.data?.byId.get(draft.id)?.photo_path && (
-                  <Btn size="sm" variant="ghost" disabled={photoBusy} onClick={() => void removeStaffPhoto(draft.id)}>Remove</Btn>
+                  <Btn size="sm" variant="soft" disabled={photoBusy} onClick={() => void removeStaffPhoto(draft.id)}>Remove</Btn>
                 )}
               </div>
             )}
@@ -5208,7 +5184,7 @@ export function ProfilePage() {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <Btn
+              <Btn variant="gold"
                 type="submit"
                 disabled={saving}
               >

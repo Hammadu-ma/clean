@@ -1,6 +1,6 @@
 import { fail, json, methodGuard } from "../_lib/http";
-import { deviceCookie, newCsrfToken, newDeviceId, readDeviceId, readTokens, sessionCookies, withCookies } from "../_lib/cookies";
-import { authenticate, refreshSession, userClient } from "../_lib/supabase";
+import { deviceCookie, deviceSeenCookie, deviceSeenRecently, newCsrfToken, newDeviceId, readDeviceId, readTokens, sessionCookies, withCookies } from "../_lib/cookies";
+import { authenticate, refreshSession, rpcPassthrough, userClient } from "../_lib/supabase";
 import { parseDevice } from "../_lib/device";
 
 /** Best effort: record this device as active. Never blocks or fails the request. */
@@ -9,6 +9,22 @@ async function reportDevice(db: ReturnType<typeof userClient>, req: Request, dev
 }
 
 export const config = { runtime: "edge" };
+
+/**
+ * Per-feature data versions (0134), returned with the session so a reload can
+ * tell which of its cached downloads are still current without an extra
+ * request. Best effort: on any failure the client simply re-downloads.
+ */
+async function dataVersions(accessToken: string): Promise<Record<string, string> | undefined> {
+  try {
+    const r = await rpcPassthrough(accessToken, "get_data_versions", {});
+    if (!r.ok) return undefined;
+    const v = JSON.parse(r.body) as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * GET  /api/auth/session   — who am I, according to the server
@@ -50,17 +66,20 @@ export default async function handler(req: Request): Promise<Response> {
             userId: refreshed.userId,
           };
 
-          const { data: me } = await ctx.db
-            .from("profiles")
-            .select("id, full_name, username, role, role_def_id, status, email, phone, teacher_id, student_id")
-            .eq("id", ctx.userId)
-            .maybeSingle();
+          const [{ data: me }, versions] = await Promise.all([
+            ctx.db
+              .from("profiles")
+              .select("id, full_name, username, role, role_def_id, status, email, phone, teacher_id, student_id")
+              .eq("id", ctx.userId)
+              .maybeSingle(),
+            dataVersions(refreshed.tokens.accessToken),
+          ]);
 
           if (me?.status === "active") {
             await reportDevice(ctx.db, req, deviceId);
             const csrf = newCsrfToken();
             return withCookies(
-              json({ ok: true, profile: me, csrfToken: csrf }),
+              json({ ok: true, profile: me, csrfToken: csrf, versions }),
               [
                 ...sessionCookies(
                   refreshed.tokens,
@@ -78,17 +97,23 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ ok: true, profile: null });
     }
 
-    const { data, error } = await ctx.db
-      .from("profiles")
-      .select("id, full_name, username, role, role_def_id, status, email, phone, teacher_id, student_id")
-      .eq("id", ctx.userId)
-      .maybeSingle();
+    const [{ data, error }, versions] = await Promise.all([
+      ctx.db
+        .from("profiles")
+        .select("id, full_name, username, role, role_def_id, status, email, phone, teacher_id, student_id")
+        .eq("id", ctx.userId)
+        .maybeSingle(),
+      dataVersions(ctx.tokens.accessToken),
+    ]);
 
     if (error || !data) return json({ ok: true, profile: null });
     if (data.status !== "active") return fail("forbidden", "This account has been disabled.");
 
+    if (deviceSeenRecently(req, ctx.userId)) {
+      return withCookies(json({ ok: true, profile: data, versions }), [deviceSetCookie]);
+    }
     await reportDevice(ctx.db, req, deviceId);
-    return withCookies(json({ ok: true, profile: data }), [deviceSetCookie]);
+    return withCookies(json({ ok: true, profile: data, versions }), [deviceSetCookie, deviceSeenCookie(ctx.userId)]);
   }
 
   // --- refresh ---

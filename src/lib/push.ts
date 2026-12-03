@@ -121,7 +121,7 @@ async function registerAndSubscribe(forceFresh = false): Promise<PushSubscriptio
  * different login), mint a brand-new endpoint and register that instead. The
  * server-side ownership rule stays strict; we never ask it to reassign endpoints.
  */
-async function subscribeAndSave(): Promise<void> {
+async function subscribeAndSave(): Promise<PushSubscription> {
   let subscription = await registerAndSubscribe();
   try {
     await saveSubscription(subscription);
@@ -130,12 +130,45 @@ async function subscribeAndSave(): Promise<void> {
     subscription = await registerAndSubscribe(true);
     await saveSubscription(subscription);
   }
+  return subscription;
+}
+
+/* Background re-registration used to run on every page load (two
+ * authenticated API calls). The browser's endpoint and the server's record
+ * rarely change, so remember what was last saved for which user and only
+ * re-sync when the endpoint differs, or once a day as a safety net (covers a
+ * rotated server key or a server-side cleanup of the record). Stores no
+ * secret — just the endpoint URL this browser already holds. */
+const SYNC_KEY = "sms.push.synced";
+const SYNC_EVERY_MS = 24 * 60 * 60_000;
+
+function readSynced(): { userId: string; endpoint: string; at: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SYNC_KEY) ?? "null");
+    return v && typeof v.userId === "string" && typeof v.endpoint === "string" && typeof v.at === "number" ? v : null;
+  } catch { return null; }
+}
+function writeSynced(userId: string, endpoint: string) {
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify({ userId, endpoint, at: Date.now() })); } catch { /* best effort */ }
+}
+function clearSynced() {
+  try { localStorage.removeItem(SYNC_KEY); } catch { /* best effort */ }
+}
+
+async function recentlySynced(userId: string): Promise<boolean> {
+  const synced = readSynced();
+  if (!synced || synced.userId !== userId || Date.now() - synced.at >= SYNC_EVERY_MS) return false;
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  const current = await registration?.pushManager.getSubscription();
+  return Boolean(current && current.endpoint === synced.endpoint);
 }
 
 /** Silently restores an already-approved device subscription. Never prompts. */
 export async function syncGrantedDevicePush(userId: string): Promise<void> {
   if (!isDevicePushSupported() || isOptedOut(userId) || Notification.permission !== "granted") return;
-  await subscribeAndSave();
+  if (await recentlySynced(userId)) return;
+  const subscription = await subscribeAndSave();
+  writeSynced(userId, subscription.endpoint);
 }
 
 /** Prompts only from the explicit Enable button. */
@@ -146,10 +179,12 @@ export async function enableDevicePush(userId: string): Promise<void> {
   if (permission !== "granted") {
     throw new Error(permission === "denied" ? "Device notifications are blocked in this browser." : "Device notification permission was not granted.");
   }
-  await subscribeAndSave();
+  const subscription = await subscribeAndSave();
+  writeSynced(userId, subscription.endpoint);
 }
 
 export async function detachDevicePush(): Promise<void> {
+  clearSynced();
   if (!isDevicePushSupported()) return;
   const registration = await navigator.serviceWorker.getRegistration("/");
   const subscription = await registration?.pushManager.getSubscription();
@@ -164,6 +199,7 @@ export async function detachDevicePush(): Promise<void> {
 }
 
 export async function disableDevicePush(userId: string): Promise<void> {
+  clearSynced();
   if (!isDevicePushSupported()) return;
   const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/sw.js", { scope: "/" });
   const subscription = await registration.pushManager.getSubscription();

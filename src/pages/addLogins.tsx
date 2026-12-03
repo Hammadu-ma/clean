@@ -235,14 +235,14 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
   const footer =
     step === "pick" ? (
       <>
-        <Btn variant="ghost" onClick={close}>Cancel</Btn>
+        <Btn variant="soft" onClick={close}>Cancel</Btn>
         <Btn variant="gold" disabled={pickedList.length === 0} onClick={goReview}>
           Continue{pickedList.length ? ` (${pickedList.length})` : ""}
         </Btn>
       </>
     ) : step === "review" ? (
       <>
-        <Btn variant="ghost" onClick={() => setStep("pick")}>Back</Btn>
+        <Btn variant="soft" onClick={() => setStep("pick")}>Back</Btn>
         <Btn variant="soft" onClick={exportXlsx}><Download className="h-4 w-4" />Export Excel</Btn>
         <Btn variant="gold" onClick={create}>Create {pickedList.length} login{pickedList.length === 1 ? "" : "s"}</Btn>
       </>
@@ -370,7 +370,7 @@ export function AddLoginsModal({ onClose }: { onClose: () => void }) {
                         {r.status === "done" && <Chip tone="pine">Created</Chip>}
                         {r.status === "working" && <Chip tone="gold">Creating…</Chip>}
                         {r.status === "pending" && <Chip tone="gray">Waiting</Chip>}
-                        {r.status === "error" && <span className="text-[11.5px] font-semibold text-rust-600">{r.message}</span>}
+                        {r.status === "error" && <span className="text-[11.5px] font-semibold text-rust-600 dark:text-ember-400">{r.message}</span>}
                       </td>
                     </tr>
                   );

@@ -5,3 +5,7 @@ dist/
 *.log
 .vercel/
 *.download
+
+server-dist/
+.env.*
+!.env.example

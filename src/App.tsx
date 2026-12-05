@@ -50,7 +50,7 @@ const { BulkMarksPage } = bulkMarks;
 
 const academics = named(() => import("./pages/academics"));
 const {
-  AssignmentsPage, AttendancePage, AcademicYearsPage, GradeConfigurationPage, ClassesPage, FeesPage, HomeworkPage, MarkEntryPage, ReportsPage, TimetablePage,
+  AssignmentsPage, AttendancePage, AcademicYearsPage, ClassesPage, FeesPage, HomeworkPage, MarkEntryPage, ReportsPage, TimetablePage,
 } = academics;
 
 const staffAttendance = named(() => import("./pages/staffAttendance"));
@@ -68,6 +68,8 @@ const expenses = named(() => import("./pages/expenses"));
 const { ExpensesPage } = expenses;
 const purchaseSlips = named(() => import("./pages/purchaseSlips"));
 const { PurchaseSlipsPage } = purchaseSlips;
+const purchaseBook = named(() => import("./pages/purchaseBook"));
+const { PurchaseBookPage } = purchaseBook;
 const store = named(() => import("./pages/store"));
 const { StorePage } = store;
 const paymentAnalysis = named(() => import("./pages/paymentAnalysis"));
@@ -207,7 +209,7 @@ export default function App() {
             <Route path="/admin/families/:key" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="families.view permission"><FamilyProfilePage /></Guard>} />
             <Route path="/admin/classes" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><ClassesPage /></Guard>} />
             <Route path="/admin/academic-years" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><AcademicYearsPage /></Guard>} />
-            <Route path="/admin/grade-configuration" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.manage_years permission"><GradeConfigurationPage /></Guard>} />
+            <Route path="/admin/grade-configuration" element={<Navigate to="/admin/academic-years?tab=grading" replace />} />
             <Route path="/admin/timetable" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="academics.view permission"><TimetablePage /></Guard>} />
             <Route path="/admin/marks" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><MarkEntryPage /></Guard>} />
             <Route path="/admin/marks-import" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="exams.view permission"><BulkMarksPage /></Guard>} />
@@ -220,6 +222,7 @@ export default function App() {
             <Route path="/admin/payment-analysis/:chart" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="fees.view, expenses.view or payroll.manage permission"><PaymentDetailPage /></Guard>} />
             <Route path="/admin/expenses" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="expenses.view permission"><ExpensesPage /></Guard>} />
             <Route path="/admin/purchase-slips" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="purchase_slips.view permission"><PurchaseSlipsPage /></Guard>} />
+            <Route path="/admin/purchase-book" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="purchase_books.view permission"><PurchaseBookPage /></Guard>} />
             <Route path="/store" element={<Guard roles={["admin", "teacher"]} required="store.view permission"><StorePage /></Guard>} />
             <Route path="/admin/payroll" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="payroll.manage permission"><PayrollPage /></Guard>} />
             <Route path="/my-payslips" element={<Guard roles={["admin", "teacher"]} required="payroll.view_self permission"><MyPayslipsPage /></Guard>} />

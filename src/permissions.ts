@@ -59,6 +59,8 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "expenses.manage", name: "Manage expenses", description: "Record, edit and void school expenses.", category: "Expenses" },
   { id: "purchase_slips.view", name: "View purchase slips", description: "See and reprint saved purchase slips.", category: "Purchase slips" },
   { id: "purchase_slips.manage", name: "Manage purchase slips", description: "Create, print and void purchase slips for materials bought on behalf of staff.", category: "Purchase slips" },
+  { id: "purchase_books.view", name: "View purchase book entries", description: "See and reprint saved purchase book entries.", category: "Purchase book" },
+  { id: "purchase_books.manage", name: "Manage purchase book entries", description: "Create, print and void purchase book entries for materials bought on behalf of staff.", category: "Purchase book" },
   { id: "store.view", name: "View the store", description: "See store items and your own borrowings.", category: "Store" },
   { id: "store.request", name: "Request store items", description: "Ask to borrow school materials from the store.", category: "Store" },
   { id: "store.manage", name: "Manage the store", description: "Add items, approve requests, hand out items, receive returns, see all borrowings.", category: "Store" },

@@ -13,6 +13,7 @@ import { describeSyncErrors, fmtYear, getClass, getSection, getYear, sectionLabe
 import { pushAudit } from "../rbac";
 import { Btn, Chip, Field, Modal, Panel, SchoolLogo, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
 import { getDownloadDataUrl, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
+import { effectiveImageType } from "../lib/imageCompress";
 import { hasPermission } from "../rbac";
 import { saveStudent, createUserAccount, useUsers } from "../lib/api";
 import { deleteUserAccount } from "../lib/backend";
@@ -118,7 +119,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
 
   const pickPhoto = async (file?: File) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (!/^image\//.test(effectiveImageType(file)) && !/\.(heic|heif)$/i.test(file.name)) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
 
     if (!isStorageConfigured) {
       // Offline/demo mode: no R2 behind this, keep the old inline behavior.

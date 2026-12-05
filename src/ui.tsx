@@ -129,7 +129,34 @@ export function TextInput({ fieldSize = "md", className, placeholder, ...rest }:
       />
     );
   }
+  if (ty === "number") return <NumberInput {...rest} cls={cls} placeholder={placeholder ? t(placeholder) : "0"} />;
   return <input {...rest} className={cls} placeholder={placeholder ? t(placeholder) : placeholder} />;
+}
+/**
+ * Every number field in the app: a plain text box with a number keypad. No spinner arrows, no
+ * wheel/arrow-key stepping, letters are ignored, and a zero shows as an empty box (its placeholder)
+ * while you are not typing in it — the same feel as the mark entry cells.
+ */
+function NumberInput({ cls, value, onChange, onFocus, onBlur, type: _type, step: _step, ...rest }: InputHTMLAttributes<HTMLInputElement> & { cls: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const raw = value == null ? "" : String(value);
+  const shown = draft ?? (raw === "0" ? "" : raw);
+  const allowNeg = rest.min == null || Number(rest.min) < 0;
+  const ok = allowNeg ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/;
+  return (
+    <input
+      {...rest} type="text" inputMode="decimal" autoComplete="off" className={cls} value={shown}
+      onFocus={(e) => { setDraft(raw === "0" ? "" : raw); onFocus?.(e); }}
+      onBlur={(e) => { setDraft(null); onBlur?.(e); }}
+      onChange={(e) => {
+        const v = e.target.value.replace(",", ".");
+        if (!ok.test(v)) return;
+        setDraft(v);
+        if (v !== e.target.value) e.target.value = v;
+        onChange?.(e);
+      }}
+    />
+  );
 }
 export function TextArea({ className, placeholder, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const { t } = useTx();

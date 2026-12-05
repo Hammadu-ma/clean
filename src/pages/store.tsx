@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, ArrowRightLeft, Boxes, Check, ClipboardList, History, Inbox, MapPin, Package, PackageCheck, PackagePlus,
-  PackageX, Pencil, Plus, Search, Send, Undo2, Users, X,
+  ArrowRightLeft, Boxes, Check, CheckCheck, ClipboardList, History, Inbox, MapPin, MoreHorizontal, PackageCheck, PackagePlus,
+  Pencil, Plus, Printer, Search, Send, Undo2, Users, X,
 } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Stat, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
@@ -72,6 +72,46 @@ function loanChip(l: Loan) {
   return <Chip tone="steel">Cancelled</Chip>;
 }
 
+/** Small "⋯" menu for the less-used actions on a row. */
+function RowMenu({ items }: { items: { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <div className="relative">
+      <Btn size="sm" variant="soft" aria-label="More actions" onClick={() => setOpen((v) => !v)}><MoreHorizontal className="h-4 w-4" /></Btn>
+      {open && (<>
+        <button aria-label="Close menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+        <div role="menu" className="anim-pop absolute right-0 top-full z-50 mt-1.5 w-44 rounded-xl border border-mist bg-card p-1.5 shadow-2xl">
+          {items.map((it) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
+              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold hover:bg-paper ${it.danger ? "text-rust-700 dark:text-ember-300" : "text-ink"}`}>
+              {it.icon && <span className="text-soft">{it.icon}</span>}{it.label}
+            </button>
+          ))}
+        </div>
+      </>)}
+    </div>
+  );
+}
+
+/** Printable count sheet: every active item with its expected numbers and blank columns to fill in. */
+function printStockSheet(items: StoreItem[]) {
+  const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  const rows = [...items].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((it) =>
+    `<tr><td>${esc(it.name)}</td><td>${esc(it.category)}</td><td>${esc(it.location ?? "")}</td><td>${it.kind === "returnable" ? "Returnable" : "Consumable"}</td>
+     <td class="n">${it.qty_total}</td><td class="n">${it.kind === "returnable" ? it.qty_out : "—"}</td><td class="n">${it.kind === "returnable" ? it.qty_available : it.qty_total}</td><td></td><td></td></tr>`).join("");
+  const w = window.open("", "_blank", "width=1000,height=800");
+  if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Store count sheet</title><style>
+    body{font:12px system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}th{background:#f1f1f1}
+    td.n{text-align:right}td:nth-child(8),td:nth-child(9){min-width:70px}</style></head><body>
+    <h1>Store count sheet</h1><p>Printed ${new Date().toLocaleDateString()} · ${items.length} items</p>
+    <table><thead><tr><th>Item</th><th>Category</th><th>Location</th><th>Type</th><th>Total</th><th>Out</th><th>Should be on shelf</th><th>Counted</th><th>Note</th></tr></thead>
+    <tbody>${rows}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);
+  w.document.close();
+}
+
 /* ------------------------------------------------------------------- page */
 type TabId = "items" | "requests" | "out" | "borrowers" | "mine" | "history";
 
@@ -115,6 +155,11 @@ export function StorePage() {
   const [page, setPage] = useState(0);
   const [outcome, setOutcome] = useState<"" | Outcome>("");
   const [period, setPeriod] = useState("");
+  const [onlyLow, setOnlyLow] = useState(false);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [approvingAll, setApprovingAll] = useState(false);
+  const { toast } = useApp();
+  const refresh = useRefresh();
   const nav = useNavigate();
   const confirm = useConfirm();
   const q = useDebounced(search);
@@ -166,7 +211,33 @@ export function StorePage() {
         { id: "items", label: "Items", icon: <Boxes className="h-3.5 w-3.5" /> },
         { id: "mine", label: s?.mine_overdue ? `My borrowings (${s.mine_overdue} overdue)` : "My borrowings", icon: <ClipboardList className="h-3.5 w-3.5" /> },
       ];
-  const go = (t: TabId) => { setTab(t); setPage(0); setSearch(""); };
+  const go = (t: TabId, f?: "low" | "overdue") => { setTab(t); setPage(0); setSearch(""); setOnlyLow(f === "low"); setOnlyOverdue(f === "overdue"); };
+  const isLow = (it: StoreItem) => it.active && it.low_stock_level > 0 && it.qty_available <= it.low_stock_level;
+  const shownItems = (items.data ?? []).filter((it) => !onlyLow || isLow(it));
+  const shownLoans = (loans.data ?? []).filter((l) => !onlyOverdue || l.overdue);
+  const approveAll = async () => {
+    const pend = shownLoans.filter((l) => l.status === "requested");
+    const ok = await confirm({ title: `Approve all ${pend.length} requests?`, body: "Each item is handed over to the person who asked for it. Requests for items that are no longer available will be skipped.", confirmLabel: "Approve all" });
+    if (!ok) return;
+    setApprovingAll(true);
+    let done = 0, failed = 0;
+    for (const l of pend) {
+      try { await callRpc("decide_store_request", { p_id: l.id, p_approve: true }); done++; } catch { failed++; }
+    }
+    setApprovingAll(false);
+    refresh();
+    toast(failed ? `${done} approved · ${failed} could not be approved` : `${done} approved — items handed over`, failed ? "warn" : undefined);
+  };
+  const attention: { label: string; tone: string; onClick: () => void }[] = canManage
+    ? [
+        n(s?.overdue) > 0 && { label: `${n(s?.overdue)} overdue`, tone: "text-rust-700 dark:text-ember-300", onClick: () => go("out", "overdue") },
+        n(s?.pending) > 0 && { label: `${n(s?.pending)} waiting for approval`, tone: "text-gold-700 dark:text-gold-300", onClick: () => go("requests") },
+        n(s?.low_stock) > 0 && { label: `${n(s?.low_stock)} running low`, tone: "text-gold-700 dark:text-gold-300", onClick: () => go("items", "low") },
+      ].filter(Boolean) as { label: string; tone: string; onClick: () => void }[]
+    : [
+        n(s?.mine_overdue) > 0 && { label: `${n(s?.mine_overdue)} overdue — please return`, tone: "text-rust-700 dark:text-ember-300", onClick: () => go("mine") },
+        n(s?.mine_pending) > 0 && { label: `${n(s?.mine_pending)} waiting for approval`, tone: "text-gold-700 dark:text-gold-300", onClick: () => go("mine") },
+      ].filter(Boolean) as { label: string; tone: string; onClick: () => void }[];
 
   const onArchive = async (it: StoreItem) => {
     const ok = await confirm({
@@ -179,26 +250,26 @@ export function StorePage() {
   return (
     <div>
       <PageHead kicker="Resources" title="School store" sub="Borrow school materials and bring them back. Consumables like markers are handed out and not returned.">
+        {canManage && <Btn variant="soft" disabled={!allItems.data?.length} onClick={() => printStockSheet(allItems.data ?? [])}><Printer className="h-4 w-4" /> Count sheet</Btn>}
         {canManage && <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn>}
       </PageHead>
 
-      {canManage ? (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
-          <Stat relaxed label="Items" value={n(s?.items)} icon={<Package className="h-5 w-5" />} onClick={() => go("items")} />
-          <Stat relaxed label="Out now" value={n(s?.out_units)} sub={s ? `${n(s.borrowers)} people` : undefined} tone="steel" icon={<ArrowRightLeft className="h-5 w-5" />} onClick={() => go("out")} />
-          <Stat relaxed label="Overdue" value={n(s?.overdue)} tone={n(s?.overdue) > 0 ? "rust" : "pine"} icon={<AlertTriangle className="h-5 w-5" />} onClick={() => go("out")} />
-          <Stat relaxed label="Pending requests" value={n(s?.pending)} tone="gold" icon={<Inbox className="h-5 w-5" />} onClick={() => go("requests")} />
-          <Stat relaxed label="Low stock" value={n(s?.low_stock)} tone={n(s?.low_stock) > 0 ? "gold" : "pine"} icon={<PackageX className="h-5 w-5" />} onClick={() => go("items")} />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-          <Stat relaxed label="I have borrowed" value={n(s?.mine_out)} icon={<PackageCheck className="h-5 w-5" />} onClick={() => go("mine")} />
-          <Stat relaxed label="Overdue" value={n(s?.mine_overdue)} tone={n(s?.mine_overdue) > 0 ? "rust" : "pine"} icon={<AlertTriangle className="h-5 w-5" />} onClick={() => go("mine")} />
-          <Stat relaxed label="Waiting for approval" value={n(s?.mine_pending)} tone="gold" icon={<Inbox className="h-5 w-5" />} onClick={() => go("mine")} />
-        </div>
+      {s && (
+        <p className="mb-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-soft">
+          {canManage
+            ? <span>{n(s.items)} items · {n(s.out_units)} out with {n(s.borrowers)} people</span>
+            : <span>You have {n(s.mine_out)} borrowed</span>}
+          {attention.map((a) => (
+            <span key={a.label} className="inline-flex items-center gap-1.5">
+              <span aria-hidden>·</span>
+              <button type="button" onClick={a.onClick} className={`cursor-pointer font-semibold underline-offset-2 hover:underline ${a.tone}`}>{a.label}</button>
+            </span>
+          ))}
+          {!attention.length && <span className="inline-flex items-center gap-1.5"><span aria-hidden>·</span><span className="font-semibold text-pine-700 dark:text-mint-200">Nothing needs attention</span></span>}
+        </p>
       )}
 
-      <div className="mb-3 mt-4"><Tabs tabs={tabs} active={tab} onChange={(id) => go(id as TabId)} /></div>
+      <div className="mb-3"><Tabs tabs={tabs} active={tab} onChange={(id) => go(id as TabId)} /></div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
@@ -211,6 +282,9 @@ export function StorePage() {
               <option value="">All categories</option>
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </Select>
+            <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-soft">
+              <input type="checkbox" className="h-4 w-4 cursor-pointer accent-pine-700" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Running low
+            </label>
             {canManage && (
               <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-soft">
                 <input type="checkbox" className="h-4 w-4 cursor-pointer accent-pine-700" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
@@ -218,57 +292,71 @@ export function StorePage() {
             )}
           </>
         )}
+        {tab === "out" && (
+          <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-soft">
+            <input type="checkbox" className="h-4 w-4 cursor-pointer accent-pine-700" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} /> Overdue only
+          </label>
+        )}
+        {tab === "requests" && canManage && shownLoans.some((l) => l.status === "requested") && (
+          <Btn variant="gold" busy={approvingAll} onClick={approveAll}><CheckCheck className="h-4 w-4" /> Approve all</Btn>
+        )}
       </div>
 
       {/* ------------------------------------------------------------ items */}
       {tab === "items" && (
         items.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
-        : !items.data?.length ? (
+        : !shownItems.length ? (
           <Panel>
-            <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category ? "No items match" : "The store is empty"}
-              body={q || category ? "Try a different search or category." : canManage ? "Add the first item to start tracking school materials." : "No items have been added to the store yet."}
-              action={canManage && !q && !category ? <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn> : undefined} />
+            <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category || onlyLow ? "No items match" : "The store is empty"}
+              body={onlyLow ? "Nothing is running low." : q || category ? "Try a different search or category." : canManage ? "Add the first item to start tracking school materials." : "No items have been added to the store yet."}
+              action={canManage && !q && !category && !onlyLow ? <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn> : undefined} />
           </Panel>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {items.data.map((it) => {
-              const low = it.low_stock_level > 0 && it.qty_available <= it.low_stock_level;
-              const none = it.qty_available <= 0;
-              return (
-                <Panel key={it.id} className={`anim-rise flex min-w-0 flex-col gap-2.5 p-4 ${it.active ? "" : "opacity-60"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words text-[14.5px] font-bold leading-snug text-ink">{it.name}</p>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-soft">
+          <Panel className="anim-rise">
+            <ul className="divide-y divide-mist/70">
+              {shownItems.map((it) => {
+                const low = isLow(it);
+                const none = it.qty_available <= 0;
+                const more = canManage ? [
+                  ...(it.active ? [{ label: "Add stock", icon: <PackagePlus className="h-4 w-4" />, onClick: () => setReceiveFor(it) }] : []),
+                  { label: "History", icon: <History className="h-4 w-4" />, onClick: () => setHistoryFor(it) },
+                  { label: "Edit", icon: <Pencil className="h-4 w-4" />, onClick: () => setItemModal(it) },
+                  ...(it.active && canRequest ? [{ label: "Request for me", icon: <Send className="h-4 w-4" />, onClick: () => setRequestFor(it) }] : []),
+                  it.active
+                    ? { label: "Archive", icon: <X className="h-4 w-4" />, onClick: () => onArchive(it), danger: true }
+                    : { label: "Restore", icon: <Undo2 className="h-4 w-4" />, onClick: () => archive.mutate({ id: it.id, active: true }) },
+                ] : [];
+                return (
+                  <li key={it.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5 ${it.active ? "" : "opacity-60"}`}>
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="break-words text-[14px] font-bold leading-snug text-ink">
+                        {it.name}
+                        {it.kind === "consumable" && <span className="ml-2 align-middle text-[11px] font-semibold text-gold-700 dark:text-gold-300">Consumable</span>}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-soft">
                         <span>{it.category}</span>
                         {it.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{it.location}</span>}
+                        {it.notes && <span className="truncate">· {it.notes}</span>}
                       </p>
                     </div>
-                    <Chip tone={it.kind === "returnable" ? "steel" : "gold"}>{it.kind === "returnable" ? "Returnable" : "Consumable"}</Chip>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Chip tone={none ? "rust" : low ? "gold" : "pine"}>
-                      {it.kind === "returnable" ? `${it.qty_available} of ${it.qty_total} available` : `${it.qty_total} in stock`}
-                    </Chip>
-                    {it.kind === "returnable" && it.qty_out > 0 && <span className="text-[12px] text-soft">{it.qty_out} out</span>}
-                    {!it.active && <Chip tone="steel">Archived</Chip>}
-                    {it.active && low && !none && <span className="text-[12px] font-semibold text-gold-700 dark:text-gold-300">Running low</span>}
-                  </div>
-                  {it.notes && <p className="break-words text-[12.5px] text-soft">{it.notes}</p>}
-                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                    {it.active && canRequest && <Btn size="sm" disabled={none} onClick={() => setRequestFor(it)}><Send className="h-3.5 w-3.5" /> {none ? "Unavailable" : "Request"}</Btn>}
-                    {it.active && canManage && <Btn size="sm" variant="outline" disabled={none} onClick={() => setIssueFor(it)}><ArrowRightLeft className="h-3.5 w-3.5" /> Hand out</Btn>}
-                    {it.active && canManage && <Btn size="sm" variant="soft" onClick={() => setReceiveFor(it)}><PackagePlus className="h-3.5 w-3.5" /> Stock</Btn>}
-                    {canManage && <Btn size="sm" variant="soft" onClick={() => setHistoryFor(it)}><History className="h-3.5 w-3.5" /> History</Btn>}
-                    {canManage && <Btn size="sm" variant="soft" onClick={() => setItemModal(it)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
-                    {canManage && (it.active
-                      ? <Btn size="sm" variant="soft" onClick={() => onArchive(it)}>Archive</Btn>
-                      : <Btn size="sm" variant="soft" onClick={() => archive.mutate({ id: it.id, active: true })}><Undo2 className="h-3.5 w-3.5" /> Restore</Btn>)}
-                  </div>
-                </Panel>
-              );
-            })}
-          </div>
+                    <div className="flex w-full items-center gap-2 sm:w-52">
+                      <Chip tone={none ? "rust" : low ? "gold" : "pine"}>
+                        {it.kind === "returnable" ? `${it.qty_available} of ${it.qty_total}` : `${it.qty_total} left`}
+                      </Chip>
+                      <span className="text-[12px] text-soft">
+                        {!it.active ? "Archived" : none ? "None available" : low ? "Running low" : it.kind === "returnable" && it.qty_out > 0 ? `${it.qty_out} out` : ""}
+                      </span>
+                    </div>
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {it.active && canManage && <Btn size="sm" variant="outline" disabled={none} onClick={() => setIssueFor(it)}><ArrowRightLeft className="h-3.5 w-3.5" /> Hand out</Btn>}
+                      {it.active && !canManage && canRequest && <Btn size="sm" disabled={none} onClick={() => setRequestFor(it)}><Send className="h-3.5 w-3.5" /> {none ? "Unavailable" : "Request"}</Btn>}
+                      <RowMenu items={more} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
         )
       )}
 
@@ -317,49 +405,53 @@ export function StorePage() {
       {/* ------------------------------------------------------------ loans */}
       {loanTab && (
         loans.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
-        : !loans.data?.length ? (
+        : !shownLoans.length ? (
           <Panel>
             <EmptyState icon={<PackageCheck className="h-5 w-5" />}
-              title={tab === "requests" ? "No pending requests" : tab === "out" ? "Nothing is out right now" : tab === "mine" ? "You haven't borrowed anything" : "No history yet"}
-              body={tab === "requests" ? "New requests from staff will appear here." : tab === "out" ? "Items that are handed out and not yet returned show here." : tab === "mine" ? "Open the Items tab and request what you need." : "Returned, declined and cancelled borrowings are listed here."} />
+              title={onlyOverdue ? "Nothing is overdue" : tab === "requests" ? "No pending requests" : tab === "out" ? "Nothing is out right now" : "You haven't borrowed anything"}
+              body={onlyOverdue ? "Everything that is out is still within its due date." : tab === "requests" ? "New requests from staff will appear here." : tab === "out" ? "Items that are handed out and not yet returned show here." : "Open the Items tab and request what you need."} />
           </Panel>
         ) : (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {loans.data.map((l) => (
-              <Panel key={l.id} className={`anim-rise flex min-w-0 flex-col gap-2 p-4 ${l.overdue ? "border-rust-300" : ""}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 break-words text-[14.5px] font-bold leading-snug text-ink">{l.qty} × {l.item_name}</p>
+          <Panel className="anim-rise">
+            <ul className="divide-y divide-mist/70">
+              {shownLoans.map((l) => (
+                <li key={l.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5 ${l.overdue ? "bg-rust-50/60" : ""}`}>
+                  <div className="min-w-0 flex-1 basis-64">
+                    <p className="break-words text-[14px] font-bold leading-snug text-ink">
+                      {l.qty} × {l.item_name}
+                      {tab !== "mine" && (
+                        <span className="font-normal text-soft"> · {canManage
+                          ? <button type="button" onClick={() => openBorrower(l.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 hover:underline dark:hover:text-mint-200">{l.borrower_name}</button>
+                          : <b className="font-semibold text-ink">{l.borrower_name}</b>}</span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-soft">
+                      {l.purpose && <span className="break-words">{l.purpose}</span>}
+                      <span>Requested {day(l.requested_at)}</span>
+                      {l.status === "issued" && !l.consumed && <span className={l.overdue ? "font-semibold text-rust-700 dark:text-ember-300" : ""}>Due {day(l.due_date)}</span>}
+                      {l.returned_at && <span>Returned {day(l.returned_at)}</span>}
+                      {(l.return_note || l.decision_note) && <span className="break-words italic">“{l.return_note || l.decision_note}”</span>}
+                    </p>
+                  </div>
                   <span className="shrink-0">{loanChip(l)}</span>
-                </div>
-                <p className="break-words text-[12.5px] text-soft">
-                  {tab !== "mine" && (canManage
-                    ? <button type="button" onClick={() => openBorrower(l.borrower_id)} className="cursor-pointer font-semibold text-ink underline-offset-2 hover:text-pine-700 dark:hover:text-mint-200 hover:underline">{l.borrower_name}</button>
-                    : <b className="font-semibold text-ink">{l.borrower_name}</b>)}
-                  {tab !== "mine" && l.purpose ? " · " : ""}{l.purpose}
-                </p>
-                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-soft">
-                  <span>Requested {day(l.requested_at)}</span>
-                  {l.status === "issued" && !l.consumed && <span className={l.overdue ? "font-semibold text-rust-700 dark:text-ember-300" : ""}>Due {day(l.due_date)}</span>}
-                  {l.returned_at && <span>Returned {day(l.returned_at)}</span>}
-                </p>
-                {(l.return_note || l.decision_note) && <p className="break-words rounded-lg bg-paper px-3 py-2 text-[12.5px] text-soft">{l.return_note || l.decision_note}</p>}
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                  {l.status === "requested" && canManage && tab !== "mine" && (
-                    <>
-                      <Btn variant="gold" size="sm" onClick={() => approve.mutate(l.id)} busy={approve.isPending}><Check className="h-3.5 w-3.5" /> Approve &amp; hand over</Btn>
-                      <Btn size="sm" variant="outline" onClick={() => setDeclineFor(l)}><X className="h-3.5 w-3.5" /> Decline</Btn>
-                    </>
-                  )}
-                  {l.status === "requested" && (tab === "mine" || l.borrower_id === currentUser?.id) && (
-                    <Btn size="sm" variant="soft" onClick={() => cancel.mutate(l.id)}>Cancel request</Btn>
-                  )}
-                  {l.status === "issued" && !l.consumed && canManage && tab !== "mine" && (
-                    <Btn variant="gold" size="sm" onClick={() => setReturnFor(l)}><Undo2 className="h-3.5 w-3.5" /> Receive return</Btn>
-                  )}
-                </div>
-              </Panel>
-            ))}
-          </div>
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {l.status === "requested" && canManage && tab !== "mine" && (
+                      <>
+                        <Btn variant="gold" size="sm" onClick={() => approve.mutate(l.id)} busy={approve.isPending && approve.variables === l.id} disabled={approvingAll}><Check className="h-3.5 w-3.5" /> Approve</Btn>
+                        <Btn size="sm" variant="outline" disabled={approvingAll} onClick={() => setDeclineFor(l)}><X className="h-3.5 w-3.5" /> Decline</Btn>
+                      </>
+                    )}
+                    {l.status === "requested" && (tab === "mine" || l.borrower_id === currentUser?.id) && (
+                      <Btn size="sm" variant="soft" busy={cancel.isPending && cancel.variables === l.id} onClick={() => cancel.mutate(l.id)}>Cancel request</Btn>
+                    )}
+                    {l.status === "issued" && !l.consumed && canManage && tab !== "mine" && (
+                      <Btn variant="gold" size="sm" onClick={() => setReturnFor(l)}><Undo2 className="h-3.5 w-3.5" /> Receive return</Btn>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
         )
       )}
       {loanTab && (page > 0 || (loans.data?.length ?? 0) === 50) && (

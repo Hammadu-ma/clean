@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Check, Copy, Download, Pencil, Plus, Receipt, Trash2, Wallet } from "lucide-react";
+import { Banknote, Check, Copy, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -344,7 +344,8 @@ function RunsTab({ onOpen }: { onOpen: (id: string) => void }) {
 
 /* ------------------------------------------------------------- run detail */
 function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
-  const { toast } = useApp();
+  const { toast, db } = useApp();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const q = useQuery({ queryKey: ["payroll-run", runId], queryFn: () => callRpc<LineRow[]>("get_payroll_run", { p_run_id: runId }) });
@@ -378,6 +379,53 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
     downloadBlob(`payroll-${period}.xlsx`, blob);
   };
 
+  /** Same look as the student list PDF: school header, totals boxes, zebra table. */
+  const exportPdf = async () => {
+    if (pdfBusy || !lines.length) return;
+    setPdfBusy(true);
+    try {
+      const [{ buildTablePdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/tablePdf"), import("../lib/pdfLogo")]);
+      const fmt = (v: unknown) => n(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const dedAll = (l: LineRow) => n(l.deductions) + n(l.extra_deduction);
+      const { doc } = await buildTablePdf(
+        [
+          { key: "name", label: "Staff", w: 40, align: "left", subKey: "role" },
+          { key: "bank", label: "Bank account", w: 38, align: "left", subKey: "account" },
+          { key: "base", label: "Base (ETB)", w: 20, align: "right" },
+          { key: "allow", label: "Allowances (ETB)", w: 22, align: "right" },
+          { key: "ded", label: "Deductions (ETB)", w: 22, align: "right" },
+          { key: "net", label: "Net pay (ETB)", w: 24, align: "right", bold: true },
+        ],
+        lines.map((l) => ({
+          name: l.full_name, role: [l.role, l.note].filter(Boolean).join(" · "),
+          bank: l.bank_name ?? "—", account: l.account_number ?? "No account",
+          base: fmt(l.base_salary), allow: fmt(l.allowances), ded: fmt(dedAll(l)), net: fmt(l.net),
+        })),
+        {
+          totalRow: { name: "Total", role: "", bank: "", account: "", base: fmt(totals.base), allow: fmt(totals.a), ded: fmt(totals.d), net: fmt(totals.net) },
+          stats: [
+            { value: String(lines.length), label: "Staff paid", accent: "gold" },
+            { value: fmt(totals.base + totals.a), label: "Gross (ETB)", accent: "pine" },
+            { value: fmt(totals.d), label: "Deductions (ETB)", accent: "rose" },
+            { value: fmt(totals.net), label: "Net pay (ETB)", accent: "gold" },
+          ],
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "",
+            logo: await loadSchoolLogo(db.settings),
+            title: `Staff Payroll — ${period ? monthLabel(period) : ""}`,
+            subtitle: draft ? "Draft payroll" : "Paid payroll",
+            generatedText: new Date().toISOString().slice(0, 10), pageLabel: "Page", generatedLabel: "Generated", orientation: "landscape",
+          },
+        },
+      );
+      doc.save(`payroll-${period}.pdf`);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   /** Tab-separated list ready to paste into a spreadsheet or banking app. */
   const paymentList = () => lines
     .map((l) => [l.full_name, l.bank_name ?? "", l.account_number ?? "", n(l.net).toFixed(2)].join("\t"))
@@ -406,6 +454,7 @@ function RunModal({ runId, onClose }: { runId: string; onClose: () => void }) {
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
+            <Btn variant="outline" onClick={exportPdf} busy={pdfBusy} disabled={!lines.length}><FileDown className="h-4 w-4" /> PDF</Btn>
             <Btn variant="outline" onClick={exportXlsx} disabled={!lines.length}><Download className="h-4 w-4" /> Export Excel</Btn>
             {lines.length > 0 && <CopyBtn text={paymentList()} what="payment list (name, bank, account, amount)" label="Copy payment list" />}
           </div>

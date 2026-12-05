@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { windowText } from "./feeWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -20,6 +20,9 @@ import {
   checkboxCls,
 } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
+import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
+import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
+import { effectiveImageType } from "../lib/imageCompress";
 import { DeleteWithHistory } from "./deleteWithHistory";
 import { AccessDenied } from "./Auth";
 import { TwoFactorPanel } from "./TwoFactor";
@@ -1692,6 +1695,10 @@ function PayFeeModal({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [scanPhase, setScanPhase] = useState<ScanPhase | null>(null);
+  const [scanDetail, setScanDetail] = useState("");
+  const [found, setFound] = useState<{ amount?: number; reference?: string } | null>(null);
 
   const outstanding = item.amount - item.paid;
   const account = accounts.find((a) => a.id === accountId);
@@ -1728,6 +1735,29 @@ function PayFeeModal({
     setPreviewUrl(
       next ? URL.createObjectURL(next) : null
     );
+    setFound(null);
+    if (next && canReadReceipt(next)) void scan(next);
+  };
+
+  /** Reads the amount + reference off the receipt photo and pre-fills the empty reference (still editable). */
+  const scan = async (f: File) => {
+    setReading(true); setScanPhase("scanning");
+    const t0 = Date.now();
+    let ok = false; let detail = "";
+    try {
+      const r = await readReceipt(f);
+      setFound({ amount: r.amount, reference: r.reference });
+      ok = Boolean(r.amount || r.reference);
+      detail = [r.amount ? `ETB ${r.amount.toLocaleString()}` : "", r.reference ? `ref ${r.reference}` : ""].filter(Boolean).join(" · ");
+      if (r.reference) setReference((cur) => (cur.trim() ? cur : r.reference!));
+    } catch {
+      setFound({});
+    } finally {
+      const rest = 2400 - (Date.now() - t0);   // keep the scan visible for one full laser pass
+      if (rest > 0) await new Promise((res) => setTimeout(res, rest));
+      setReading(false); setScanDetail(detail); setScanPhase(ok ? "success" : "fail");
+      setTimeout(() => setScanPhase(null), ok ? 2200 : 2400);
+    }
   };
 
   const submit = async () => {
@@ -1940,16 +1970,39 @@ function PayFeeModal({
                     className="h-64 w-full rounded-lg"
                   />
                 ) : (
-                  <img
-                    src={previewUrl}
-                    alt="Receipt preview"
-                    className="mx-auto max-h-64 w-full rounded-lg object-contain"
-                  />
+                  <>
+                    <img
+                      src={previewUrl}
+                      alt="Receipt preview"
+                      className="mx-auto max-h-64 w-full rounded-lg object-contain"
+                    />
+                    {scanPhase && <ScanOverlay src={previewUrl} phase={scanPhase} detail={scanDetail} />}
+                  </>
                 )}
                 <p className="mt-1 px-1 text-[10.5px] text-soft">
                   {file.name}
                 </p>
               </div>
+            )}
+            {file && reading && (
+              <p className="mt-1.5 text-[12px] font-semibold text-soft">Reading the receipt…</p>
+            )}
+            {file && !reading && found && (found.amount || found.reference) && (
+              <p className="mt-1.5 rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">
+                Read from the receipt: {found.amount ? <b>ETB {found.amount.toLocaleString()}</b> : "no amount"}
+                {found.reference ? <> · ref <b className="font-mono">{found.reference}</b></> : ""}. Please check it is right.
+                {found.amount && Math.abs(found.amount - outstanding) > 0.001 ? (
+                  <span className="block font-semibold text-rust-700 dark:text-ember-300">
+                    The receipt amount is different from the outstanding amount (ETB {outstanding.toLocaleString()}).
+                  </span>
+                ) : null}
+              </p>
+            )}
+            {file && !reading && found && !found.amount && !found.reference && (
+              <p className="mt-1.5 text-[12px] text-soft">Couldn't read this photo — please type the reference above.</p>
+            )}
+            {file && !canReadReceipt(file) && (
+              <p className="mt-1.5 text-[12px] text-soft">PDF receipts can't be read automatically — please type the reference.</p>
             )}
           </Field>
         </div>
@@ -2494,6 +2547,52 @@ export function TeachersPage() {
   const navTeacher = useNavigate();
   const [staffFilter, setStaffFilter] = useState<"all" | "teaching" | "other">("all");
   const [staffQ, setStaffQ] = useState("");
+  const [staffPdfBusy, setStaffPdfBusy] = useState(false);
+  // The staff table is built inside the JSX below; it parks the currently filtered rows here for the PDF button.
+  const staffShownRef = useRef<{ name: string; roleLabel: string; sub: string; email: string; phone: string; teaching: boolean; active: boolean | null; sections: number; subjects: number }[]>([]);
+  const exportStaffPdf = async () => {
+    if (staffPdfBusy) return;
+    const list = staffShownRef.current;
+    if (!list.length) { toast("There is no staff to export.", "warn"); return; }
+    setStaffPdfBusy(true);
+    try {
+      const [{ buildTablePdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/tablePdf"), import("../lib/pdfLogo")]);
+      const yearName = db.years.find((y) => y.id === yearId)?.name ?? "";
+      const scope = [staffFilter === "teaching" ? "Teaching" : staffFilter === "other" ? "Non-teaching" : "All staff", staffQ.trim() ? `Search "${staffQ.trim()}"` : ""].filter(Boolean).join("  |  ");
+      const { doc } = await buildTablePdf(
+        [
+          { key: "name", label: "Staff", w: 38, align: "left", bold: true, subKey: "role" },
+          { key: "phone", label: "Phone", w: 22 },
+          { key: "email", label: "Email", w: 36, align: "left" },
+          { key: "load", label: "Teaching load", w: 24 },
+          { key: "status", label: "Status", w: 16 },
+        ],
+        list.map((r) => ({
+          name: r.name, role: r.roleLabel || r.sub, phone: r.phone || "—", email: r.email || "—",
+          load: r.teaching ? `${r.sections} sec · ${r.subjects} subj` : "—",
+          status: r.active === null ? "No login" : r.active ? "Active" : "Disabled",
+        })),
+        {
+          stats: [
+            { value: String(list.length), label: "Staff", accent: "gold" },
+            { value: String(list.filter((r) => r.teaching).length), label: "Teaching", accent: "pine" },
+            { value: String(list.filter((r) => !r.teaching).length), label: "Non-teaching", accent: "rose" },
+          ],
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "",
+            logo: await loadSchoolLogo(db.settings),
+            title: "Staff List", subtitle: `${scope}  |  AY ${yearName}`,
+            generatedText: fmtDate(new Date().toISOString().slice(0, 10)), pageLabel: "Page", generatedLabel: "Generated",
+          },
+        },
+      );
+      doc.save(`staff-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setStaffPdfBusy(false);
+    }
+  };
   const staffDirT = useStaffDirectory();
 
   const [editT, setEditT] = useState<{
@@ -2537,7 +2636,7 @@ export function TeachersPage() {
     await qcStaff.invalidateQueries({ queryKey: ["staff-directory"] });
   };
   const pickStaffPhoto = async (file: File) => {
-    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (!/^image\//.test(effectiveImageType(file)) && !/\.(heic|heif)$/i.test(file.name)) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
     if (file.size > 15 * 1024 * 1024) { toast("That image is too large — choose one under 15 MB.", "warn"); return; }
     if (editAcctId) {
       if (!isStorageConfigured) { toast("Photo upload needs file storage to be connected.", "warn"); return; }
@@ -2695,6 +2794,7 @@ export function TeachersPage() {
         title="Staff"
         sub="Everyone who works at the school — teachers and non-teaching staff."
       >
+        <Btn variant="soft" onClick={exportStaffPdf} busy={staffPdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
         {hasPermission(db, currentUser, "users.manage") && (
           <Btn variant="soft" onClick={() => setCardsOpen(true)}>
             <CreditCard className="h-4 w-4" />
@@ -2760,6 +2860,7 @@ export function TeachersPage() {
           const shown = rows.filter((r) =>
             (staffFilter === "all" || (staffFilter === "teaching" ? r.teaching : !r.teaching)) &&
             (!q || `${r.name} ${r.sub} ${r.email} ${r.phone} ${r.roleLabel}`.toLowerCase().includes(q)));
+          staffShownRef.current = shown;
           return (
             <Panel className="anim-rise overflow-hidden">
               <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
@@ -3217,13 +3318,14 @@ const familyPath = (key: string) => `/admin/families/${encodeURIComponent(key)}`
 const FAMILY_PAGE_SIZE = 50;
 
 export function FamiliesPage() {
-  const { db, currentUser } = useApp();
+  const { db, currentUser, yearId, toast } = useApp();
   const navigate = useNavigate();
   const loaded = usePeopleGroup();
   const [q, setQ] = useState("");
   const [classId, setClassId] = useState("");
   const [login, setLogin] = useState<"all" | "with" | "without">("all");
   const [page, setPage] = useState(0);
+  const [famPdfBusy, setFamPdfBusy] = useState(false);
   const families = useMemo(() => buildFamilies(db), [db.students, db.users]);
 
   if (!hasPermission(db, currentUser, "families.view")) {
@@ -3253,13 +3355,64 @@ export function FamiliesPage() {
   const shown = rows.slice(safePage * FAMILY_PAGE_SIZE, (safePage + 1) * FAMILY_PAGE_SIZE);
   const withLogin = families.filter((f) => f.account).length;
 
+  /* PDF of every family matching the current search / grade / login filter (not just the visible page). */
+  const exportFamiliesPdf = async () => {
+    if (famPdfBusy) return;
+    setFamPdfBusy(true);
+    try {
+      const [{ buildTablePdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/tablePdf"), import("../lib/pdfLogo")]);
+      if (rows.length === 0) { toast("There are no families to export.", "warn"); return; }
+      const yearName = db.years.find((y) => y.id === yearId)?.name ?? "";
+      const cl = getClass(db, classId);
+      const scope = [cl ? cl.name : "All grades", login === "with" ? "With login" : login === "without" ? "No login yet" : "", q.trim() ? `Search "${q.trim()}"` : ""].filter(Boolean).join("  |  ");
+      const childLine = (c: Student) => {
+        const ce = getClass(db, c.enrollment?.classId);
+        const se = getSection(db, c.enrollment?.classId, c.enrollment?.sectionId);
+        return `${fullName(c)}${ce ? ` (${se ? `${ce.name} - ${se.name}` : ce.name})` : ""}`;
+      };
+      const kids = rows.reduce((t, f) => t + f.children.length, 0);
+      const { doc } = await buildTablePdf(
+        [
+          { key: "name", label: "Guardian", w: 34, align: "left", bold: true, subKey: "relation" },
+          { key: "phone", label: "Phone", w: 22 },
+          { key: "children", label: "Children", w: 64, align: "left", wrap: 3 },
+          { key: "login", label: "Login", w: 12 },
+        ],
+        rows.map((f) => ({
+          name: f.name, relation: f.relation || (f.mother ? `Mother: ${f.mother}` : ""),
+          phone: f.phone || "—", children: f.children.map(childLine).join("; ") || "—", login: f.account ? "Yes" : "No",
+        })),
+        {
+          stats: [
+            { value: String(rows.length), label: "Families", accent: "gold" },
+            { value: String(kids), label: "Children", accent: "pine" },
+            { value: String(rows.filter((f) => f.account).length), label: "With login", accent: "rose" },
+          ],
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "",
+            logo: await loadSchoolLogo(db.settings),
+            title: "Family List", subtitle: `${scope}  |  AY ${yearName}`,
+            generatedText: fmtDate(new Date().toISOString().slice(0, 10)), pageLabel: "Page", generatedLabel: "Generated",
+          },
+        },
+      );
+      doc.save(`families-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setFamPdfBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead
         kicker="People"
         title="Families"
         sub={`${families.length} guardian${families.length === 1 ? "" : "s"} from student records · ${withLogin} with a login. Open one to edit details or add a login.`}
-      />
+      >
+        <Btn variant="soft" onClick={exportFamiliesPdf} busy={famPdfBusy} disabled={rows.length === 0}><FileDown className="h-4 w-4" /> PDF</Btn>
+      </PageHead>
       <Panel className="anim-rise overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
           <div className="relative min-w-[200px] flex-1">
@@ -3817,7 +3970,7 @@ export function UsersPage() {
   };
 
   const uploadStaffPhoto = async (userId: string, file: File) => {
-    if (!file.type.startsWith("image/")) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
+    if (!/^image\//.test(effectiveImageType(file)) && !/\.(heic|heif)$/i.test(file.name)) { toast("Choose an image file (JPG/PNG).", "warn"); return; }
     if (!isStorageConfigured) { toast("Photo upload needs file storage to be connected.", "warn"); return; }
     setPhotoBusy(true);
     try {

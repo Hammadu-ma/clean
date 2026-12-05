@@ -37,6 +37,10 @@ export interface LibTx {
   staffId?: string | null;
   studentName: string;
   kind: LibKind;
+  payMode?: "cash" | "loan" | null;
+  /** For purchases charged to Fees: whether that fee is fully paid, and what is still owed. */
+  feePaid?: boolean;
+  feeBalance?: number | null;
   status: LibStatus;
   qty: number;
   unitPrice: number;
@@ -49,6 +53,16 @@ export interface LibTx {
   createdAt: string;
   decidedAt: string | null;
   returnedAt: string | null;
+  /** Cart orders: lines bought together share an orderId; receipt/bank are set when paid up front. */
+  orderId?: string | null;
+  orderPending?: number | null;
+  orderTotal?: number | null;
+  receiptPath?: string | null;
+  receiptName?: string | null;
+  bankName?: string | null;
+  reference?: string | null;
+  additional?: number;
+  amountPaid?: number | null;
 }
 
 export interface LibSummary {
@@ -168,12 +182,29 @@ export function useLibraryActions() {
   return {
     saveBook: async (payload: Record<string, unknown>) => { const r = await write<{ id: string }>("library_save_book", { p_payload: payload }); refresh(); return r; },
     deleteBook: async (id: string) => { const r = await write<{ deleted?: boolean; archived?: boolean }>("library_delete_book", { p_book_id: id }); refresh(); return r; },
-    request: async (a: { bookId: string; studentId: string; kind: "borrow" | "purchase"; qty: number; note?: string }) => {
-      const r = await write("library_request", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_note: a.note ?? null }); refresh(); return r;
+    request: async (a: { bookId: string; studentId: string; kind: "borrow" | "purchase"; qty: number; note?: string; payMode?: "cash" | "loan" }) => {
+      const r = await write("library_request", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_note: a.note ?? null, p_pay_mode: a.payMode ?? "cash" }); refresh(); return r;
+    },
+    /** Guardian cart checkout for ONE student: pay now (cash = bank transfer + receipt) or loan. Stays pending until approved. */
+    checkout: async (a: { studentId: string; payMode: "cash" | "loan"; items: { bookId: string; qty: number }[]; note?: string; bankAccountId?: string; bankName?: string; reference?: string; receiptPath?: string; receiptName?: string; amountPaid?: number }) => {
+      const r = await write<{ orderId: string; lines: number; total: number }>("library_checkout_paid", {
+        p_student_id: a.studentId, p_pay_mode: a.payMode, p_payload: { items: a.items }, p_note: a.note ?? null,
+        p_bank_account_id: a.bankAccountId ?? null, p_bank_name: a.bankName ?? null, p_reference: a.reference ?? null,
+        p_receipt_path: a.receiptPath ?? null, p_receipt_name: a.receiptName ?? null, p_amount_paid: a.amountPaid ?? null,
+      }); refresh(); return r;
+    },
+    /** Admin cart sale to ONE student: books (+ additional fee each), amount paid now; the rest goes to Fees. */
+    sellMany: async (a: { studentId: string; items: { bookId: string; qty: number; additional?: number }[]; amountPaid: number; note?: string }) => {
+      const r = await write<{ books: number; total: number; paid: number; remaining: number }>("library_sell_many", { p_student_id: a.studentId, p_payload: { items: a.items }, p_amount_paid: a.amountPaid, p_note: a.note ?? null });
+      refresh(true); return r;
+    },
+    /** Approve or decline a whole cart order at once. paid = payment received (receipt checked / cash in hand). */
+    reviewOrder: async (a: { orderId: string; decision: "approve" | "reject"; note?: string; paid?: boolean }) => {
+      const r = await write<{ lines: number }>("library_review_order_paid", { p_order_id: a.orderId, p_decision: a.decision, p_note: a.note ?? null, p_paid: !!a.paid }); refresh(true); return r;
     },
     cancel: async (id: string) => { const r = await write("library_cancel_request", { p_id: id }); refresh(); return r; },
-    review: async (a: { id: string; decision: "approve" | "reject"; note?: string; dueDate?: string | null }) => {
-      const r = await write<{ feeItemId?: string | null }>("library_review", { p_id: a.id, p_decision: a.decision, p_note: a.note ?? null, p_due_date: a.dueDate ?? null }); refresh(true); return r;
+    review: async (a: { id: string; decision: "approve" | "reject"; note?: string; dueDate?: string | null; paid?: boolean }) => {
+      const r = await write<{ feeItemId?: string | null }>("library_review", { p_id: a.id, p_decision: a.decision, p_note: a.note ?? null, p_due_date: a.dueDate ?? null, p_paid: !!a.paid }); refresh(true); return r;
     },
     transfer: async (a: { bookId: string; studentId: string; kind: LibKind; qty: number; dueDate?: string | null; note?: string; paid?: boolean }) => {
       const r = await write<{ copiesAvailable: number }>("library_transfer", { p_book_id: a.bookId, p_student_id: a.studentId, p_kind: a.kind, p_qty: a.qty, p_due_date: a.dueDate ?? null, p_note: a.note ?? null, p_paid: !!a.paid }); refresh(true); return r;
@@ -229,5 +260,13 @@ export function useFeeSourceStats(yearId: string | null | undefined, enabled = t
     queryKey: ["library", "fee-source-stats", yearId ?? ""],
     enabled, staleTime: 20_000, refetchOnWindowFocus: true,
     queryFn: () => rpc<FeeSourceStats>("fee_source_stats", { p_year_id: yearId ?? null }),
+  });
+}
+
+/** Total / paid / remaining of one cart order (for the reviewer). */
+export function useOrderAmounts(orderId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["library", "order-amounts", orderId ?? ""], enabled: enabled && !!orderId, staleTime: 10_000,
+    queryFn: () => rpc<{ total: number; paid: number; remaining: number }>("library_order_amounts", { p_order_id: orderId }),
   });
 }

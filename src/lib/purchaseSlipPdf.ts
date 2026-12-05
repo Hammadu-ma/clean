@@ -15,7 +15,7 @@ import eth600Url from "../assets/fonts/noto-ethiopic-600.ttf?url&no-inline";
  *  for printing, and on a canvas with the same fonts for the on-screen preview.
  *  Page: A5 landscape (half of A4). */
 
-export interface SlipLine { material: string; qty: number; unit_price: number; additional?: number; line_total?: number }
+export interface SlipLine { material: string; qty: number; unit_price: number; additional?: number; line_total?: number; paid?: number }
 export interface SlipData {
   slipNo: string;            // "" for an unsaved (print-only) slip
   date: string;              // YYYY-MM-DD
@@ -24,6 +24,7 @@ export interface SlipData {
   notes: string;
   accountName: string;
   accountNo: string;
+  paymentStatus?: string;    // Purchase book only: Cash Paid / Bank Transfer / Loan
   lines: SlipLine[];
 }
 export interface SlipMeta { schoolName: string; logo: PdfLogo | null }
@@ -61,6 +62,8 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const fmt = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtQty = (v: number) => (Number(v) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const fmtDate = (d: string) => { const [y, m, day] = d.split("-"); return `${day}/${m}/${y}`; };
+/** Paid so far on a line (purchase book only): the stored amount, else everything unless the slip is a loan. */
+export const linePaid = (l: SlipLine, loan: boolean) => r2(Math.min(l.paid ?? (loan ? 0 : lineTotal(l)), lineTotal(l)));
 export const lineTotal = (l: SlipLine) => l.line_total ?? r2(r2((Number(l.qty) || 0) * (Number(l.unit_price) || 0)) + r2(Number(l.additional) || 0));
 
 /* ---------------------------------------------------------------- amount in words */
@@ -180,10 +183,9 @@ class CanvasPen implements Pen {
 }
 
 /* ---------------------------------------------------------------- layout */
-function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
-  const x0 = M, x1 = W - M, cw = x1 - x0;
-
-  /* letterhead */
+/** Pine letterhead band with logo, the three school names and contacts. Returns its height. */
+function drawLetterhead(p: Pen, meta: SlipMeta): number {
+  const x0 = M;
   const headH = 24;
   p.rect(0, 0, W, headH, { fill: PINE });
   p.rect(0, headH, W, 0.8, { fill: GOLD });
@@ -207,6 +209,13 @@ function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
     p.text(c.label, contactX, y, { size: 2.6, weight: 600, color: GOLD_300 });
     p.text(c.text, contactX + 13, y, { size: 2.9, color: "#ffffff", maxW: W - M - contactX - 13 });
   });
+  return headH;
+}
+
+function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
+  const x0 = M, x1 = W - M, cw = x1 - x0;
+
+  const headH = drawLetterhead(p, meta);
 
   /* title, number and date */
   const ty = headH + 7.2;
@@ -228,13 +237,24 @@ function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
   field("Bought by:", s.buyer, x0 + cw * 0.56 + 2, cw * 0.44 - 2);
 
   /* table */
-  const bottomTop = H - M - 33;
+  const bottomTop = H - M - 33 - (s.paymentStatus ? 10.4 : 0);   // room for the Paid + Remaining rows
   const wordsY = bottomTop - 4.2;
   const noteY = wordsY - 4.4;
   const tTop = ny + 6.5;
   const tBottomMax = (s.notes ? noteY : wordsY) - 3.6;
   const headRowH = 6.2;
-  const cols = [
+  const showPaid = !!s.paymentStatus;                 // purchase book slips also show Paid + Remaining
+  const isLoan = /loan/i.test(s.paymentStatus ?? "");
+  const cols = showPaid ? [
+    { label: "NO.", w: 9, align: "center" as const },
+    { label: "DESCRIPTION", w: 0, align: "left" as const },
+    { label: "QTY", w: 13, align: "center" as const },
+    { label: "PRICE", w: 21, align: "right" as const },
+    { label: "ADDITIONAL", w: 20, align: "right" as const },
+    { label: "TOTAL", w: 23, align: "right" as const },
+    { label: "PAID", w: 23, align: "right" as const },
+    { label: "REMAINING", w: 23, align: "right" as const },
+  ] : [
     { label: "NO.", w: 10, align: "center" as const },
     { label: "DESCRIPTION", w: 0, align: "left" as const },
     { label: "QUANTITY", w: 18, align: "center" as const },
@@ -264,6 +284,11 @@ function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
     p.text(fmt(l.unit_price), tx(3), mid, { size: fs, align: "right", maxW: cols[3].w - 4 });
     p.text(add ? fmt(add) : "–", tx(4), mid, { size: fs, align: "right", color: add ? INK : SOFT, maxW: cols[4].w - 4 });
     p.text(fmt(lineTotal(l)), tx(5), mid, { size: fs, weight: 600, align: "right", maxW: cols[5].w - 4 });
+    if (showPaid) {
+      const paid = linePaid(l, isLoan), left = r2(lineTotal(l) - paid);
+      p.text(fmt(paid), tx(6), mid, { size: fs, align: "right", maxW: cols[6].w - 4 });
+      p.text(left > 0 ? fmt(left) : "–", tx(7), mid, { size: fs, weight: left > 0 ? 700 : 400, align: "right", color: left > 0 ? "#b42318" : SOFT, maxW: cols[7].w - 4 });
+    }
   });
   p.rect(x0, tTop, cw, tBottom - tTop, { stroke: RULE, lw: 0.3 });
 
@@ -283,9 +308,12 @@ function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
   const pw = 82, pTop = bottomTop, rh = 5.2;
   const rows: [string, string][] = [
     ["Total quantity", fmtQty(totalQty)],
-    ["Materials", fmt(r2(totalAll - totalAdd))],
     ["Additional payment", fmt(totalAdd)],
   ];
+  if (s.paymentStatus) {
+    const paidAll = r2(s.lines.reduce((a, l) => a + linePaid(l, isLoan), 0));
+    rows.push(["Paid", fmt(paidAll)], ["Remaining", fmt(r2(totalAll - paidAll))], ["Payment status", s.paymentStatus]);
+  }
   p.rect(x0, pTop, pw, rh, { fill: PINE_50 });
   p.text("PAYMENT DESCRIPTION", x0 + 2.5, pTop + rh / 2, { size: 2.6, weight: 700, color: PINE });
   rows.forEach(([k, v], i) => {
@@ -321,6 +349,124 @@ function drawSlip(p: Pen, s: SlipData, meta: SlipMeta) {
     p.line(sx, sigY, sx + w, sigY, INK, 0.2);
     p.text(label, sx, sigY + 2.6, { size: 2.7, weight: 600, maxW: w });
   });
+
+  /* disclaimer, in the bottom margin */
+  p.text("This receipt is for use within the school only.", W / 2, H - 4, { size: 2.6, weight: 600, color: SOFT, align: "center", maxW: cw });
+}
+
+/* ---------------------------------------------------------------- fee receipt (same look as the slip) */
+export interface FeeReceiptPayment { date: string; method: string; bank?: string; reference?: string; amount: number }
+export interface FeeReceiptData {
+  regId: string; studentName: string; feeLabel: string; date: string;
+  billed: number; paid: number; payments: FeeReceiptPayment[];
+}
+
+function drawFeeReceipt(p: Pen, d: FeeReceiptData, meta: SlipMeta) {
+  const x0 = M, x1 = W - M, cw = x1 - x0;
+  const headH = drawLetterhead(p, meta);
+
+  const ty = headH + 7.2;
+  p.text("FEE RECEIPT", x0, ty, { size: 5, weight: 700, color: PINE });
+  p.text("Reg. no.", x1 - 40, ty - 2.3, { size: 2.9, color: SOFT });
+  p.text(d.regId || "–", x1, ty - 2.3, { size: 3.1, weight: 600, align: "right", maxW: 28 });
+  p.text("Date", x1 - 40, ty + 2.4, { size: 2.9, color: SOFT });
+  p.text(fmtDate(d.date), x1, ty + 2.4, { size: 3.1, weight: 600, align: "right" });
+
+  const ny = headH + 16.5;
+  const field = (label: string, value: string, fx: number, fw: number) => {
+    const w = p.text(label, fx, ny, { size: 3.1, weight: 600 });
+    p.text(value, fx + w + 2, ny - 0.2, { size: 3.3, maxW: fw - w - 4 });
+    p.line(fx + w + 1.2, ny + 2.2, fx + fw, ny + 2.2, RULE, 0.18);
+  };
+  field("Student:", d.studentName, x0, cw * 0.56 - 4);
+  field("Fee item:", d.feeLabel, x0 + cw * 0.56 + 2, cw * 0.44 - 2);
+
+  const outstanding = r2(Math.max(0, d.billed - d.paid));
+  const bottomTop = H - M - 33;
+  const wordsY = bottomTop - 4.2;
+  const tTop = ny + 6.5, tBottomMax = wordsY - 3.6, headRowH = 6.2;
+  const cols = [
+    { label: "NO.", w: 10, align: "center" as const },
+    { label: "DATE", w: 24, align: "left" as const },
+    { label: "METHOD", w: 32, align: "left" as const },
+    { label: "BANK", w: 34, align: "left" as const },
+    { label: "REFERENCE", w: 0, align: "left" as const },
+    { label: "AMOUNT", w: 30, align: "right" as const },
+  ];
+  cols[4].w = cw - cols.reduce((a, c) => a + c.w, 0);
+  const cx: number[] = []; cols.reduce((a, c) => { cx.push(a); return a + c.w; }, x0);
+  const tx = (j: number) => cols[j].align === "left" ? cx[j] + 2 : cols[j].align === "right" ? cx[j] + cols[j].w - 2 : cx[j] + cols[j].w / 2;
+  const avail = tBottomMax - tTop - headRowH;
+  const maxRows = Math.floor(avail / 5.4);
+  const hidden = Math.max(0, d.payments.length - maxRows);
+  const rows = d.payments.slice(hidden);                       // newest payments if they don't all fit
+  const shown = Math.max(rows.length, maxRows);
+  const rowH = Math.min(5.4, Math.max(3.5, avail / shown));
+  const tBottom = tTop + headRowH + rowH * shown;
+  const fs = Math.min(3.1, rowH * 0.6);
+
+  p.rect(x0, tTop, cw, headRowH, { fill: PINE });
+  cols.forEach((c, j) => p.text(c.label, tx(j), tTop + headRowH / 2, { size: 2.5, weight: 600, color: "#ffffff", align: c.align, maxW: c.w - 3 }));
+  for (let i = 1; i < shown; i++) p.line(x0, tTop + headRowH + i * rowH, x1, tTop + headRowH + i * rowH, GRID, 0.12);
+  cx.slice(1).forEach((x) => p.line(x, tTop + headRowH, x, tBottom, GRID, 0.12));
+  rows.forEach((r, i) => {
+    const mid = tTop + headRowH + i * rowH + rowH / 2;
+    p.text(String(hidden + i + 1), tx(0), mid, { size: fs, color: SOFT, align: "center" });
+    p.text(fmtDate(r.date), tx(1), mid, { size: fs, maxW: cols[1].w - 4 });
+    p.text(r.method, tx(2), mid, { size: fs, maxW: cols[2].w - 4 });
+    p.text(r.bank || "–", tx(3), mid, { size: fs, color: r.bank ? INK : SOFT, maxW: cols[3].w - 4 });
+    p.text(r.reference || "–", tx(4), mid, { size: fs, color: r.reference ? INK : SOFT, maxW: cols[4].w - 4 });
+    p.text(fmt(r.amount), tx(5), mid, { size: fs, weight: 600, align: "right", maxW: cols[5].w - 4 });
+  });
+  p.rect(x0, tTop, cw, tBottom - tTop, { stroke: RULE, lw: 0.3 });
+
+  const ww = p.text("Amount in words:", x0, wordsY, { size: 2.9, weight: 600 });
+  p.text(amountInWords(d.paid), x0 + ww + 1.6, wordsY, { size: 2.9, maxW: cw - ww - 2 });
+  if (hidden) p.text(`Showing the latest ${rows.length} of ${d.payments.length} payments`, x1, tBottom + 2.2, { size: 2.4, color: SOFT, align: "right" });
+
+  const pw = 82, pTop = bottomTop, rh = 5.2;
+  const lines: [string, string, string?][] = [
+    ["Fee item", d.feeLabel],
+    ["Billed", fmt(d.billed)],
+    ["Paid to date", fmt(d.paid)],
+    ["Outstanding", fmt(outstanding), outstanding > 0 ? "#b42318" : undefined],
+  ];
+  p.rect(x0, pTop, pw, rh, { fill: PINE_50 });
+  p.text("PAYMENT DESCRIPTION", x0 + 2.5, pTop + rh / 2, { size: 2.6, weight: 700, color: PINE });
+  lines.forEach(([k, v, c], i) => {
+    const ry = pTop + rh * (i + 1);
+    p.line(x0, ry, x0 + pw, ry, GRID, 0.12);
+    p.text(k, x0 + 2.5, ry + rh / 2, { size: 2.9, color: SOFT });
+    p.text(v, x0 + pw - 2.5, ry + rh / 2, { size: 2.9, weight: 600, align: "right", color: c, maxW: pw - 34 });
+  });
+  const tY = pTop + rh * (lines.length + 1), totH = 6.6;
+  p.rect(x0, tY, pw, totH, { fill: PINE_50 });
+  p.line(x0, tY, x0 + pw, tY, RULE, 0.25);
+  p.text("TOTAL PAID", x0 + 2.5, tY + totH / 2, { size: 2.9, weight: 700, color: PINE });
+  p.text(`${fmt(d.paid)} ETB`, x0 + pw - 2.5, tY + totH / 2, { size: 3.8, weight: 700, color: PINE, align: "right", maxW: pw - 34 });
+  const pH = tY + totH - pTop;
+  p.rect(x0, pTop, pw, pH, { stroke: RULE, lw: 0.3 });
+
+  const rx = x0 + pw + 8, rw = x1 - rx;
+  const status = d.paid >= d.billed && d.billed > 0 ? "PAID IN FULL" : d.paid > 0 ? "PARTIALLY PAID" : "UNPAID";
+  p.text(status, rx, pTop + 4, { size: 4.4, weight: 700, color: outstanding > 0 ? RUST : PINE, maxW: rw });
+  const sigY = pTop + pH - 4, sw = rw / 2;
+  ["Received by", "Payer"].forEach((label, i) => {
+    const sx = rx + i * sw, w = sw - 5;
+    p.line(sx, sigY, sx + w, sigY, INK, 0.2);
+    p.text(label, sx, sigY + 2.6, { size: 2.7, weight: 600, maxW: w });
+  });
+  p.text("This receipt is for use within the school only.", W / 2, H - 4, { size: 2.6, weight: 600, color: SOFT, align: "center", maxW: cw });
+}
+
+/** A5 landscape fee receipt PDF in the purchase-slip style. */
+export async function buildFeeReceiptPdf(d: FeeReceiptData, meta: SlipMeta) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: [H, W], orientation: "landscape", compress: true });
+  await addSchoolFonts(doc, [d.studentName, d.feeLabel, ...d.payments.flatMap((r) => [r.bank ?? "", r.reference ?? ""])]);
+  doc.setProperties({ title: `Fee receipt ${d.regId}`, creator: meta.schoolName || "School" });
+  drawFeeReceipt(new PdfPen(doc), d, meta);
+  return doc;
 }
 
 /* ---------------------------------------------------------------- output */

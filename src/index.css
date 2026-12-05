@@ -30,12 +30,16 @@
   --color-gold-500: #e2a21d;
   --color-gold-600: #c4860f;
   --color-gold-700: #9c690a;
+  --color-gold-800: #7a520a;
 
+  --color-rust-50: #fcf1ee;
   --color-rust-100: #f9e3dd;
   --color-rust-200: #f2c8be;
+  --color-rust-300: #e59a88;
   --color-rust-500: #c2503d;
   --color-rust-600: #a63f2f;
   --color-rust-700: #8a3325;
+  --color-rust-800: #6e281d;
 
   --color-steel-100: #e2eaf1;
   --color-steel-500: #3a6b8c;
@@ -73,12 +77,47 @@
 
   --color-gold-100: #34290f;
   --color-gold-200: #4a3a12;
+  --color-rust-50: #24130f;
   --color-rust-100: #361b17;
   --color-rust-200: #522820;
+  --color-rust-300: #7a3a2e;
   --color-steel-100: #182a37;
+  /* Dark text shades used on washes: lightened so they stay readable. */
+  --color-gold-800: #f3cd77;
+  --color-rust-800: #f4b2a4;
 }
 :root[data-theme="dark"] body {
-  background-image: radial-gradient(rgba(147, 187, 164, 0.06) 1px, transparent 1px);
+  /* Soft green and gold light falling from the top corners over the dot grid. */
+  background-image:
+    radial-gradient(1100px 520px at 0% -8%, rgba(64, 125, 96, 0.17), transparent 62%),
+    radial-gradient(900px 480px at 105% -6%, rgba(238, 183, 63, 0.06), transparent 60%),
+    radial-gradient(rgba(147, 187, 164, 0.055) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
+  background-attachment: fixed;
+}
+/* Cards and dialogs: a hairline top highlight and a deep soft shadow, so
+   surfaces float instead of sitting as flat boxes. */
+:root[data-theme="dark"] [class~="bg-card"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+}
+/* Green banners (dashboard welcome, profile headers): a gentle glow. */
+:root[data-theme="dark"] [class~="bg-pine-900"]:not(.idcard *) {
+  background-image:
+    radial-gradient(600px 220px at 0% 0%, rgba(100, 154, 126, 0.22), transparent 70%),
+    radial-gradient(420px 200px at 100% 100%, rgba(238, 183, 63, 0.1), transparent 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px -16px rgba(0, 0, 0, 0.75);
+}
+/* Sidebar: a faint edge so it separates from the page. */
+:root[data-theme="dark"] [class~="bg-pine-950"][class~="text-mint-100"],
+:root[data-theme="dark"] [class~="bg-pine-950"][class~="text-pine-100"] {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+/* Gold primary buttons glow slightly on hover. */
+:root[data-theme="dark"] [class~="bg-gold-400"]:is(button, a):hover {
+  box-shadow: 0 0 0 1px rgba(238, 183, 63, 0.35), 0 6px 20px -6px rgba(238, 183, 63, 0.45);
+}
+:root[data-theme="dark"] .skel {
+  background-image: linear-gradient(90deg, var(--color-mist) 25%, rgba(255, 255, 255, 0.05) 37%, var(--color-mist) 63%);
 }
 :root[data-theme="dark"] * {
   scrollbar-color: rgba(147, 187, 164, 0.35) transparent;
@@ -263,6 +302,15 @@ button svg {
   100% {
     background-position: 200% 0;
   }
+}
+@keyframes cart-bump {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.6); }
+  30% { transform: scale(1.14) rotate(-3deg); }
+  60% { transform: scale(0.97) rotate(2deg); box-shadow: 0 0 0 16px rgba(250, 204, 21, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+}
+.anim-cart-bump {
+  animation: cart-bump 0.6s cubic-bezier(0.22, 0.9, 0.3, 1);
 }
 .anim-rise {
   animation: rise 0.45s cubic-bezier(0.22, 0.9, 0.3, 1) both;
@@ -503,4 +551,89 @@ button svg {
 .reports-table td,
 .academic-results-table td {
   line-height: 1.35;
+}
+
+/* ---- ScanOverlay: full-screen laser scan over the receipt being read ---- */
+.scan-overlay {
+  position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: rgba(3, 14, 10, 0.92); --scan: 74, 222, 160; animation: scan-in 0.25s ease-out both;
+}
+.scan-frame { position: relative; isolation: isolate; line-height: 0; border-radius: 10px; box-shadow: 0 0 0 1px rgba(var(--scan), 0.35), 0 10px 50px rgba(0, 0, 0, 0.6); }
+.scan-img { display: block; max-width: 88vw; max-height: 78vh; object-fit: contain; border-radius: 10px; }
+/* not yet scanned: the photo exactly as taken */
+.scan-img-dim { filter: none; }
+/* already scanned (above the scan bar): document-scanner look — whitened paper, deep crisp text, vivid ink */
+.scan-img-clear { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; filter: contrast(1.75) brightness(1.14) saturate(1.25); clip-path: inset(0 0 100% 0); animation: scan-reveal 2.4s linear infinite; }
+.scan-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(var(--scan), 0.13) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--scan), 0.13) 1px, transparent 1px);
+  background-size: 28px 28px;
+  animation: scan-grid-drift 3s linear infinite;
+}
+.scan-laser {
+  position: absolute; left: -14px; right: -14px; top: 0; height: 3px; margin-top: -1.5px;
+  background: linear-gradient(90deg, transparent, rgba(var(--scan), 0.95) 12%, #d9ffec 50%, rgba(var(--scan), 0.95) 88%, transparent);
+  box-shadow: 0 0 14px 3px rgba(var(--scan), 0.8), 0 0 46px 14px rgba(var(--scan), 0.35);
+  animation: scan-line 2.4s linear infinite;
+}
+/* wide, glowing band trailing the scan bar (clipped to the receipt) */
+.scan-trail { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; pointer-events: none; }
+.scan-trail i { position: absolute; left: 0; right: 0; height: 150px; top: -150px; background: linear-gradient(to top, rgba(var(--scan), 0.55) 0%, rgba(var(--scan), 0.28) 40%, rgba(var(--scan), 0.08) 75%, transparent 100%); animation: scan-trail 2.4s linear infinite; }
+/* text shining as the bar passes: a glowing green copy of the ink, screen-blended over the scan, lit only just behind the bar */
+.scan-img-shine { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; mix-blend-mode: screen; filter: grayscale(1) invert(1) contrast(2.4) brightness(1.5) blur(1.1px) sepia(1) hue-rotate(80deg) saturate(6) brightness(1.4); clip-path: inset(0 0 100% 0); animation: scan-shine 2.4s linear infinite; }
+.scan-corner { position: absolute; width: 34px; height: 34px; border: 0 solid rgb(var(--scan)); filter: drop-shadow(0 0 5px rgba(var(--scan), 0.8)); animation: scan-lock 1.2s ease-in-out infinite; }
+.scan-tl { top: 18px; left: 18px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 8px; }
+.scan-tr { top: 18px; right: 18px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 8px; }
+.scan-bl { bottom: 18px; left: 18px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 8px; }
+.scan-br { bottom: 18px; right: 18px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 8px; }
+.scan-tag {
+  position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+  color: #d9ffec; background: rgba(5, 25, 17, 0.8); border: 1px solid rgba(var(--scan), 0.55);
+}
+.scan-tag i { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--scan)); animation: scan-blink 0.9s ease-in-out infinite; }
+@keyframes scan-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scan-line { 0% { top: 0; opacity: 1; } 88% { top: 100%; opacity: 1; } 100% { top: 100%; opacity: 0; } }
+@keyframes scan-trail { 0% { top: -150px; opacity: 1; } 88% { top: calc(100% - 150px); opacity: 1; } 100% { top: calc(100% - 150px); opacity: 0; } }
+@keyframes scan-shine { 0% { clip-path: inset(0px 0 100% 0); opacity: 1; } 88% { clip-path: inset(calc(100% - 110px) 0 0px 0); opacity: 1; } 100% { clip-path: inset(calc(100% - 110px) 0 0px 0); opacity: 0; } }
+@keyframes scan-reveal { 0% { clip-path: inset(0 0 100% 0); opacity: 1; } 88% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+@keyframes scan-grid-drift { from { background-position: 0 0; } to { background-position: 0 28px; } }
+@keyframes scan-lock { 0%, 100% { opacity: 0.55; transform: scale(1.08); } 50% { opacity: 1; transform: scale(0.96); } }
+@keyframes scan-blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .scan-grid, .scan-laser, .scan-img-clear, .scan-img-shine, .scan-trail i, .scan-corner, .scan-tag i { animation: none; }
+  .scan-laser { top: 50%; }
+  .scan-img-clear { clip-path: inset(0 0 50% 0); }
+  .scan-img-shine { clip-path: inset(30% 0 50% 0); }
+  .scan-trail i { top: calc(50% - 150px); }
+}
+
+/* ---- ScanOverlay result screens: full-screen success / failure ---- */
+.scan-result { flex-direction: column; gap: 0; --scan: 74, 222, 160; overflow: hidden; background: radial-gradient(circle at 50% 42%, rgba(var(--scan), 0.22), rgba(3, 14, 10, 0.96) 62%); }
+.scan-result.scan-bad { --scan: 248, 113, 113; background: radial-gradient(circle at 50% 42%, rgba(var(--scan), 0.2), rgba(20, 5, 5, 0.96) 62%); }
+.scan-badge { width: 132px; height: 132px; overflow: visible; filter: drop-shadow(0 0 18px rgba(var(--scan), 0.7)); animation: scan-pop 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.scan-bad .scan-badge { animation: scan-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both, scan-shake 0.5s 0.45s ease-in-out both; }
+.scan-badge-circle { fill: rgba(var(--scan), 0.14); stroke: rgb(var(--scan)); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; animation: scan-draw 0.6s 0.05s ease-out forwards; }
+.scan-badge-mark { fill: none; stroke: #f2fff8; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: scan-draw-mark 0.4s 0.5s ease-out forwards; }
+.scan-badge-mark-2 { animation-delay: 0.66s; }
+.scan-ring { position: absolute; left: 50%; top: 42%; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid rgb(var(--scan)); opacity: 0; animation: scan-ripple 1.3s 0.45s ease-out infinite; }
+.scan-ring-2 { animation-delay: 0.95s; }
+.scan-burst { position: absolute; left: 50%; top: 42%; width: 0; height: 0; }
+.scan-burst span { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; background: rgb(var(--scan)); box-shadow: 0 0 8px rgba(var(--scan), 0.9); opacity: 0; transform: rotate(var(--a)) translateX(0); animation: scan-burst 0.9s 0.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards; }
+.scan-bad .scan-burst span { animation-duration: 0.6s; --d: 70px; }
+.scan-result-title { margin-top: 26px; font-size: 22px; font-weight: 800; letter-spacing: 0.01em; color: #f2fff8; animation: scan-rise 0.5s 0.7s ease-out both; }
+.scan-result-detail { margin-top: 6px; max-width: 80vw; text-align: center; font-size: 13.5px; color: rgba(242, 255, 248, 0.72); animation: scan-rise 0.5s 0.85s ease-out both; }
+@keyframes scan-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes scan-draw { to { stroke-dashoffset: 0; } }
+@keyframes scan-draw-mark { to { stroke-dashoffset: 0; } }
+@keyframes scan-ripple { 0% { transform: scale(0.9); opacity: 0.7; } 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes scan-burst { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(0.2); } }
+@keyframes scan-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scan-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .scan-badge, .scan-badge-circle, .scan-badge-mark, .scan-ring, .scan-burst span, .scan-result-title, .scan-result-detail { animation: none; }
+  .scan-badge-circle, .scan-badge-mark { stroke-dashoffset: 0; }
+  .scan-ring, .scan-burst { display: none; }
 }

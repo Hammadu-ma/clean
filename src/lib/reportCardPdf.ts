@@ -134,8 +134,7 @@ function crest(doc: JsPDF, d: CardData) {
     });
     y += 4.4;
   }
-  text(doc, SLIP_LETTERHEAD.contacts.map((c) => c.text).join("   ·   "), W / 2, y, { size: 2.55, color: SOFT, align: "center", maxW: W - 2 * M - 10 });
-  y += 4.5;
+  y += 1;
   diamondRule(doc, y);
   y += 6.5;
   serif(doc, "ACADEMIC REPORT CARD", W / 2, y, { size: 6.2, style: "bold", color: GOLD_DEEP, charSpace: 1.4 });

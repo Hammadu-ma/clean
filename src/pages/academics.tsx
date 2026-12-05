@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
   ClipboardList, Clock as ClockIcon, Eye, FileBarChart2, FileDown, Globe2, Layers,
   PenLine, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Send, ShieldCheck, Table2, Tag, Trash2,
-  Undo2, UserCheck, UserX, Wallet, AlertTriangle, ChevronLeft, ChevronRight, Copy, LayoutGrid, List, Search, Users, FileSpreadsheet, Download, CheckSquare, Square, ChevronUp, ChevronDown, Sparkles,
+  Undo2, UserCheck, UserX, Wallet, Camera, Upload, AlertTriangle, ChevronLeft, ChevronRight, Copy, LayoutGrid, List, Search, Users, FileSpreadsheet, Download, CheckSquare, Square, ChevronUp, ChevronDown, Sparkles,
 } from "lucide-react";
 import type {
   AcademicYear, BellFormat, BellSlot, AssessmentItem, AssessmentStructure, Assignment, AttendanceStatus, DB, FeeItem, Homework,
@@ -24,12 +24,14 @@ import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rb
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
 import { buildXlsx, downloadBlob, type SheetSpec } from "../lib/tabular";
-import { loadSchoolLogo, drawLogoTile, drawSealWatermark } from "../lib/pdfLogo";
+import { loadSchoolLogo, drawSealWatermark } from "../lib/pdfLogo";
 import { printPdf } from "../lib/printPdf";
 import { buildTimetablePdf, type TimetableSheet } from "../lib/timetablePdf";
 import { getLang } from "../lib/i18n";
 import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
-import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl } from "../lib/storage";
+import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl, uploadFile, isStorageConfigured } from "../lib/storage";
+import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
+import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
 import { buildReportCardsPdf, type CardData, type CardSubject } from "../lib/reportCardPdf";
 import { shrinkPhoto } from "../lib/idCardPdf";
 import {
@@ -39,12 +41,13 @@ import {
 import { AccessDenied } from "./Auth";
 import { DeleteWithHistory } from "./deleteWithHistory";
 import { FeeSourceDetails } from "./library";
+import { FeeRecordsTab } from "./feeRecords";
 import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
 import { formatsOf, formatForClass, periodSlots, lessonSpan } from "../lib/bell";
 import { generateBest, type GenDemand, type GenFixed, type GenSection } from "../lib/ttgen";
 import { setWeeklyLessons, applyGeneratedTimetable } from "../lib/api";
 import { useMarkBlankReasons, setMarkBlankReason } from "../lib/api";
-import { copyTimetable, remapTimetablePeriods, saveBellFormats, swapTimetableSlots, ensureStaffTeacher, useStaffDirectory, useTimetableTeachers, useClassSubjects, setClassSubjects, copyAssignments, useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveMarksBatch, saveStructure, copyStructure, deleteStructure, useGradeBands, useClassReport, fetchClassReport, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, useFeePaymentRequests, createFeeItem, deleteFeeItem, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger, useStudentFeeWindows, fetchStudentResults, fetchStudentFull, listStudentRowsAll, type StudentRow, type MarksBatchRow, type AssessmentStructureRow, type ClassReportStudent } from "../lib/api";
+import { copyTimetable, remapTimetablePeriods, saveBellFormats, swapTimetableSlots, ensureStaffTeacher, useStaffDirectory, useTimetableTeachers, useClassSubjects, useSectionStudentCounts, setClassSubjects, copyAssignments, useRegister, saveRegister, useAssessmentStructures, useMarksheetPage, saveMarksBatch, saveStructure, copyStructure, deleteStructure, useGradeBands, useClassReport, fetchClassReport, setSubmissionStatus, useStudentResults, useStudents, studentRowToStudent, useFeeStudentSummary, fetchFeeStudentSummaryAll, useFeePaymentRequests, createFeeItem, deleteFeeItem, recordFeePayment, reviewFeePaymentRequest, bulkCreateFeeItems, useFeeLedger, useStudentFeeWindows, fetchStudentResults, fetchStudentFull, listStudentRowsAll, type StudentRow, type MarksBatchRow, type AssessmentStructureRow, type ClassReportStudent } from "../lib/api";
 import { useAcademicYear } from "../lib/yearContext";
 import { FeeWindowFields, checkWindow, emptyWindow, windowText } from "./feeWindow";
 import type { FeeWindowValue } from "./feeWindow";
@@ -1335,8 +1338,13 @@ function CopyStructureModal({ source, all, limitTo, onClose, onDone }: {
    classes they teach / are enrolled in, with subjects & teachers shown.
    ========================================================================= */
 /* ================= academic years & terms (admin/superadmin, gated by academics.manage_years) ================= */
-export function GradeConfigurationPage() {
+export function GradeConfigurationPage({ embedded }: { embedded?: boolean } = {}) {
   const { db, currentUser, update, toast, yearId, setYear } = useApp();
+  const prevYear = (() => {
+    const cur = getYear(db, yearId);
+    return db.years.filter((y) => cur && y.start < cur.start).sort((a, b) => b.start.localeCompare(a.start))[0];
+  })();
+  const prevBands = useGradeBands(prevYear?.id);
   const loaded = true;
   const canManage = hasPermission(db, currentUser, "academics.manage_years");
   const selectedYear = getYear(db, yearId);
@@ -1385,10 +1393,21 @@ export function GradeConfigurationPage() {
   const remove = (id?: string) => setRows((r) => r.filter((g) => g.id !== id));
   const updateRow = (id: string | undefined, patch: Partial<DB["grading"][number]>) => setRows((r) => r.map((g) => g.id === id ? { ...g, ...patch } : g));
 
-  return <div className="mx-auto max-w-5xl">
-    <PageHead kicker="Academics" title="Grade configuration" sub="Define percentage ranges for each academic year and decide whether Grade appears on results and report cards.">
+  const copyPrev = () => setRows((prevBands.data ?? []).map((g) => ({ id: uid(), yearId: selectedYear?.id, min: Number(g.min), max: Number(g.max), grade: g.grade, remark: g.remark ?? "" })));
+
+  return <div className={embedded ? "" : "mx-auto max-w-5xl"}>
+    {!embedded && <PageHead kicker="Academics" title="Grade configuration" sub="Define percentage ranges for each academic year and decide whether Grade appears on results and report cards.">
       <Btn variant="gold" onClick={save} disabled={!loaded || !selectedYear}><Save className="h-4 w-4" /> Save configuration</Btn>
-    </PageHead>
+    </PageHead>}
+    {embedded && <p className="mb-3 text-[12.5px] text-soft">The percentage ranges for each grade, per academic year, and whether Grade appears on results and report cards.</p>}
+
+    {rows.length === 0 && prevYear && (prevBands.data?.length ?? 0) > 0 && (
+      <Panel className="anim-rise mb-4 flex flex-wrap items-center gap-3 px-4 py-3">
+        <Copy className="h-4 w-4 shrink-0 text-pine-700 dark:text-mint-200" />
+        <p className="min-w-0 flex-1 text-[13px] text-ink">This year has no grade bands yet. {prevYear.name} had {prevBands.data!.length}.</p>
+        <Btn size="sm" variant="gold" onClick={copyPrev}>Copy from {prevYear.name}</Btn>
+      </Panel>
+    )}
 
     <Panel className="mb-4 p-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -1433,6 +1452,9 @@ export function GradeConfigurationPage() {
 export function AcademicYearsPage() {
   const { db, currentUser, update, toast, setYear } = useApp();
   useLazyGroups(["academics", "homework"]);
+  const loc = useLocation();
+  const [yTab, setYTab] = useState<"years" | "grading">(() => new URLSearchParams(loc.search).get("tab") === "grading" ? "grading" : "years");
+  const yearTabs = <div className="mb-4"><Tabs tabs={[{ id: "years", label: "Years & terms", icon: <CalendarRange className="h-3.5 w-3.5" /> }, { id: "grading", label: "Grading", icon: <Settings2 className="h-3.5 w-3.5" /> }]} active={yTab} onChange={(id) => setYTab(id as "years" | "grading")} /></div>;
   const canManage = hasPermission(db, currentUser, "academics.manage_years");
   const [editYear, setEditYear] = useState<AcademicYear | "new" | null>(null);
   const [editTerm, setEditTerm] = useState<{ yearId: string; term: Term | "new" } | null>(null);
@@ -1441,6 +1463,16 @@ export function AcademicYearsPage() {
 
   if (!canManage) {
     return <AccessDenied required="academics.manage_years" reason="Only Admins and the Super Admin can manage academic years & terms by default. Ask them to grant it to your role in Roles & permissions if you need it." />;
+  }
+
+  if (yTab === "grading") {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <PageHead kicker="Academics" title="Academic years" sub="The school calendar, and how percentages turn into grades." />
+        {yearTabs}
+        <GradeConfigurationPage embedded />
+      </div>
+    );
   }
 
   const yearInUse = (y: AcademicYear) =>
@@ -1481,6 +1513,7 @@ export function AcademicYearsPage() {
       <PageHead kicker="Academics" title="Academic years & terms" sub="The academic calendar everything else — enrollment, assessment periods, homework — is dated against.">
         <Btn variant="gold" onClick={() => setEditYear("new")}><Plus className="h-4 w-4" /> New academic year</Btn>
       </PageHead>
+      {yearTabs}
 
       {years.length === 0 ? (
         <Panel className="anim-rise"><EmptyState icon={<CalendarRange className="h-5 w-5" />} title="No academic years yet" body="Create one to start enrolling students and scheduling terms." /></Panel>
@@ -1637,6 +1670,19 @@ export function ClassesPage({ scoped }: { scoped?: boolean } = {}) {
   const [editSubject, setEditSubject] = useState<Subject | "new" | null>(null);
   const [confirmDeleteClass, setConfirmDeleteClass] = useState<SchoolClass | null>(null);
   const [confirmDeleteSubject, setConfirmDeleteSubject] = useState<Subject | null>(null);
+  const [openClass, setOpenClass] = useState<string | null>(null);
+  const [subjQ, setSubjQ] = useState("");
+  const [asgModal, setAsgModal] = useState<AsgModalState | null>(null);
+  const [subjectsFor, setSubjectsFor] = useState<string | null>(null);
+  const [showAllSubj, setShowAllSubj] = useState(false);
+  const [weekly, setWeekly] = useState<Record<string, string>>({});
+  const [savingWeekly, setSavingWeekly] = useState(false);
+  const classSubjects = useClassSubjects(!scoped);
+  const secCounts = useSectionStudentCounts(!scoped);
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const confirm = useConfirm();
+  const { yearId } = useApp();
 
   /* -------- scoped (read-only) view for teacher / student / guardian -------- */
   if (scoped) {
@@ -1690,8 +1736,143 @@ export function ClassesPage({ scoped }: { scoped?: boolean } = {}) {
     return <AccessDenied required="academics.view" reason="You don't have permission to view academic structure." />;
   }
 
-  const subjectInUse = (s: Subject) => db.assignments.some((a) => a.subjectId === s.id) || db.structures.some((st) => st.subjectId === s.id) || db.timetable.some((t) => t.subjectId === s.id);
+  const classes = [...db.classes].sort(byLevel);
+  const asg = db.assignments.filter((a) => a.yearId === yearId);
+  const bySlot = new Map<string, Assignment>();
+  for (const a of asg) bySlot.set(asgKey(a), a);
+  const curriculum = new Map<string, Set<string>>();
+  const weeklyOf = new Map<string, number | null | undefined>();
+  for (const r of classSubjects.data ?? []) {
+    curriculum.set(r.class_id, (curriculum.get(r.class_id) ?? new Set()).add(r.subject_id));
+    weeklyOf.set(`${r.class_id}|${r.subject_id}`, r.weekly);
+  }
+  const coverage = new Map<string, ClassCoverage>();
+  for (const c of db.classes) {
+    const list = curriculum.get(c.id);
+    const expected = db.subjects.filter((x) => list?.has(x.id)).map((x) => x.id);
+    let filled = 0, fullSections = 0;
+    for (const sec of c.sections) {
+      const k = expected.filter((sub) => bySlot.has(asgKey({ classId: c.id, sectionId: sec.id, subjectId: sub }))).length;
+      filled += k;
+      if (expected.length > 0 && k === expected.length) fullSections++;
+    }
+    const slots = expected.length * c.sections.length;
+    coverage.set(c.id, { expected, listed: expected.length > 0, gaps: slots - filled, filled, slots, fullSections });
+  }
+  const secCount = (cId: string, sId: string) => Number(secCounts.data?.find((r) => r.class_id === cId && r.section_id === sId)?.count ?? 0);
+  const studentCount = (c: SchoolClass) => c.sections.reduce((t, sec) => t + secCount(c.id, sec.id), 0);
+  const cur = openClass ? getClass(db, openClass) : undefined;
+  const subjUse = (sid: string) => ({
+    grades: db.classes.filter((c) => curriculum.get(c.id)?.has(sid)).length,
+    teachers: new Set(asg.filter((a) => a.subjectId === sid).map((a) => a.teacherId)).size,
+    inUse: db.assignments.some((a) => a.subjectId === sid) || db.structures.some((st) => st.subjectId === sid) || db.timetable.some((t) => t.subjectId === sid),
+  });
+  const removeAsg = async (a: Assignment) => {
+    const ok = await confirm({
+      title: "Remove this assignment?",
+      body: `${getTeacher(db, a.teacherId)?.name ?? "The teacher"} will immediately lose access to the students of ${sectionShort(db, a.classId, a.sectionId)} for ${getSubject(db, a.subjectId)?.name ?? "this subject"}.`,
+      confirmLabel: "Remove", variant: "danger",
+    });
+    if (!ok) return;
+    setAsgModal(null);
+    const errors = await update((d) => {
+      d.assignments = d.assignments.filter((x) => x.id !== a.id);
+      pushAudit(d, currentUser, "assignment.delete", `${getSubject(db, a.subjectId)?.name ?? "Subject"} · ${sectionShort(db, a.classId, a.sectionId)}`);
+    });
+    toast(errors.length ? `Couldn't remove it: ${errors[0]}` : "Assignment removed.", errors.length ? "warn" : undefined);
+  };
+  const openCls = (id: string) => { setOpenClass(id); setWeekly({}); setShowAllSubj(false); };
+  const weeklyDirty = Object.keys(weekly).length > 0;
+  const saveWeekly = async () => {
+    if (!cur) return;
+    setSavingWeekly(true);
+    try {
+      const items = Object.entries(weekly).map(([sid, v]) => ({ class_id: cur.id, subject_id: sid, weekly: Math.max(0, Math.min(30, Number(v) || 0)) }));
+      await setWeeklyLessons(items);
+      await qc.invalidateQueries({ queryKey: ["class-subjects"] });
+      setWeekly({});
+      toast("Weekly lessons saved.");
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't save weekly lessons.", "warn"); }
+    finally { setSavingWeekly(false); }
+  };
 
+  /* ----- one class opened ----- */
+  if (tab === "classes" && cur) {
+    const st = coverage.get(cur.id);
+    const expected = st?.expected ?? [];
+    const totalWeekly = expected.reduce((t, sid) => t + (Number(weekly[sid] ?? weeklyOf.get(`${cur.id}|${sid}`) ?? 0) || 0), 0);
+    return (
+      <div className="mx-auto max-w-6xl">
+        <button type="button" onClick={() => setOpenClass(null)} className="mb-2 cursor-pointer text-[12.5px] font-bold text-pine-700 hover:text-pine-900 dark:text-mint-200 dark:hover:text-mint-50">← All classes</button>
+        <PageHead kicker={`Level ${cur.level}`} title={cur.name} sub={`${cur.sections.length} section${cur.sections.length === 1 ? "" : "s"} · ${studentCount(cur)} students · ${expected.length} subjects`}>
+          <Btn variant="soft" onClick={() => nav("/admin/timetable")}><CalendarRange className="h-4 w-4" /> Timetable</Btn>
+          <Btn variant="soft" onClick={() => nav("/admin/marks")}><ClipboardList className="h-4 w-4" /> Mark entry</Btn>
+          {canManage && <Btn variant="soft" onClick={() => setEditClass(cur)}><Pencil className="h-4 w-4" /> Edit class</Btn>}
+          {canManage && <Btn variant="soft" onClick={() => setConfirmDeleteClass(cur)}><Trash2 className="h-4 w-4" /> Delete</Btn>}
+        </PageHead>
+
+        <div className="mb-4 flex flex-wrap gap-2">
+          {cur.sections.map((sec) => (
+            <Panel key={sec.id} className="anim-rise px-4 py-2.5">
+              <p className="text-[13.5px] font-bold text-ink">Section {sec.name}</p>
+              <p className="text-[12px] text-soft">{secCounts.isPending ? "…" : `${secCount(cur.id, sec.id)} students`}</p>
+            </Panel>
+          ))}
+          {cur.sections.length === 0 && <p className="text-[13px] text-soft">No sections yet. Use Edit class to add one.</p>}
+        </div>
+
+        <Panel className="anim-rise mb-4 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mist bg-paper/50 px-4 py-3">
+            <div>
+              <p className="font-display text-[15px] font-bold text-ink">Subjects and weekly lessons</p>
+              <p className="text-[12px] text-soft">{!expected.length ? "Choose which subjects this grade takes." : totalWeekly ? `${totalWeekly} lessons a week in total. The timetable generator uses these numbers.` : "Type how many lessons each subject gets per week. The timetable generator uses these numbers."}</p>
+            </div>
+            {canManage && (
+              <span className="flex gap-2">
+                {weeklyDirty && <Btn size="sm" variant="soft" onClick={() => setWeekly({})}>Undo</Btn>}
+                {weeklyDirty && <Btn size="sm" variant="gold" busy={savingWeekly} onClick={() => void saveWeekly()}><Save className="h-3.5 w-3.5" /> Save</Btn>}
+                <Btn size="sm" variant={expected.length ? "soft" : "gold"} onClick={() => setSubjectsFor(cur.id)}><BookOpen className="h-3.5 w-3.5" /> Choose subjects</Btn>
+              </span>
+            )}
+          </div>
+          {expected.length > 0 && (
+            <div className="grid gap-1.5 p-3 sm:grid-cols-2 lg:grid-cols-3">
+              {expected.map((sid) => {
+                const subj = getSubject(db, sid);
+                const saved = weeklyOf.get(`${cur.id}|${sid}`);
+                return (
+                  <div key={sid} className="flex items-center gap-2.5 rounded-lg border border-mist px-3 py-1.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: subj?.color }} />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{subj?.name}</span>
+                    {canManage
+                      ? <TextInput type="number" min={0} max={30} aria-label={`${subj?.name} lessons per week`} className="h-8 w-16 text-center"
+                          value={weekly[sid] ?? (saved ?? "")} placeholder="—" onChange={(e) => setWeekly((w) => ({ ...w, [sid]: e.target.value }))} />
+                      : <span className="text-[12.5px] font-bold text-ink">{saved ?? "—"}</span>}
+                    <span className="w-10 text-[11px] text-soft">/ week</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+
+        {canManage && cur.sections.length > 0 && (
+          <CoverageBoard single db={db} classes={[cur]} classId={cur.id} setClassId={() => {}} coverage={coverage} bySlot={bySlot}
+            showAll={showAllSubj} setShowAll={setShowAllSubj} onOpen={setAsgModal} onEditSubjects={setSubjectsFor} loading={classSubjects.isPending} />
+        )}
+
+        {editClass && <ClassModal existing={editClass === "new" ? undefined : editClass} onClose={() => setEditClass(null)} />}
+        {confirmDeleteClass && <DeleteWithHistory kind="class" id={confirmDeleteClass.id} title={confirmDeleteClass.name} onClose={() => { setConfirmDeleteClass(null); if (!getClass(db, cur.id)) setOpenClass(null); }} />}
+        {subjectsFor && <ClassSubjectsModal classId={subjectsFor} selected={curriculum.get(subjectsFor) ?? new Set()} asg={asg} onClose={() => setSubjectsFor(null)} />}
+        {asgModal && (asgModal.existing
+          ? <AssignmentModal existing={asgModal.existing} curriculum={curriculum} asg={asg} onClose={() => setAsgModal(null)} onRemove={removeAsg} />
+          : <NewAssignmentsModal prefill={asgModal.prefill} curriculum={curriculum} asg={asg} onClose={() => setAsgModal(null)} />)}
+      </div>
+    );
+  }
+
+  const sq = subjQ.trim().toLowerCase();
+  const shownSubjects = db.subjects.filter((x) => !sq || x.name.toLowerCase().includes(sq) || x.code.toLowerCase().includes(sq));
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -1703,59 +1884,70 @@ export function ClassesPage({ scoped }: { scoped?: boolean } = {}) {
       <div className="mb-4"><Tabs tabs={[{ id: "classes", label: "Classes & sections", icon: <Layers className="h-3.5 w-3.5" /> }, { id: "subjects", label: "Subjects", icon: <BookOpen className="h-3.5 w-3.5" /> }]} active={tab} onChange={(id) => setTab(id as any)} /></div>
 
       {tab === "classes" && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {db.classes.map((c) => (
-            <Panel key={c.id} className="anim-rise p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-display text-[16px] font-bold text-ink">{c.name}</p>
-                  <p className="text-[11px] text-soft">Level {c.level} · {c.sections.length} section{c.sections.length !== 1 ? "s" : ""}</p>
-                </div>
-                {canManage && (
-                  <span className="flex gap-1">
-                    <button onClick={() => setEditClass(c)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700 dark:hover:text-mint-200"><Pencil className="h-3.5 w-3.5" /></button>
-                    <button onClick={() => setConfirmDeleteClass(c)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"><Trash2 className="h-3.5 w-3.5" /></button>
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {c.sections.map((s) => (
-                  <Chip key={s.id} tone="pine">Section {s.name} · {studentsOf(db, c.id, s.id).length} students</Chip>
-                ))}
-                {c.sections.length === 0 && <p className="text-[12px] text-soft">No sections yet.</p>}
-              </div>
+        classes.length === 0
+          ? <Panel className="anim-rise"><EmptyState icon={<Layers className="h-5 w-5" />} title="No classes yet" body="Create the first class to start building the academic structure." action={canManage ? <Btn variant="gold" onClick={() => setEditClass("new")}><Plus className="h-4 w-4" /> New class</Btn> : undefined} /></Panel>
+          : (
+            <Panel className="anim-rise overflow-hidden">
+              <ul className="divide-y divide-mist/70">
+                {classes.map((c) => {
+                  const st = coverage.get(c.id);
+                  return (
+                    <li key={c.id} onClick={() => openCls(c.id)} className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 transition-colors hover:bg-pine-50/60 sm:px-5">
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className="font-display text-[15px] font-bold text-ink">{c.name}</p>
+                        <p className="text-[12px] text-soft">
+                          Level {c.level} · {c.sections.length ? `Sections ${c.sections.map((x) => x.name).join(", ")}` : "no sections"} · {studentCount(c)} students
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {classSubjects.isPending ? null
+                          : !st?.listed ? (c.sections.length > 0 && <Chip tone="gold">No subjects chosen</Chip>)
+                          : <>
+                              <Chip tone="steel">{st.expected.length} subjects</Chip>
+                              {st.gaps > 0 ? <Chip tone="gold">{st.gaps} need a teacher</Chip> : <Chip tone="pine">Fully staffed</Chip>}
+                            </>}
+                        <ChevronRight className="h-4 w-4 text-soft" />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </Panel>
-          ))}
-          {db.classes.length === 0 && <Panel className="anim-rise sm:col-span-2"><EmptyState icon={<Layers className="h-5 w-5" />} title="No classes yet" body="Create the first class to start building the academic structure." action={canManage ? <Btn variant="gold" onClick={() => setEditClass("new")}><Plus className="h-4 w-4" /> New class</Btn> : undefined} /></Panel>}
-        </div>
+          )
       )}
 
       {tab === "subjects" && (
-        <Panel className="anim-rise overflow-hidden">
-          <table className="w-full">
-            <thead className="border-b border-mist bg-paper/60">
-              <tr><th className={thCls()}>Subject</th><th className={thCls()}>Code</th><th className={thCls()}>In use</th><th className={thCls()}></th></tr>
-            </thead>
-            <tbody className="divide-y divide-mist/70">
-              {db.subjects.map((s) => (
-                <tr key={s.id} className="transition-colors hover:bg-pine-50/50">
-                  <td className={tdCls()}><span className="flex items-center gap-2 font-bold text-ink"><span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} /> {s.name}</span></td>
-                  <td className={tdCls()}><Chip tone="gray">{s.code}</Chip></td>
-                  <td className={tdCls()}>{subjectInUse(s) ? <Chip tone="pine">Yes</Chip> : <Chip tone="gray">No</Chip>}</td>
-                  <td className={`${tdCls()} text-right`}>
+        <>
+          <div className="relative mb-3 max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+            <TextInput className="pl-9" value={subjQ} onChange={(e) => setSubjQ(e.target.value)} placeholder="Search subject or code" />
+          </div>
+          <Panel className="anim-rise overflow-hidden">
+            <ul className="divide-y divide-mist/70">
+              {shownSubjects.map((x) => {
+                const u = subjUse(x.id);
+                return (
+                  <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5 sm:px-5">
+                    <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: x.color }} />
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="text-[14px] font-bold text-ink">{x.name} <span className="ml-1 text-[11.5px] font-semibold text-soft">{x.code}</span></p>
+                      <p className="text-[12px] text-soft">
+                        {u.grades || u.teachers ? `Taught in ${u.grades} grade${u.grades === 1 ? "" : "s"} · ${u.teachers} teacher${u.teachers === 1 ? "" : "s"}` : u.inUse ? "Used in past records" : "Not used yet"}
+                      </p>
+                    </div>
                     {canManage && (
-                      <span className="inline-flex gap-1">
-                        <button onClick={() => setEditSubject(s)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-pine-100 hover:text-pine-700 dark:hover:text-mint-200"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => setConfirmDeleteSubject(s)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"><Trash2 className="h-3.5 w-3.5" /></button>
+                      <span className="flex gap-1.5">
+                        <Btn size="sm" variant="soft" onClick={() => setEditSubject(x)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
+                        <Btn size="sm" variant="soft" aria-label={`Delete ${x.name}`} onClick={() => setConfirmDeleteSubject(x)}><Trash2 className="h-3.5 w-3.5" /></Btn>
                       </span>
                     )}
-                  </td>
-                </tr>
-              ))}
-              {db.subjects.length === 0 && <tr><td colSpan={4}><EmptyState icon={<BookOpen className="h-5 w-5" />} title="No subjects yet" body="Add the subjects your school teaches." /></td></tr>}
-            </tbody>
-          </table>
-        </Panel>
+                  </li>
+                );
+              })}
+              {shownSubjects.length === 0 && <li><EmptyState icon={<BookOpen className="h-5 w-5" />} title={sq ? "No subjects match" : "No subjects yet"} body={sq ? "Try a different search." : "Add the subjects your school teaches."} /></li>}
+            </ul>
+          </Panel>
+        </>
       )}
 
       {editClass && <ClassModal existing={editClass === "new" ? undefined : editClass} onClose={() => setEditClass(null)} />}
@@ -1774,7 +1966,12 @@ function ClassModal({ existing, onClose }: { existing?: SchoolClass; onClose: ()
   const [sections, setSections] = useState<Section[]>(existing?.sections.map((s) => ({ ...s })) ?? [{ id: uid(), name: "A" }]);
 
   const addSection = () => setSections((p) => [...p, { id: uid(), name: String.fromCharCode(65 + p.length) }]);
-  const removeSection = (id: string) => setSections((p) => (p.length > 1 ? p.filter((s) => s.id !== id) : p));
+  const counts = useSectionStudentCounts();
+  const removeSection = (id: string) => {
+    const n = existing ? Number(counts.data?.find((r) => r.class_id === existing.id && r.section_id === id)?.count ?? 0) : 0;
+    if (n > 0) { toast(`Section ${sections.find((s) => s.id === id)?.name ?? ""} still has ${n} student${n === 1 ? "" : "s"}. Move them to another section first.`, "warn"); return; }
+    setSections((p) => (p.length > 1 ? p.filter((s) => s.id !== id) : p));
+  };
   const renameSection = (id: string, name: string) => setSections((p) => p.map((s) => (s.id === id ? { ...s, name } : s)));
 
   const save = () => {
@@ -1858,6 +2055,27 @@ function SubjectModal({ existing, onClose }: { existing?: Subject; onClose: () =
 /* =========================================================================
    TIMETABLE (admin builder)
    ========================================================================= */
+/* A single "Print / Export" button that opens its actions. */
+function ExportMenu({ items, disabled, busy }: { items: { label: string; icon: ReactNode; onClick: () => void }[]; disabled?: boolean; busy?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <Btn variant="soft" disabled={disabled} onClick={() => setOpen((v) => !v)}><Printer className="h-4 w-4" /> {busy ? "Preparing…" : "Print / Export"} <ChevronDown className="h-3.5 w-3.5" /></Btn>
+      {open && (<>
+        <button aria-label="Close menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+        <div role="menu" className="anim-pop absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-mist bg-card p-1.5 shadow-2xl">
+          {items.map((it) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold text-ink hover:bg-paper">
+              <span className="text-soft">{it.icon}</span>{it.label}
+            </button>
+          ))}
+        </div>
+      </>)}
+    </div>
+  );
+}
+
 export function TimetablePage() {
   const { db, currentUser, update, toast, refreshGroup } = useApp();
   const groupsLoaded = useLazyGroups("timetable");
@@ -1907,6 +2125,9 @@ export function TimetablePage() {
   const [editDays, setEditDays] = useState(false);
   const [editPeriods, setEditPeriods] = useState(false);
   const [copying, setCopying] = useState(false);
+  // Managers start on the list of time formats; opening one shows its timetables.
+  const [openFormat, setOpenFormat] = useState<string | null>(null);
+  const listMode = canManage && !(openFormat && formatsOf(db).some((f) => f.id === openFormat));
   const [generating, setGenerating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [preview, setPreview] = useState<(Awaited<ReturnType<typeof buildTimetablePdf>> & { fileName: string; all: boolean }) | null>(null);
@@ -2027,10 +2248,26 @@ export function TimetablePage() {
       },
     };
   };
+  const allFormats = formatsOf(db);
+  const gradesOf = (f: BellFormat) => db.classes.filter((c) => formatForClass(db, c.id).id === f.id);
+  const curFormat = canManage && openFormat ? allFormats.find((f) => f.id === openFormat) ?? null : null;
+  const curGrades = curFormat ? gradesOf(curFormat) : db.classes;
+  const openFormatAt = (fid: string, cId?: string, sId?: string) => {
+    const f = allFormats.find((x) => x.id === fid);
+    const c = cId ? getClass(db, cId) : f ? gradesOf(f)[0] : undefined;
+    setOpenFormat(fid);
+    if (c) { setClassId(c.id); setSectionId(sId ?? c.sections[0]?.id ?? ""); }
+  };
+  const fmtSpan = (f: BellFormat) => {
+    const first = f.slots[0], last = f.slots.at(-1);
+    const np = f.slots.filter((x) => x.kind === "period").length, nb = f.slots.length - np;
+    return `${first?.time ?? ""}${last ? ` – ${last.end || last.time}` : ""} · ${np} period${np === 1 ? "" : "s"}${nb ? ` · ${nb} break${nb === 1 ? "" : "s"}` : ""}`;
+  };
   const exportPdf = async (all: boolean, download = false, themed = schoolColors) => {
     if (!canExport) return;
+    const scope = new Set(curGrades.map((c) => c.id));
     const pairs = all
-      ? db.classes.flatMap((c) => c.sections.map((s) => [c.id, s.id])).filter(([c, s]) => db.timetable.some((t) => t.classId === c && t.sectionId === s))
+      ? db.classes.filter((c) => scope.has(c.id)).flatMap((c) => c.sections.map((s) => [c.id, s.id])).filter(([c, s]) => db.timetable.some((t) => t.classId === c && t.sectionId === s))
       : [[classId, sectionId]];
     if (!pairs.length) { toast("No timetable to export yet."); return; }
     setExporting(true);
@@ -2053,24 +2290,55 @@ export function TimetablePage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHead kicker="Academics" title="Timetable" sub={`One grid per class & section — ${activeDays.map((d) => WEEKDAYS[d]).join(", ")}, ${activePeriods.length} periods a day.`}>
-        {isTeacher && (
-          <div className="flex rounded-lg border border-mist p-0.5">
-            {[true, false].map((m) => <button key={String(m)} onClick={() => setMine(m)} className={`rounded-md px-3 py-1.5 text-[12.5px] font-semibold ${mine === m ? "bg-pine-100 text-pine-800 dark:text-mint-100" : "text-soft"}`}>{m ? "My timetable" : "By class"}</button>)}
+      {listMode ? (
+        <PageHead kicker="Academics" title="Timetable" sub="Each time format and the grades that use it. Open one to see and edit its timetables.">
+          <Btn variant="soft" onClick={() => setEditDays(true)}><CalendarRange className="h-4 w-4" /> Working days</Btn>
+          <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Time formats</Btn>
+          <Btn variant="gold" disabled={!groupsLoaded} onClick={() => setGenerating(true)}><Sparkles className="h-4 w-4" /> Generate</Btn>
+        </PageHead>
+      ) : curFormat ? (<>
+        <button onClick={() => setOpenFormat(null)} className="mb-2 inline-flex cursor-pointer items-center gap-1 text-[12.5px] font-semibold text-soft hover:text-ink"><ChevronLeft className="h-4 w-4" /> All formats</button>
+        <PageHead kicker="Timetable" title={curFormat.name} sub={fmtSpan(curFormat)}>
+          <ExportMenu disabled={!groupsLoaded || exporting} busy={exporting} items={[
+            { label: "Preview & print", icon: <Eye className="h-4 w-4" />, onClick: () => exportPdf(false) },
+            { label: "Download PDF", icon: <FileDown className="h-4 w-4" />, onClick: () => exportPdf(false, true) },
+            { label: `All classes in ${curFormat.name}`, icon: <Printer className="h-4 w-4" />, onClick: () => exportPdf(true) },
+          ]} />
+          <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Edit periods</Btn>
+          <Btn variant="soft" disabled={!groupsLoaded || !db.timetable.some((t) => t.classId === classId && t.sectionId === sectionId)} onClick={() => setCopying(true)} title="Copy this timetable to other sections and grades"><Copy className="h-4 w-4" /> Copy to…</Btn>
+          <Btn variant="gold" disabled={!groupsLoaded} onClick={() => setGenerating(true)}><Sparkles className="h-4 w-4" /> Generate</Btn>
+        </PageHead>
+        {curGrades.length > 0 && (
+          <div className="anim-rise mb-4 space-y-2">
+            <div className="flex flex-wrap gap-1.5">
+              {curGrades.map((c) => (
+                <button key={c.id} onClick={() => setClassId(c.id)} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${c.id === classId ? "border-pine-400 bg-pine-50 text-pine-800 dark:text-mint-100" : "border-mist text-soft hover:border-pine-300 hover:text-ink"}`}>{c.name}</button>
+              ))}
+            </div>
+            {sectionOptions.length > 1 && (
+              <div className="flex flex-wrap gap-1">
+                {sectionOptions.map((sec) => (
+                  <button key={sec.id} onClick={() => setSectionId(sec.id)} className={`cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-semibold transition-colors ${sec.id === sectionId ? "bg-pine-800 text-mint-50" : "text-soft hover:bg-pine-50 hover:text-ink"}`}>Section {sec.name}</button>
+                ))}
+              </div>
+            )}
           </div>
         )}
-        {!mine && <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => setClassId(e.target.value)}>{classOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
-        {!mine && <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>{sectionOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
-        {canExport && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false)}><Eye className="h-4 w-4" /> {exporting ? "Preparing…" : "Preview & print"}</Btn>}
-        {canExport && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false, true)}><FileDown className="h-4 w-4" /> Download PDF</Btn>}
-        {canManage && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(true)}><Eye className="h-4 w-4" /> All classes</Btn>}
-        {canManage && <Btn variant="soft" disabled={!groupsLoaded || !db.timetable.some((t) => t.classId === classId && t.sectionId === sectionId)} onClick={() => setCopying(true)} title="Copy this timetable to other sections and grades"><Copy className="h-4 w-4" /> Copy to…</Btn>}
-        {canManage && <Btn variant="soft" disabled={!groupsLoaded} onClick={() => setGenerating(true)}><Sparkles className="h-4 w-4" /> Generate</Btn>}
-        {canManage && <Btn variant="soft" onClick={() => setEditDays(true)}><CalendarRange className="h-4 w-4" /> Working days</Btn>}
-        {canManage && <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Time formats</Btn>}
-      </PageHead>
+      </>) : (
+        <PageHead kicker="Academics" title="Timetable" sub={`${activeDays.map((d) => WEEKDAYS[d]).join(", ")} · ${activePeriods.length} periods a day.`}>
+          {isTeacher && (
+            <div className="flex rounded-lg border border-mist p-0.5">
+              {[true, false].map((m) => <button key={String(m)} onClick={() => setMine(m)} className={`rounded-md px-3 py-1.5 text-[12.5px] font-semibold ${mine === m ? "bg-pine-100 text-pine-800 dark:text-mint-100" : "text-soft"}`}>{m ? "My timetable" : "By class"}</button>)}
+            </div>
+          )}
+          {!mine && <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => setClassId(e.target.value)}>{classOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
+          {!mine && <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>{sectionOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
+          {canExport && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false)}><Eye className="h-4 w-4" /> {exporting ? "Preparing…" : "Preview & print"}</Btn>}
+          {canExport && <Btn variant="soft" disabled={!groupsLoaded || exporting} onClick={() => exportPdf(false, true)}><FileDown className="h-4 w-4" /> Download PDF</Btn>}
+        </PageHead>
+      )}
 
-      {clashes.length > 0 && groupsLoaded && (
+      {listMode && clashes.length > 0 && groupsLoaded && (
         <div className="anim-rise mb-3 rounded-lg border border-rust-200 bg-rust-50 px-3 py-2 text-[12px] text-rust-700 dark:text-ember-300">
           <button className="font-semibold" onClick={() => setShowClashes((v) => !v)}>
             {clashes.length} teacher clash{clashes.length > 1 ? "es" : ""}: the same teacher is booked in two classes at once. {showClashes ? "Hide" : "Show"}
@@ -2081,7 +2349,7 @@ export function TimetablePage() {
                 <li key={i} className="border-t border-rust-200/60 pt-1.5 first:border-0 first:pt-0">
                   {c.teacher} · {WEEKDAYS[c.day]} {c.time} ·{" "}
                   {c.entries.map((e, j) => (
-                    <button key={e.id} className="underline" onClick={() => { setClassId(e.classId); setSectionId(e.sectionId); }}>{j ? ", " : ""}{sectionName(e.classId, e.sectionId)}</button>
+                    <button key={e.id} className="underline" onClick={() => openFormatAt(formatForClass(db, e.classId).id, e.classId, e.sectionId)}>{j ? ", " : ""}{sectionName(e.classId, e.sectionId)}</button>
                   ))}
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {fixesFor(c.entries).map((f, k) => (
@@ -2100,6 +2368,38 @@ export function TimetablePage() {
           )}
         </div>
       )}
+      {listMode && (
+        !groupsLoaded ? <SkeletonCards n={3} /> : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {allFormats.map((f, i) => {
+              const gs = gradesOf(f);
+              const ids = new Set(gs.map((c) => c.id));
+              const secs = gs.flatMap((c) => c.sections.map((sec) => [c.id, sec.id] as const));
+              const filled = secs.filter(([c, sid]) => db.timetable.some((t) => t.classId === c && t.sectionId === sid)).length;
+              const lessons = db.timetable.filter((t) => ids.has(t.classId)).length;
+              const fClashes = clashes.filter((c) => c.entries.some((e) => ids.has(e.classId))).length;
+              const pct = secs.length ? Math.round((filled / secs.length) * 100) : 0;
+              return (
+                <button key={f.id} onClick={() => openFormatAt(f.id)} style={{ animationDelay: `${i * 40}ms` }}
+                  className="anim-rise group cursor-pointer rounded-xl border border-mist bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-pine-300 hover:shadow-md">
+                  <div className="flex items-start gap-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-pine-100 text-pine-700 dark:text-mint-200"><ClockIcon className="h-4 w-4" /></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display text-[15px] font-bold text-ink">{f.name}</p>
+                      <p className="font-mono text-[11px] text-soft">{fmtSpan(f)}</p>
+                    </div>
+                    {fClashes > 0 && <Chip tone="rust">{fClashes} clash{fClashes > 1 ? "es" : ""}</Chip>}
+                  </div>
+                  <p className="mt-3 line-clamp-2 text-[12px] text-soft">{gs.length ? gs.map((c) => c.name).join(", ") : "No grades linked yet"}</p>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-pine-500 transition-all" style={{ width: `${pct}%` }} /></div>
+                  <p className="mt-1.5 flex justify-between text-[11.5px] text-soft"><span>{filled} of {secs.length} sections filled</span><span>{lessons} lessons</span></p>
+                </button>
+              );
+            })}
+          </div>
+        )
+      )}
+      {!listMode && (<>
       {availableSubjects.length === 0 && canManage && (
         <p className="anim-rise mb-3 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[12px] font-semibold text-gold-700 dark:text-gold-300">No teacher–subject assignments exist for this class/section yet — set those up first so periods can be assigned.</p>
       )}
@@ -2187,6 +2487,7 @@ export function TimetablePage() {
       </Panel>
       )}
 
+      </>)}
       {preview && (
         <Modal title="Timetable preview" kicker={`${preview.pages.length} page${preview.pages.length > 1 ? "s" : ""}`} wide onClose={() => setPreview(null)}
           footer={<>
@@ -2225,7 +2526,7 @@ export function TimetablePage() {
         <TimeFormatsModal initialClassId={classId} onClose={() => setEditPeriods(false)} />
       )}
 
-      {generating && <GenerateTimetableModal days={activeDays} onClose={() => setGenerating(false)} onShow={(c, sid) => { setClassId(c); setSectionId(sid); }} />}
+      {generating && <GenerateTimetableModal days={activeDays} initialGrades={curFormat ? curGrades.map((c) => c.id) : undefined} onClose={() => setGenerating(false)} onShow={(c, sid) => { if (canManage) openFormatAt(formatForClass(db, c).id, c, sid); else { setClassId(c); setSectionId(sid); } }} />}
       {copying && <CopyTimetableModal classId={classId} sectionId={sectionId} onClose={() => setCopying(false)} />}
 
       {editCell && (
@@ -2411,12 +2712,12 @@ function WorkingDaysModal({ selected, onClose, onSave }: { selected: number[]; o
 }
 
 /* Automatic timetable: set lessons per week, generate a draft, review, apply. */
-function GenerateTimetableModal({ days, onClose, onShow }: { days: number[]; onClose: () => void; onShow: (classId: string, sectionId: string) => void }) {
+function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days: number[]; initialGrades?: string[]; onClose: () => void; onShow: (classId: string, sectionId: string) => void }) {
   const { db, toast, refreshGroup } = useApp();
   const classSubjects = useClassSubjects();
   const year = db.years.find((y) => y.active);
   const yid = year?.id ?? "";
-  const [grades, setGrades] = useState<string[]>(() => db.classes.map((c) => c.id));
+  const [grades, setGrades] = useState<string[]>(() => initialGrades?.length ? initialGrades : db.classes.map((c) => c.id));
   const [mode, setMode] = useState<"fill" | "rebuild">("fill");
   const [weekly, setWeekly] = useState<Record<string, number> | null>(null);
   const [seed, setSeed] = useState(1);
@@ -3467,8 +3768,8 @@ function ClassSubjectsModal({ classId, selected, asg, onClose }: { classId: stri
   );
 }
 
-function CoverageBoard({ db, classes, classId, setClassId, coverage, bySlot, showAll, setShowAll, onOpen, onEditSubjects, loading }: {
-  db: DB; classes: DB["classes"]; classId: string; setClassId: (id: string) => void; coverage: Map<string, ClassCoverage>;
+function CoverageBoard({ db, classes, classId, setClassId, coverage, bySlot, showAll, setShowAll, onOpen, onEditSubjects, loading, single }: {
+  single?: boolean; db: DB; classes: DB["classes"]; classId: string; setClassId: (id: string) => void; coverage: Map<string, ClassCoverage>;
   bySlot: Map<string, Assignment>; showAll: boolean; setShowAll: (v: boolean) => void; onOpen: (s: AsgModalState) => void;
   onEditSubjects: (classId: string) => void; loading: boolean;
 }) {
@@ -3488,7 +3789,7 @@ function CoverageBoard({ db, classes, classId, setClassId, coverage, bySlot, sho
 
   return (
     <div className="anim-rise">
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+      {!single && <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
         {classes.map((c) => {
           const s = coverage.get(c.id);
           const active = c.id === classId;
@@ -3511,12 +3812,12 @@ function CoverageBoard({ db, classes, classId, setClassId, coverage, bySlot, sho
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-mist bg-paper/50 px-4 py-3">
           <div>
-            <p className="font-display text-[16px] font-extrabold tracking-tight text-ink">{cls?.name}</p>
+            <p className="font-display text-[16px] font-extrabold tracking-tight text-ink">{single ? "Teachers" : cls?.name}</p>
             <p className="text-[12px] text-soft">
               {sections.length} section{sections.length === 1 ? "" : "s"} · {expected.size} subject{expected.size === 1 ? "" : "s"}
               {st && st.gaps > 0 ? <span className="font-bold text-gold-700 dark:text-gold-300"> · {st.gaps} still need a teacher</span> : st && st.slots > 0 ? <span className="font-bold text-pine-600 dark:text-mint-300"> · fully staffed</span> : null}
@@ -5056,10 +5357,12 @@ export function FeesPage() {
   const canView = hasPermission(db, currentUser, "fees.view");
   const canManage = hasPermission(db, currentUser, "fees.manage");
   const canAnalyze = hasPermission(db, currentUser, "fees.analysis");   // school-wide totals: super admin by default
+  const [feesTab, setFeesTab] = useState<"ledgers" | "fees">("ledgers");
   const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [q, setQ] = useState("");
   const [feePage, setFeePage] = useState(0);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [openStudent, setOpenStudent] = useState<Student | null>(null);
   const [reviewRequest, setReviewRequest] = useState<PaymentRequest | null>(null);
   const [bankOpen, setBankOpen] = useState(false);
@@ -5072,6 +5375,53 @@ export function FeesPage() {
   const [receiptStatus, setReceiptStatus] = useState("all");
   const [receiptPage, setReceiptPage] = useState(0);
   const [bankDraft, setBankDraft] = useState({ bankName: "", accountName: "", accountNumber: "", branch: "" });
+
+  const exportFeesPdf = async () => {
+    if (pdfBusy || !yearId) return;
+    setPdfBusy(true);
+    try {
+      const [rows, { buildTablePdf }] = await Promise.all([
+        fetchFeeStudentSummaryAll(yearId, { classId: classId || undefined, sectionId: sectionId || undefined, search: q || undefined }),
+        import("../lib/tablePdf"),
+      ]);
+      if (rows.length === 0) { toast("There are no students to export.", "warn"); return; }
+      const logo = await loadSchoolLogo(db.settings);
+      const yr = db.years.find((y) => y.id === yearId);
+      const sec = cls?.sections.find((x) => x.id === sectionId);
+      const scope = [cls ? (sec ? `${cls.name} - ${sec.name}` : cls.name) : "All grades", q.trim() ? `Search "${q.trim()}"` : ""].filter(Boolean).join("  |  ");
+      const f = (n: number) => Number(n || 0).toLocaleString("en-US");
+      const sum = rows.reduce((a, r) => ({ billed: a.billed + Number(r.billed), paid: a.paid + Number(r.paid), out: a.out + Number(r.outstanding) }), { billed: 0, paid: 0, out: 0 });
+      const { doc } = await buildTablePdf(
+        [
+          { key: "name", label: "Student", w: 44, align: "left", bold: true, subKey: "reg" },
+          { key: "cls", label: "Class", w: 22, align: "left" },
+          { key: "billed", label: "Billed (Br)", w: 20, align: "right" },
+          { key: "paid", label: "Paid (Br)", w: 20, align: "right" },
+          { key: "out", label: "Outstanding (Br)", w: 22, align: "right", bold: true },
+        ],
+        rows.map((r) => ({
+          name: r.full_name, reg: r.reg_no, cls: r.class_id ? sectionShort(db, r.class_id, r.section_id ?? "") : "—",
+          billed: f(r.billed), paid: f(r.paid), out: Number(r.outstanding) > 0 ? f(r.outstanding) : "–",
+        })),
+        {
+          stats: [
+            { value: String(rows.length), label: "Students", accent: "gold" },
+            { value: f(sum.billed), label: "Billed (Br)", accent: "pine" },
+            { value: f(sum.paid), label: "Collected (Br)", accent: "pine" },
+            { value: f(sum.out), label: "Outstanding (Br)", accent: "rose" },
+          ],
+          totalRow: { name: "TOTAL", reg: "", cls: "", billed: f(sum.billed), paid: f(sum.paid), out: f(sum.out) },
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "", logo,
+            title: "Fees", subtitle: `${scope}${yr ? `  |  AY ${fmtYear(yr)}` : ""}`,
+            generatedText: fmtDate(todayISO()), pageLabel: "Page", generatedLabel: "Generated",
+          },
+        },
+      );
+      doc.save(`fees-${todayISO()}.pdf`);
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't build the PDF.", "warn"); }
+    finally { setPdfBusy(false); }
+  };
 
   const cls = getClass(db, classId);
   const feeQuery = useFeeStudentSummary({ classId: classId || undefined, sectionId: sectionId || undefined, search: q || undefined, page: feePage, pageSize: 50 });
@@ -5127,14 +5477,20 @@ export function FeesPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHead kicker="Finance" title="Fees" sub="Per-student ledgers — billed, paid and outstanding.">
+        {feesTab === "ledgers" && <>
         <Field label="Class" className="w-36"><Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); }}><option value="">All</option>{db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label="Section" className="w-28"><Select value={sectionId} onChange={(e) => setSectionId(e.target.value)} disabled={!classId}><option value="">All</option>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Search" className="w-44"><TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Student name…" /></Field>
+        <Btn variant="soft" onClick={exportFeesPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> Export PDF</Btn>
         {canManage && <Btn variant="gold" onClick={() => setBulkOpen(true)}><Plus className="h-4 w-4" /> Bulk add fee item</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setGroupsOpen(true)}><Pencil className="h-4 w-4" /> Manage added fees</Btn>}
         {canManage && <Btn variant="soft" onClick={() => setWhitelistOpen(true)}><ShieldCheck className="h-4 w-4" /> Whitelist</Btn>}
+        </>}
       </PageHead>
 
+      <div className="mb-4"><Tabs tabs={[{ id: "ledgers", label: "Ledgers" }, { id: "fees", label: "Fees" }]} active={feesTab} onChange={(id) => setFeesTab(id as "ledgers" | "fees")} /></div>
+
+      {feesTab === "fees" ? <FeeRecordsTab showStats={canAnalyze} /> : <>
       {feeQuery.isPending ? (
         <>{canAnalyze && <div className="anim-rise mb-4"><SkeletonCards n={3} /></div>}<SkeletonPanel rows={6} /></>
       ) : (
@@ -5180,6 +5536,7 @@ export function FeesPage() {
           {canManage && <Panel className="anim-rise mt-4 overflow-hidden"><button onClick={() => setBankOpen((v) => !v)} className="flex w-full cursor-pointer items-center justify-between px-4 py-3.5 text-left sm:px-5"><h3 className="font-display text-[14px] font-bold">Bank accounts for guardian transfers</h3><Chip tone="gray">{bankAccounts.length}</Chip></button>{bankOpen && <div className="border-t border-mist p-4 sm:p-5"><p className="mb-3 text-[11.5px] text-soft">These are the accounts guardians see when they pay a fee by manual bank transfer.</p><div className="space-y-2">{bankAccounts.map((a) => <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-mist bg-card p-2.5"><div className="min-w-[160px] flex-1"><p className="text-[12.5px] font-bold text-ink">{a.bankName} — {a.accountName}</p><p className="font-mono text-[11.5px] text-soft">{a.accountNumber}{a.branch ? ` · ${a.branch}` : ""}</p></div><button onClick={() => removeBankAccount(a.id)} className="cursor-pointer rounded p-1.5 text-soft hover:bg-rust-100 hover:text-rust-600 dark:hover:text-ember-400"><Trash2 className="h-3.5 w-3.5" /></button></div>)}{bankAccounts.length === 0 && <p className="py-3 text-center text-[12px] text-soft">No accounts added yet.</p>}</div><div className="mt-3 grid gap-2 sm:grid-cols-2"><TextInput value={bankDraft.bankName} onChange={(e) => setBankDraft((p) => ({ ...p, bankName: e.target.value }))} placeholder="Bank name" /><TextInput value={bankDraft.accountName} onChange={(e) => setBankDraft((p) => ({ ...p, accountName: e.target.value }))} placeholder="Account holder name" /><TextInput value={bankDraft.accountNumber} onChange={(e) => setBankDraft((p) => ({ ...p, accountNumber: e.target.value }))} placeholder="Account number" /><TextInput value={bankDraft.branch} onChange={(e) => setBankDraft((p) => ({ ...p, branch: e.target.value }))} placeholder="Branch (optional)" /></div><div className="mt-2 flex justify-end"><Btn variant="gold" size="sm" onClick={addBankAccount}><Plus className="h-3.5 w-3.5" /> Add account</Btn></div></div>}</Panel>}
         </>
       )}
+      </>}
 
       {openStudent && <FeeLedgerModal student={openStudent} canManage={canManage} onClose={() => { setOpenStudent(null); }} />}
       {reviewRequest && <ReviewPaymentRequestModal request={reviewRequest} onClose={() => { setReviewRequest(null); void pendingQuery.refetch(); void feeQuery.refetch(); }} />}
@@ -5384,6 +5741,144 @@ const ETH_BANKS = ["Commercial Bank of Ethiopia", "Awash Bank", "Dashen Bank", "
 
 function methodLabel(m: PaymentMethod) { return PAYMENT_METHODS.find((x) => x.id === m)?.label ?? m; }
 
+/* ============ Record a payment from the ledger (cash, or a transfer receipt that is scanned) ============ */
+function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem; student: Student; onClose: () => void; onSaved: () => void }) {
+  const { db, toast } = useApp();
+  const qc = useQueryClient();
+  const outstanding = Math.max(0, Math.round((item.amount - item.paid) * 100) / 100);
+  const accounts = db.settings.bankAccounts ?? [];
+  const bankNames = [...new Set([...accounts.map((a) => a.bankName), ...ETH_BANKS])];
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [amountStr, setAmountStr] = useState("");
+  const [reference, setReference] = useState("");
+  const [bank, setBank] = useState(bankNames[0] ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [scanPhase, setScanPhase] = useState<ScanPhase | null>(null);
+  const [scanDetail, setScanDetail] = useState("");
+  const [found, setFound] = useState<{ amount?: number; reference?: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const cash = method === "cash";
+  const amount = Number(amountStr) || 0;
+  const money = (n: number) => `Br ${Number(n || 0).toLocaleString()}`;
+
+  useEffect(() => () => { if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  /** Reads the amount + reference off the receipt photo and fills the empty fields (still editable). */
+  const scan = async (f: File) => {
+    setReading(true); setScanPhase("scanning");
+    const t0 = Date.now(); let ok = false; let detail = "";
+    try {
+      const r = await readReceipt(f);
+      setFound({ amount: r.amount, reference: r.reference });
+      ok = Boolean(r.amount || r.reference);
+      detail = [r.amount ? money(r.amount) : "", r.reference ? `ref ${r.reference}` : ""].filter(Boolean).join(" · ");
+      if (r.reference) setReference((cur) => (cur.trim() ? cur : r.reference!));
+      if (r.amount && r.amount <= outstanding + 0.001) setAmountStr((cur) => (cur.trim() ? cur : String(r.amount)));
+    } catch { setFound({}); } finally {
+      const rest = 2400 - (Date.now() - t0); if (rest > 0) await new Promise((res) => setTimeout(res, rest));
+      setReading(false); setScanDetail(detail); setScanPhase(ok ? "success" : "fail");
+      setTimeout(() => setScanPhase(null), ok ? 2200 : 2400);
+    }
+  };
+  const pickFile = (next: File | null) => {
+    if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+    setFile(next); setPreviewUrl(next ? URL.createObjectURL(next) : null); setFound(null);
+    if (next && !cash && canReadReceipt(next)) void scan(next);
+  };
+  const changeMethod = (m: PaymentMethod) => {
+    setMethod(m);
+    if (m !== "cash" && file && canReadReceipt(file) && !found) void scan(file);
+  };
+
+  const save = async () => {
+    if (amount <= 0) { toast("Enter the amount paid.", "warn"); return; }
+    if (amount > outstanding + 0.001) { toast(`The amount can't be more than the ${money(outstanding)} outstanding.`, "warn"); return; }
+    if (!cash && !reference.trim()) { toast("Enter the transaction reference from the receipt.", "warn"); return; }
+    if (method === "bank_transfer" && !bank.trim()) { toast("Choose the bank.", "warn"); return; }
+    setSaving(true);
+    try {
+      let note: string | null = null;
+      if (file && isStorageConfigured) {
+        const up = await uploadFile({ file, ownerType: "fee_receipt", ownerId: student.id, kind: "receipt" });
+        note = `Receipt file: ${file.name} (${up.key})`;
+      }
+      const result = await recordFeePayment({ feeItemId: item.id, amount, method, reference: reference.trim() || null, bank: method === "bank_transfer" ? bank : null, paymentId: uid(), note });
+      if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
+      await qc.invalidateQueries({ queryKey: ["fees"] });
+      onSaved();
+      toast(`Payment of ${money(amount)} recorded.`);
+      onClose();
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't record the payment.", "warn"); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <Modal title={`Add payment — ${item.label}`} kicker={fullName(student)} onClose={onClose}
+      footer={<><Btn variant="soft" onClick={onClose}>Cancel</Btn><Btn variant="gold" onClick={save} disabled={saving || reading}><Save className="h-4 w-4" /> {saving ? "Saving…" : "Record payment"}</Btn></>}>
+      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+        {([["Billed", item.amount, ""], ["Paid", item.paid, "text-pine-700 dark:text-mint-200"], ["Outstanding", outstanding, outstanding > 0 ? "text-rust-600 dark:text-ember-400" : ""]] as const).map(([k, v, c]) => (
+          <div key={k} className="rounded-lg bg-paper p-2"><p className={`font-mono text-[14px] font-extrabold text-ink ${c}`}>{Number(v).toLocaleString()}</p><p className="text-[10px] font-bold uppercase text-soft">{k}</p></div>
+        ))}
+      </div>
+      <div className="space-y-3">
+        <Field label="Payment method">
+          <Select value={method} onChange={(e) => changeMethod(e.target.value as PaymentMethod)}>{PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</Select>
+        </Field>
+        {method === "bank_transfer" && (
+          <Field label="Bank" required><Select value={bank} onChange={(e) => setBank(e.target.value)}>{bankNames.map((b) => <option key={b} value={b}>{b}</option>)}</Select></Field>
+        )}
+        {!cash && (
+          <Field label="Receipt" hint="Take a photo or upload — the amount and reference are read automatically.">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-mist bg-paper/40 px-3 py-3 text-[12.5px] font-bold text-ink hover:bg-paper">
+                <Camera className="h-4 w-4 text-soft" /> Take photo
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { pickFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }} />
+              </label>
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-mist bg-paper/40 px-3 py-3 text-[12.5px] font-bold text-ink hover:bg-paper">
+                <Upload className="h-4 w-4 text-soft" /> Upload
+                <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => { pickFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+            {file && previewUrl && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-mist bg-paper/50 p-2">
+                {file.type === "application/pdf"
+                  ? <iframe src={previewUrl} title="Receipt preview" className="h-48 w-full rounded-lg" />
+                  : <><img src={previewUrl} alt="Receipt preview" className="mx-auto max-h-48 w-full rounded-lg object-contain" />{scanPhase && <ScanOverlay src={previewUrl} phase={scanPhase} detail={scanDetail} />}</>}
+                <p className="mt-1 px-1 text-[10.5px] text-soft">{file.name}</p>
+              </div>
+            )}
+            {file && reading && <p className="mt-1.5 text-[12px] font-semibold text-soft">Reading the receipt…</p>}
+            {file && !reading && found && (found.amount || found.reference) && (
+              <p className="mt-1.5 rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">Read from the receipt: {found.amount ? <b>{money(found.amount)}</b> : "no amount"}{found.reference ? <> · ref <b className="font-mono">{found.reference}</b></> : ""}. Please check it is right.{found.amount && found.amount > outstanding + 0.001 ? <span className="block font-semibold text-rust-700 dark:text-ember-300">The receipt amount is more than the outstanding balance — type the amount to record.</span> : null}</p>
+            )}
+            {file && !reading && found && !found.amount && !found.reference && <p className="mt-1.5 text-[12px] text-soft">Couldn't read this photo — please type the amount and reference.</p>}
+            {file && !canReadReceipt(file) && <p className="mt-1.5 text-[12px] text-soft">PDF receipts can't be read automatically — please type the amount and reference.</p>}
+          </Field>
+        )}
+        <Field label="Amount paid" required>
+          <div className="flex gap-2">
+            <TextInput type="number" min={0} value={amountStr} onChange={(e) => setAmountStr(e.target.value)} placeholder="0" />
+            <Btn variant="soft" onClick={() => setAmountStr(String(outstanding))}>Full {money(outstanding)}</Btn>
+          </div>
+        </Field>
+        <Field label={cash ? "Receipt reference (optional)" : "Transaction reference"} required={!cash} hint={cash ? "The number on the paper receipt you gave, if any." : undefined}>
+          <TextInput value={reference} onChange={(e) => setReference(e.target.value)} placeholder={cash ? "e.g. receipt book no. 0457" : "e.g. FT24123ABCDE"} />
+        </Field>
+        {cash && isStorageConfigured && (
+          <Field label="Photo of the receipt (optional)">
+            <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-mist bg-paper/40 px-3 py-3 text-[12.5px] font-bold text-ink hover:bg-paper">
+              <Camera className="h-4 w-4 text-soft" /> {file ? file.name : "Take photo / upload"}
+              <input type="file" accept="image/*,.pdf" capture="environment" className="hidden" onChange={(e) => { pickFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }} />
+            </label>
+          </Field>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function FeeLedgerModal({ student, canManage, onClose }: { student: Student; canManage: boolean; onClose: () => void }) {
   const { db, toast, currentUser, yearId } = useApp();
   const confirm = useConfirm();
@@ -5396,6 +5891,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
   const windowOf = (id: string) => (windowsQuery.data ?? []).find((w) => w.id === id);
   const [historyItem, setHistoryItem] = useState<FeeItem | null>(null);
   const [editItem, setEditItem] = useState<FeeItem | null>(null);
+  const [payItem, setPayItem] = useState<FeeItem | null>(null);
 
   const items: FeeItem[] = (ledgerQuery.data?.items ?? []).map((f) => ({
     id: f.id, studentId: f.student_id, label: f.label, amount: Number(f.amount), paid: Number(f.paid), due: f.due_date ?? "", dueFrom: windowOf(f.id)?.dueFrom ?? null, penaltyPerDay: windowOf(f.id)?.penaltyPerDay ?? 0,
@@ -5427,30 +5923,13 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn't remove fee item.", "warn"); }
   };
   const printReceipt = async (f: FeeItem) => {
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF({ unit: "mm", format: "a5" });
+    const { buildFeeReceiptPdf } = await import("../lib/purchaseSlipPdf");
     const logo = await loadSchoolLogo(db.settings);
-    const hasLogo = drawLogoTile(doc, logo, 12, 7, 17);
-    const tx = hasLogo ? 33 : 12;
-    doc.setFontSize(14); doc.text(db.settings.schoolName || "School", tx, 16);
-    doc.setFontSize(10); doc.text("Payment receipt", tx, 23);
-    doc.setDrawColor(200); doc.line(12, 27, 138, 27);
-    doc.setFontSize(11);
-    doc.text(`Student: ${fullName(student)}`, 12, 36);
-    doc.text(`Reg. no: ${student.regId}`, 12, 43);
-    doc.text(`Item: ${f.label}`, 12, 50);
-    doc.text(`Billed: Br ${f.amount.toLocaleString()}`, 12, 57);
-    doc.text(`Paid to date: Br ${f.paid.toLocaleString()}`, 12, 64);
-    doc.text(`Outstanding: Br ${(f.amount - f.paid).toLocaleString()}`, 12, 71);
-    const last = (f.payments ?? [])[f.payments.length - 1];
-    let y = 78;
-    if (last) {
-      doc.text(`Last payment: Br ${last.amount.toLocaleString()} via ${methodLabel(last.method)}`, 12, y); y += 7;
-      if (last.bank) { doc.text(`Bank: ${last.bank}`, 12, y); y += 7; }
-      if (last.reference) { doc.text(`Reference: ${last.reference}`, 12, y); y += 7; }
-    }
-    doc.text(`Date issued: ${fmtDate(todayISO())}`, 12, y);
-    drawSealWatermark(doc, logo);
+    const doc = await buildFeeReceiptPdf({
+      regId: student.regId, studentName: fullName(student), feeLabel: f.label, date: todayISO(),
+      billed: f.amount, paid: f.paid,
+      payments: (f.payments ?? []).map((p) => ({ date: p.date, method: methodLabel(p.method), bank: p.bank, reference: p.reference, amount: p.amount })),
+    }, { schoolName: db.settings.schoolName, logo });
     doc.save(`Receipt-${student.regId}-${f.label.replace(/\s+/g, "-")}.pdf`);
   };
 
@@ -5483,6 +5962,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
             </div>
             <span className="font-mono text-[12.5px]">Br {f.amount.toLocaleString()}</span>
             <Chip tone={f.paid >= f.amount ? "pine" : f.paid > 0 ? "gold" : "rust"}>{f.paid >= f.amount ? "Paid" : f.paid > 0 ? "Partial" : "Unpaid"}</Chip>
+            {canManage && f.paid < f.amount && <Btn size="sm" variant="gold" onClick={() => setPayItem(f)}><Banknote className="h-3.5 w-3.5" /> Add payment</Btn>}
             <Btn size="sm" variant="soft" onClick={() => setHistoryItem(f)}><Eye className="h-3.5 w-3.5" /> History</Btn>
             {canManage && <Btn size="sm" variant="soft" onClick={() => setEditItem(f)}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
             {currentUser?.role === "admin" && <Btn size="sm" variant="soft" onClick={() => printReceipt(f)}><Printer className="h-3.5 w-3.5" /> Receipt</Btn>}
@@ -5492,6 +5972,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
         {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-soft">No fee items yet.</p>}
       </div>
 
+      {payItem && <RecordPaymentModal item={payItem} student={student} onClose={() => setPayItem(null)} onSaved={() => { void ledgerQuery.refetch(); }} />}
       {editItem && <EditFeeItemModal item={editItem} studentName={fullName(student)} onClose={() => setEditItem(null)} onSaved={() => { void ledgerQuery.refetch(); }} />}
       {historyItem && (
         <Modal title={`Payment history — ${historyItem.label}`} onClose={() => setHistoryItem(null)} footer={<Btn variant="soft" onClick={() => setHistoryItem(null)}>Close</Btn>}>

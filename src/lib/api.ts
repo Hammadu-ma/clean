@@ -52,6 +52,7 @@ export const qk = {
   fees: (year: string, f: FeeFilters) => ["fees", year, f] as const,
   feeStudents: (year: string, f: FeeStudentFilters) => ["fee-students", year, f] as const,
   feeRequests: (year: string, f: FeeRequestFilters) => ["fee-requests", year, f] as const,
+  feeRecords: (year: string, f: FeeRecordFilters) => ["fee-records", year, f] as const,
   conversations: (year: string) => ["conversations", year] as const,
   messages: (conversationId: string) => ["messages", conversationId] as const,
   notifications: (unreadOnly: boolean) => ["notifications", unreadOnly] as const,
@@ -810,6 +811,50 @@ export function useFeeStudentSummary(filters: FeeStudentFilters = {}) {
   return { ...query, rows, total, billed: rows[0]?.total_billed ?? 0, collected: rows[0]?.total_paid ?? 0, outstanding: rows[0]?.total_outstanding ?? 0, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
+/** Every student row matching the filters (the Fees page list is server-paged; PDF export needs all of them). */
+export async function fetchFeeStudentSummaryAll(yearId: string, f: Pick<FeeStudentFilters, "classId" | "sectionId" | "search">): Promise<FeeStudentSummaryRow[]> {
+  const all: FeeStudentSummaryRow[] = [];
+  const size = 200;
+  for (let off = 0; off < 20_000; off += size) {
+    const chunk = await rpc<FeeStudentSummaryRow[]>("list_fee_student_summary", {
+      p_year_id: yearId, p_class_id: f.classId ?? null, p_section_id: f.sectionId ?? null, p_search: f.search?.trim() || null, p_limit: size, p_offset: off,
+    });
+    all.push(...chunk);
+    if (chunk.length < size) break;
+  }
+  return all;
+}
+
+export interface FeeRecordFilters { classId?: string; status?: string; method?: string; kind?: string; search?: string; page?: number; pageSize?: number }
+export interface FeeRecordRow {
+  fee_id: string; student_id: string; student_name: string; reg_no: string; class_name: string | null; label: string;
+  amount: number; paid: number; remaining: number; status: "paid" | "partial" | "unpaid";
+  last_method: string | null; last_date: string | null; payments: number;
+}
+export interface FeeRecordsData {
+  total: number;
+  stats: { records: number; students: number; paid: number; partial: number; unpaid: number; billed: number; collected: number; outstanding: number };
+  by_source: { src: string; count: number; total: number }[];
+  by_class: { id: string | null; name: string; records: number }[];
+  rows: FeeRecordRow[];
+}
+/** One row per student fee with how it was paid, plus headline stats (database migration 0154). */
+export function useFeeRecords(filters: FeeRecordFilters = {}) {
+  const { yearId } = useAcademicYear();
+  const pageSize = filters.pageSize ?? 50;
+  const page = filters.page ?? 0;
+  const query = useQuery({
+    queryKey: qk.feeRecords(yearId ?? "", { ...filters, page, pageSize }),
+    enabled: Boolean(yearId), staleTime: STALE.list, placeholderData: keepPreviousData,
+    queryFn: () => rpc<FeeRecordsData>("get_fee_records", {
+      p_year_id: yearId, p_class_id: filters.classId ?? null, p_status: filters.status ?? null,
+      p_method: filters.method ?? null, p_kind: filters.kind ?? null, p_search: filters.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize,
+    }),
+  });
+  const total = query.data?.total ?? 0;
+  return { ...query, page, pageSize, total, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
 export interface FeeRequestRow {
   id: string; student_id: string; fee_item_id: string; amount: number; bank_account_id: string; bank_name: string; reference: string | null;
   receipt_path: string | null; receipt_name: string | null; submitted_by: string; submitted_by_name: string | null; submitted_at: string; status: string;
@@ -1193,6 +1238,17 @@ export function saveEventCard(eventId: string, card: EventCardContent) {
 
 export function deleteEventCard(eventId: string) {
   return callWrite("delete_event_card", { p_event_id: eventId });
+}
+
+/** Active students per section for the selected year (whole school; needs academics.view). */
+export function useSectionStudentCounts(enabled = true) {
+  const { yearId } = useAcademicYear();
+  return useQuery({
+    queryKey: ["section-student-counts", yearId ?? ""] as const,
+    enabled: enabled && Boolean(yearId),
+    staleTime: STALE.list,
+    queryFn: () => rpc<{ class_id: string; section_id: string; count: number }[]>("section_student_counts", { p_year_id: yearId }),
+  });
 }
 
 export function useTeacherSectionCounts() {

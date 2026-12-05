@@ -42,7 +42,7 @@ async function toPng(src: string): Promise<PdfLogo> {
   if (!res.ok) throw new Error(`logo ${res.status}`);
   const blob = await res.blob();
   const bmp = await createImageBitmap(blob);
-  const max = 320;
+  const max = 640;
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * scale));
   const h = Math.max(1, Math.round(bmp.height * scale));

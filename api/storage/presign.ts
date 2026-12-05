@@ -169,7 +169,11 @@ export default async function handler(req: Request): Promise<Response> {
     const { ok, status, payload } = await callEdge(ctx.tokens.accessToken, { ...body, action });
     if (!ok) {
       console.error("[storage] upstream refused:", status, payload);
-      return fail("upstream_error", "The file service couldn't handle that request.");
+      // Pass through the edge function's own short reason for client errors (type/size/permission) and
+      // for a missing-secrets misconfiguration, so the uploader sees why instead of a generic message.
+      const reason = (payload as { error?: unknown } | null)?.error;
+      const msg = typeof reason === "string" && reason.length < 160 && (status < 500 || /not configured/i.test(reason)) ? reason : null;
+      return fail("upstream_error", msg ?? "The file service couldn't handle that request.");
     }
     return json({ ok: true, data: payload });
   } catch (e) {

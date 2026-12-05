@@ -1,4 +1,7 @@
+import type { jsPDF as JsPDF } from "jspdf";
 import type { PdfLogo } from "./pdfLogo";
+import { addSchoolFonts } from "./purchaseSlipPdf";
+import { pdfDraw } from "./pdfDraw";
 
 /** Staff attendance summary PDF (A4 portrait, as many pages as the list needs).
  *  Pages are drawn on a canvas so the browser shapes Ethiopic text (jsPDF's built-in
@@ -39,8 +42,7 @@ const C = {
   rust: "#a63f2f", rust100: "#f6e1dc",
   ink: "#1b2620", soft: "#5d6b62", mist: "#c9d2c6", paper: "#f3f5f0",
 };
-const FONT = `"Noto Sans Ethiopic","Noto Sans",Nyala,"Segoe UI",Roboto,Arial,sans-serif`;
-const W = 210, H = 297, M = 12, PX = 8; // A4 portrait in mm, canvas pixels per mm
+const W = 210, H = 297, M = 12; // A4 portrait in mm
 const GW = W - M * 2;
 const HEAD_H = 8.5, ROW_H = 8.2;
 const FIRST_TOP = 74, NEXT_TOP = 20, BOTTOM = H - 16;
@@ -71,43 +73,20 @@ function statsOf(rows: AttendanceSummaryRow[]): Stats {
 }
 
 function renderPage(
-  pageRows: AttendanceSummaryRow[], startIndex: number, pageNo: number, pageCount: number,
-  stats: Stats, m: AttendanceSummaryMeta, logo: CanvasImageSource | null
-): HTMLCanvasElement {
+  doc: JsPDF, pageRows: AttendanceSummaryRow[], startIndex: number, pageNo: number, pageCount: number,
+  stats: Stats, m: AttendanceSummaryMeta,
+) {
   const L = m.labels;
-  const canvas = document.createElement("canvas");
-  canvas.width = W * PX; canvas.height = H * PX;
-  const g = canvas.getContext("2d")!;
-  g.scale(PX, PX);
-  g.textBaseline = "middle";
-
-  const rect = (x: number, y: number, w: number, h: number, fill: string) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
-  const pill = (x: number, y: number, w: number, h: number, fill: string) => {
-    g.fillStyle = fill; g.beginPath();
-    if (typeof g.roundRect === "function") g.roundRect(x, y, w, h, h / 2); else g.rect(x, y, w, h);
-    g.fill();
-  };
-  const line = (x1: number, y1: number, x2: number, y2: number, color = C.mist, width = 0.25) => {
-    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-  };
-  /** Text shrinks to fit maxW, so long names are never clipped. */
-  const text = (str: string, x: number, y: number, size: number, o: { color?: string; bold?: boolean; align?: CanvasTextAlign; maxW?: number } = {}) => {
-    const set = (px: number) => { g.font = `${o.bold ? 700 : 400} ${px}px ${FONT}`; };
-    set(size);
-    const width = g.measureText(str).width;
-    if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
-    g.fillStyle = o.color ?? C.ink; g.textAlign = o.align ?? "center";
-    g.fillText(str, x, y);
-  };
-
-  rect(0, 0, W, H, "#ffffff");
+  const d = pdfDraw(doc);
+  const { rect, pill, text } = d;
+  const line = (x1: number, y1: number, x2: number, y2: number, color = C.mist, width = 0.25) => d.line(x1, y1, x2, y2, color, width);
 
   let top: number;
   if (pageNo === 0) {
     // Letterhead
-    if (logo && m.logo) {
+    if (m.logo) {
       const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
-      g.drawImage(logo, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
+      d.image(m.logo.dataUrl, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
     }
     text(m.schoolName || "School", W / 2, 14, 7, { bold: true, color: C.pine, maxW: GW - 50 });
     if (m.motto) text(m.motto, W / 2, 21, 3.4, { color: C.soft, maxW: GW - 50 });
@@ -176,29 +155,23 @@ function renderPage(
   line(M, H - 12, W - M, H - 12, C.mist, 0.3);
   text(`${L.generated}: ${m.generatedText}`, M, H - 8, 2.6, { color: C.soft, align: "left", maxW: GW * 0.6 });
   text(`${L.page} ${pageNo + 1} / ${pageCount}`, W - M, H - 8, 2.6, { color: C.soft, align: "right" });
-
-  return canvas;
 }
 
 /** Builds the PDF (a jsPDF document the caller can .save() or print). */
 export async function buildAttendanceSummaryPdf(rows: AttendanceSummaryRow[], meta: AttendanceSummaryMeta) {
   const { jsPDF } = await import("jspdf");
-  let logo: HTMLImageElement | null = null;
-  if (meta.logo) {
-    const img = new Image();
-    img.src = meta.logo.dataUrl;
-    try { await img.decode(); logo = img; } catch { /* export without logo */ }
-  }
-  await document.fonts?.ready;
-
   const chunks = paginate(rows);
   const stats = statsOf(rows);
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+  await addSchoolFonts(doc, [
+    meta.schoolName, meta.motto, meta.title, meta.periodText, meta.generatedText, ...Object.values(meta.labels),
+    ...rows.flatMap((r) => [r.full_name, meta.roleLabel(r.role)]),
+  ]);
+  doc.setProperties({ title: `${meta.schoolName} - ${meta.title}`, subject: meta.periodText });
   let start = 0;
   chunks.forEach((chunk, i) => {
     if (i) doc.addPage();
-    const canvas = renderPage(chunk, start, i, chunks.length, stats, meta, logo);
-    doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, H);
+    renderPage(doc, chunk, start, i, chunks.length, stats, meta);
     start += chunk.length;
   });
   return { doc, pageCount: chunks.length };

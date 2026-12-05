@@ -10,7 +10,7 @@
  * Add a new owner type there (one `case` branch) before using it here.
  */
 import { useEffect, useState } from "react";
-import { compressForUpload } from "./imageCompress";
+import { compressForUpload, effectiveImageType } from "./imageCompress";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { callWrite } from "./http";
 import { cacheDeleteUrl, cacheGetUrl, cacheSetUrl } from "./urlCache";
@@ -41,7 +41,18 @@ export async function uploadFile(opts: {
   const { ownerType, ownerId, kind } = opts;
   if (!supabase) throw new Error("File storage needs a connected Supabase project.");
   // Gentle client-side compression (photos/receipts/document images only; falls back to the original).
-  const file = await compressForUpload(opts.file, ownerType);
+  let file = await compressForUpload(opts.file, ownerType);
+  // Empty/odd MIME type (some Android camera apps): label it from the extension so the server accepts it.
+  const fixedType = effectiveImageType(file);
+  if (fixedType && fixedType !== file.type && /^image\//.test(fixedType)) {
+    file = new File([file], file.name, { type: fixedType, lastModified: file.lastModified });
+  }
+  if ((ownerType === "student_photo" || ownerType === "staff_photo") && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    throw new Error("This photo format isn't supported. Please choose a JPG, PNG or WebP image.");
+  }
+  if ((ownerType === "student_photo" || ownerType === "staff_photo") && file.size > 5 * 1024 * 1024) {
+    throw new Error("The photo is too large (over 5 MB). Please choose a smaller image.");
+  }
 
   const { url, key } = await invokeStorage<UploadResult>({
     action: "presign-upload",
@@ -52,12 +63,18 @@ export async function uploadFile(opts: {
     size: file.size,
   });
 
-  const put = await fetch(url, {
-    method: "PUT",
-    headers: { "content-type": file.type || "application/octet-stream" },
-    body: file,
-  });
-  if (!put.ok) throw new Error(`Upload to storage failed (${put.status}).`);
+  let put: Response;
+  try {
+    put = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": file.type || "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    // fetch() only throws for network/CORS failures — the browser hides which one.
+    throw new Error("Couldn't reach file storage. Check your connection (if it persists, the storage bucket's CORS rules must allow PUT from this site).");
+  }
+  if (!put.ok) throw new Error(`Upload to storage failed (${put.status}${put.status === 403 ? " — storage credentials or link rejected" : ""}).`);
 
   // Metadata is recorded through a named API operation rather than a direct
   // table insert. The server re-derives `uploaded_by` from the session instead
@@ -166,7 +183,10 @@ export async function getDownloadUrl(ownerType: FileOwnerType, ownerId: string, 
 /** Same as getDownloadUrl, but inlined as a data: URL (handy for jsPDF / <img> without a visible network flash). */
 export async function getDownloadDataUrl(ownerType: FileOwnerType, ownerId: string, key: string): Promise<string> {
   const url = await getDownloadUrl(ownerType, ownerId, key);
-  const res = await fetch(url);
+  // The same signed URL is reused (urlCache) by the on-screen <img>, which sends no
+  // Origin header, so R2 answers it without CORS headers and the browser caches that
+  // answer. A cached copy would then fail this CORS fetch, so always go to the network.
+  const res = await fetch(url, { cache: "no-store", mode: "cors" });
   if (!res.ok) throw new Error(`Couldn't fetch file (${res.status}).`);
   const blob = await res.blob();
   return await new Promise((resolve, reject) => {

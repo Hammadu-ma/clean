@@ -88,7 +88,6 @@ const NAV: Record<Role, NavGroup[]> = {
       group: "Academics",
       items: [
         { to: "/admin/academic-years", label: "Academic years", icon: <CalendarRange className="h-4 w-4" />, perm: "academics.manage_years" },
-        { to: "/admin/grade-configuration", label: "Grade configuration", icon: <Settings2 className="h-4 w-4" />, perm: "academics.manage_years" },
         { to: "/admin/classes", label: "Classes & sections", icon: <Layers className="h-4 w-4" />, perm: "academics.view" },
         { to: "/admin/timetable", label: "Timetable", icon: <ClockIcon className="h-4 w-4" />, perm: "academics.view" },
         { to: "/admin/marks", label: "Mark entry", icon: <Table2 className="h-4 w-4" />, perm: "exams.view" },
@@ -110,6 +109,7 @@ const NAV: Record<Role, NavGroup[]> = {
         { to: "/admin/fees", label: "Fees", icon: <Banknote className="h-4 w-4" />, perm: "fees.view" },
         { to: "/admin/expenses", label: "Expenses", icon: <Coins className="h-4 w-4" />, perm: "expenses.view" },
         { to: "/admin/purchase-slips", label: "Invoice", icon: <ClipboardList className="h-4 w-4" />, perm: "purchase_slips.view" },
+        { to: "/admin/purchase-book", label: "Purchase book", icon: <ClipboardList className="h-4 w-4" />, perm: "purchase_books.view" },
         { to: "/library", label: "Library", icon: <LibraryIcon className="h-4 w-4" />, perm: "library.view" },
         { to: "/store", label: "Store", icon: <Boxes className="h-4 w-4" />, perm: "store.view" },
         { to: "/admin/users", label: "Users & roles", icon: <ShieldCheck className="h-4 w-4" />, perm: "users.manage" },

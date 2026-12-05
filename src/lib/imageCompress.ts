@@ -32,6 +32,17 @@ export const COMPRESS_PROFILES: Record<string, CompressProfile | undefined> = {
 };
 
 const SUPPORTED = new Set(["image/jpeg", "image/png", "image/webp"]);
+const PHOTO_OWNERS = new Set(["student_photo", "staff_photo"]);
+
+/** Some phones/browsers give an empty or odd MIME type (HEIC, camera apps). Fall back to the extension. */
+export function effectiveImageType(file: File): string {
+  if (SUPPORTED.has(file.type)) return file.type;
+  const ext = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return file.type;
+}
 
 /** Size to fit inside maxEdge on the longest side, preserving aspect ratio, never enlarging. */
 export function fitWithin(w: number, h: number, maxEdge: number): { width: number; height: number } {
@@ -65,7 +76,11 @@ async function decode(file: File): Promise<{ source: CanvasImageSource; width: n
 export async function compressForUpload(file: File, ownerType: string): Promise<File> {
   try {
     const profile = COMPRESS_PROFILES[ownerType];
-    if (!profile || !SUPPORTED.has(file.type) || file.size <= profile.skipUnderBytes) return file;
+    if (!profile) return file;
+    // Profile photos must end up as JPEG/PNG/WebP (the server rejects anything else, e.g. iPhone HEIC),
+    // so those are always re-encoded when the type isn't already acceptable.
+    const mustConvert = PHOTO_OWNERS.has(ownerType) && !SUPPORTED.has(file.type);
+    if (!mustConvert && (!SUPPORTED.has(file.type) || file.size <= profile.skipUnderBytes)) return file;
     if (typeof document === "undefined") return file;
 
     const img = await decode(file);
@@ -83,7 +98,7 @@ export async function compressForUpload(file: File, ownerType: string): Promise<
       ctx.drawImage(img.source, 0, 0, width, height);
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", profile.quality));
-      if (!blob || blob.size > file.size * 0.9) return file; // not worth it → keep the original
+      if (!blob || (!mustConvert && blob.size > file.size * 0.9)) return file; // not worth it → keep the original
       const base = file.name.replace(/\.[^./\\]+$/, "") || "upload";
       return new File([blob], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
     } finally {

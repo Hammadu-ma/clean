@@ -5,10 +5,7 @@ dist/
 *.log
 .vercel/
 *.download
-
-server-dist/
-.env.*
-!.env.example
+public/ocr
 
 .dev.vars
 .wrangler/

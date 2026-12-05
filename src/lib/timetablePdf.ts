@@ -1,8 +1,11 @@
 import type { Lang } from "./i18n";
 import type { PdfLogo } from "./pdfLogo";
+import { addSchoolFonts } from "./purchaseSlipPdf";
+import { collectTexts, pdfDraw, type Draw } from "./pdfDraw";
 
-/** Timetable PDF. Pages are drawn on a canvas so the browser shapes Ethiopic text
- *  (jsPDF's built-in fonts can't), then placed on A4 landscape pages. */
+/** Timetable PDF (A4 landscape). The layout is written once (drawTimetable) and drawn two ways:
+ *  as real vector text in embedded fonts for the PDF (sharp at any zoom, selectable, Amharic works),
+ *  and on a canvas for the on-screen preview. */
 
 export interface TimetableCell { subject: string; teacher: string; room: string; color: string }
 export interface TimetableSheet {
@@ -67,34 +70,18 @@ export function logoTheme(logo: CanvasImageSource): typeof C | null {
   };
 }
 
-export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: CanvasImageSource | null): HTMLCanvasElement {
+/** Draws one sheet through `d` (canvas or PDF). */
+function drawTimetable(d: Draw, s: TimetableSheet, m: TimetableMeta, T: typeof C, hasLogo: boolean) {
   const t = L[m.lang];
-  const T = (m.schoolColors && logo ? logoTheme(logo) : null) ?? C;
-  const canvas = document.createElement("canvas");
-  canvas.width = W * PX; canvas.height = H * PX;
-  const g = canvas.getContext("2d")!;
-  g.scale(PX, PX);
-  g.textBaseline = "middle";
-  const rect = (x: number, y: number, w: number, h: number, fill: string) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
-  const line = (x1: number, y1: number, x2: number, y2: number, color: string = T.mist, width = 0.25) => {
-    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-  };
-  /** Text shrinks to fit maxW, so long names are never clipped. */
-  const text = (str: string, x: number, y: number, size: number, o: { color?: string; bold?: boolean; align?: CanvasTextAlign; maxW?: number } = {}) => {
-    const set = (px: number) => { g.font = `${o.bold ? 700 : 400} ${px}px ${FONT}`; };
-    set(size);
-    const width = g.measureText(str).width;
-    if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
-    g.fillStyle = o.color ?? T.ink; g.textAlign = o.align ?? "center";
-    g.fillText(str, x, y);
-  };
-
-  rect(0, 0, W, H, "#ffffff");
+  const rect = d.rect;
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string = T.mist, width = 0.25) => d.line(x1, y1, x2, y2, color, width);
+  const text = (str: string, x: number, y: number, size: number, o: { color?: string; bold?: boolean; align?: "left" | "center" | "right"; maxW?: number } = {}) =>
+    d.text(str, x, y, size, { ...o, color: o.color ?? T.ink });
 
   // Letterhead
-  if (logo && m.logo) {
+  if (hasLogo && m.logo) {
     const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
-    g.drawImage(logo, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
+    d.image(m.logo.dataUrl, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
   }
   text(m.schoolName || "School", W / 2, 12, 7, { bold: true, color: T.pine, maxW: W - 70 });
   if (m.motto) text(m.motto, W / 2, 19, 3.4, { color: T.soft, maxW: W - 70 });
@@ -196,10 +183,40 @@ export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: C
     text(label as string, (x as number) + 37.5, sy + 4, 3.2, { bold: true, maxW: 75 });
   });
   text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: T.soft, align: "right" });
+}
+
+/** One sheet on a canvas (the on-screen preview). */
+export function renderTimetablePage(s: TimetableSheet, m: TimetableMeta, logo: CanvasImageSource | null): HTMLCanvasElement {
+  const T = (m.schoolColors && logo ? logoTheme(logo) : null) ?? C;
+  const canvas = document.createElement("canvas");
+  canvas.width = W * PX; canvas.height = H * PX;
+  const g = canvas.getContext("2d")!;
+  g.scale(PX, PX);
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  const d: Draw = {
+    rect: (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x, y, w, h); },
+    pill: (x, y, w, h, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill(); },
+    line: (x1, y1, x2, y2, color = T.mist, width = 0.25) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); },
+    text: (str, x, y, size, o = {}) => {
+      const set = (px: number) => { g.font = `${o.bold ? 700 : 400} ${px}px ${FONT}`; };
+      set(size);
+      const width = g.measureText(str).width;
+      if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
+      g.fillStyle = o.color ?? T.ink; g.textAlign = o.align ?? "center";
+      g.fillText(str, x, y);
+    },
+    image: () => { /* the logo is drawn below from the decoded image */ },
+  };
+  drawTimetable(d, s, m, T, false);
+  if (logo && m.logo) {
+    const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
+    g.drawImage(logo, M + (22 - w) / 2, 8, w, w / m.logo.ratio);
+  }
   return canvas;
 }
 
-/** Builds the PDF once; the same page images are used for the on-screen preview. */
+/** Builds the PDF once (real vector text); `pages` are canvas pictures used only for the on-screen preview. */
 export async function buildTimetablePdf(sheets: TimetableSheet[], meta: TimetableMeta) {
   const { jsPDF } = await import("jspdf");
   let logo: HTMLImageElement | null = null;
@@ -208,12 +225,21 @@ export async function buildTimetablePdf(sheets: TimetableSheet[], meta: Timetabl
     img.src = meta.logo.dataUrl;
     try { await img.decode(); logo = img; } catch { /* export without logo */ }
   }
-  await document.fonts?.ready;
+  await document.fonts?.ready; // preview canvas fonts
+  const T = (meta.schoolColors && logo ? logoTheme(logo) : null) ?? C;
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
-  const pages = sheets.map((s) => renderTimetablePage(s, meta, logo).toDataURL("image/jpeg", 0.92));
-  pages.forEach((page, i) => {
+
+  const strings: string[] = [meta.schoolName, meta.motto, meta.year, ...Object.values(L[meta.lang]).flat() as string[]];
+  const collector = collectTexts(strings);
+  for (const s of sheets) drawTimetable(collector, s, meta, T, !!logo);
+  await addSchoolFonts(doc, strings);
+  doc.setProperties({ title: `${meta.schoolName} - ${L[meta.lang].title}`, subject: meta.year });
+
+  const pdf = pdfDraw(doc);
+  sheets.forEach((s, i) => {
     if (i) doc.addPage();
-    doc.addImage(page, "JPEG", 0, 0, W, H);
+    drawTimetable(pdf, s, meta, T, !!logo);
   });
+  const pages = sheets.map((s) => renderTimetablePage(s, meta, logo).toDataURL("image/jpeg", 0.92));
   return { doc, pages };
 }

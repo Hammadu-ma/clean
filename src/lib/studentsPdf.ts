@@ -1,9 +1,9 @@
 import type { PdfLogo } from "./pdfLogo";
 
 /** Student list PDF (A4 portrait, as many pages as needed).
- *  Pages are drawn on a canvas so the browser shapes Ethiopic/Arabic names correctly
- *  (jsPDF's built-in fonts can't), then placed on A4 pages — same approach as the
- *  staff attendance summary. Wording arrives already translated from the caller. */
+ *  Everything is real vector text and shapes, so it stays razor-sharp at any zoom and the
+ *  text can be selected and searched. Fonts are embedded (IBM Plex Sans + Noto Sans Ethiopic),
+ *  so Amharic names are real text too. Wording arrives already translated from the caller. */
 
 export interface StudentsPdfRow {
   regId: string;
@@ -30,14 +30,17 @@ export interface StudentsPdfMeta {
   labels: StudentsPdfLabels;
 }
 
+import type { jsPDF as JsPDF } from "jspdf";
+import { addSchoolFonts } from "./purchaseSlipPdf";
+import { pdfDraw } from "./pdfDraw";
+
 const C = {
   pine: "#16352a", pine600: "#2c654c", pine100: "#dce9e0",
-  gold: "#eeb73f", gold100: "#fdf1d6", gold700: "#9c690a",
+  gold: "#eeb73f",
   rose: "#a8386b", rose100: "#f8e3ed",
   ink: "#1b2620", soft: "#5d6b62", mist: "#c9d2c6", paper: "#f3f5f0",
 };
-const FONT = `"Noto Sans Ethiopic","Noto Sans",Nyala,"Segoe UI",Roboto,Arial,sans-serif`;
-const W = 210, H = 297, M = 12, PX = 8;
+const W = 210, H = 297, M = 12;
 const GW = W - M * 2;
 const HEAD_H = 8.5, ROW_H = 8.6;
 const FIRST_TOP = 74, NEXT_TOP = 20, BOTTOM = H - 16;
@@ -54,49 +57,27 @@ function paginate<T>(rows: T[]): T[][] {
 }
 
 function renderPage(
-  pageRows: StudentsPdfRow[], startIndex: number, pageNo: number, pageCount: number,
-  stats: { total: number; boys: number; girls: number }, m: StudentsPdfMeta, logo: CanvasImageSource | null,
-): HTMLCanvasElement {
+  doc: JsPDF, pageRows: StudentsPdfRow[], startIndex: number, pageNo: number, pageCount: number,
+  stats: { total: number; boys: number; girls: number }, m: StudentsPdfMeta,
+) {
   const L = m.labels;
-  const canvas = document.createElement("canvas");
-  canvas.width = W * PX; canvas.height = H * PX;
-  const g = canvas.getContext("2d")!;
-  g.scale(PX, PX);
-  g.textBaseline = "middle";
-
-  const rect = (x: number, y: number, w: number, h: number, fill: string) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
-  const pill = (x: number, y: number, w: number, h: number, fill: string) => {
-    g.fillStyle = fill; g.beginPath();
-    if (typeof g.roundRect === "function") g.roundRect(x, y, w, h, h / 2); else g.rect(x, y, w, h);
-    g.fill();
-  };
-  const line = (x1: number, y1: number, x2: number, y2: number, color = C.mist, width = 0.25) => {
-    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-  };
-  const text = (str: string, x: number, y: number, size: number, o: { color?: string; bold?: boolean; align?: CanvasTextAlign; maxW?: number } = {}) => {
-    const set = (px: number) => { g.font = `${o.bold ? 700 : 400} ${px}px ${FONT}`; };
-    set(size);
-    const width = g.measureText(str).width;
-    if (o.maxW && width > o.maxW) set(size * (o.maxW / width));
-    g.fillStyle = o.color ?? C.ink; g.textAlign = o.align ?? "center";
-    g.fillText(str, x, y);
-  };
-
-  rect(0, 0, W, H, "#ffffff");
+  const d = pdfDraw(doc);
+  const { rect, pill, text } = d;
+  const line = (x1: number, y1: number, x2: number, y2: number, color = C.mist, width = 0.25) => d.line(x1, y1, x2, y2, color, width);
 
   let top: number;
   if (pageNo === 0) {
     rect(0, 0, W, 3, C.pine);
     rect(0, 3, W, 0.8, C.gold);
-    if (logo && m.logo) {
+    if (m.logo) {
       const w = m.logo.ratio >= 1 ? 22 : 22 * m.logo.ratio;
-      g.drawImage(logo, M + (22 - w) / 2, 9, w, w / m.logo.ratio);
+      d.image(m.logo.dataUrl, M + (22 - w) / 2, 9, w, w / m.logo.ratio);
     }
     text(m.schoolName || "School", W / 2, 15, 7, { bold: true, color: C.pine, maxW: GW - 50 });
     if (m.motto) text(m.motto, W / 2, 22, 3.4, { color: C.soft, maxW: GW - 50 });
     line(M, 34, W - M, 34, C.pine, 0.8);
     line(M, 35.4, W - M, 35.4, C.gold, 0.5);
-    text(m.title.toUpperCase(), W / 2, 43, 5, { bold: true, color: C.ink, maxW: GW });
+    text(m.title.toUpperCase(), W / 2, 43, 5, { bold: true, maxW: GW });
     text(m.subtitle, W / 2, 50, 3.6, { color: C.soft, maxW: GW });
 
     const gap = 4, bw = (GW - gap * 2) / 3, by = 55, bh = 15;
@@ -156,29 +137,25 @@ function renderPage(
   text(`${L.generated}: ${m.generatedText}`, M, H - 8, 2.6, { color: C.soft, align: "left", maxW: GW * 0.6 });
   text(`${L.page} ${pageNo + 1} / ${pageCount}`, W - M, H - 8, 2.6, { color: C.soft, align: "right" });
   rect(0, H - 1.2, W, 1.2, C.pine);
-  return canvas;
 }
 
 /** Builds the PDF (a jsPDF document the caller can .save() or print). */
 export async function buildStudentsPdf(rows: StudentsPdfRow[], meta: StudentsPdfMeta) {
   const { jsPDF } = await import("jspdf");
-  let logo: HTMLImageElement | null = null;
-  if (meta.logo) {
-    const img = new Image();
-    img.src = meta.logo.dataUrl;
-    try { await img.decode(); logo = img; } catch { /* export without logo */ }
-  }
-  await document.fonts?.ready;
 
   const chunks = paginate(rows);
   const girls = rows.filter((r) => r.gender === "Female").length;
   const stats = { total: rows.length, girls, boys: rows.length - girls };
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+  await addSchoolFonts(doc, [
+    meta.schoolName, meta.motto, meta.title, meta.subtitle, ...Object.values(meta.labels),
+    ...rows.flatMap((r) => [r.name, r.placement, r.dob, r.regId]),
+  ]);
+  doc.setProperties({ title: `${meta.schoolName} - ${meta.title}`, subject: meta.subtitle });
   let start = 0;
   chunks.forEach((chunk, i) => {
     if (i) doc.addPage();
-    const canvas = renderPage(chunk, start, i, chunks.length, stats, meta, logo);
-    doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, H);
+    renderPage(doc, chunk, start, i, chunks.length, stats, meta);
     start += chunk.length;
   });
   return { doc, pageCount: chunks.length };

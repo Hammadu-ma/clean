@@ -127,7 +127,7 @@ export function drawCardBack(doc: jsPDF, ox: number, oy: number, d: CardData, lo
 }
 
 /** Shrinks a photo data URL to a small JPEG so a 100-card PDF stays light. */
-export async function shrinkPhoto(dataUrl: string, maxSide = 360): Promise<string> {
+export async function shrinkPhoto(dataUrl: string, maxSide = 480): Promise<string> {
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => {
       const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("img")); i.src = dataUrl;
@@ -137,7 +137,7 @@ export async function shrinkPhoto(dataUrl: string, maxSide = 360): Promise<strin
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const ctx = c.getContext("2d"); if (!ctx) return dataUrl;
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
-    return c.toDataURL("image/jpeg", 0.85);
+    return c.toDataURL("image/jpeg", 0.9);
   } catch { return dataUrl; }
 }
 

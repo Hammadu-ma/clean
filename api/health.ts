@@ -92,8 +92,9 @@ export default async function handler(req: Request): Promise<Response> {
       stage: "environment",
       problem: `Missing required environment variable(s): ${missing.join(", ")}.`,
       fix:
-        "Add them in your hosting provider’s application environment settings, " +
-        "then restart or redeploy the application so the running server receives them.",
+        "Add them in Vercel → Settings → Environment Variables for the Production " +
+        "environment, then REDEPLOY. Vercel only picks up new variables on a new " +
+        "build — saving them does not affect the running deployment.",
       ...report,
     });
   }

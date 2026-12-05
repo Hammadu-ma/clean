@@ -3,7 +3,7 @@ import { windowText } from "./feeWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  BadgeCheck, Baby, BookOpen, Camera, CalendarCheck2, CreditCard, FileBarChart2, FileDown, History, Inbox, KeyRound, Layers, Lock,
+  BadgeCheck, Baby, BookOpen, Camera, Printer, CalendarCheck2, CreditCard, FileBarChart2, FileDown, History, Inbox, KeyRound, Layers, Lock,
   FileText as Notebook, Pencil, Plus, Search, ShieldCheck, Trash2, User as UserIcon, Users, Wallet, Eye, GraduationCap, X, UserMinus, UserCheck,
 } from "lucide-react";
 import type { DB, Enrollment, FeeItem, Role, Student, User, UserStatus } from "../types";
@@ -2044,6 +2044,15 @@ export function GuardianFeesPage() {
     );
   }
 
+  const printFamilyReceipt = async (s: Student, fees: ReturnType<typeof feeStats>) => {
+    const [{ buildFamilyReceiptPdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/purchaseSlipPdf"), import("../lib/pdfLogo")]);
+    const doc = await buildFamilyReceiptPdf({
+      regId: s.regId, studentName: fullName(s), className: s.enrollment ? sectionShort(db, s.enrollment.classId, s.enrollment.sectionId) : undefined, date: todayISO(),
+      items: fees.items.map((f) => ({ label: f.label, due: f.due || undefined, billed: f.amount, paid: f.paid })),
+    }, { schoolName: db.settings.schoolName, logo: await loadSchoolLogo(db.settings) });
+    doc.save(`Family-receipt-${s.regId}.pdf`);
+  };
+
   const kids = childrenOf(db, currentUser);
 
   const totals = kids.reduce(
@@ -2124,7 +2133,8 @@ export function GuardianFeesPage() {
                         </span>
                       </span>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {fees.items.length > 0 && <Btn size="sm" variant="soft" onClick={() => { void printFamilyReceipt(s, fees); }}><Printer className="h-3.5 w-3.5" /> Family receipt</Btn>}
                         <Chip tone="gray">
                           Billed ETB{" "}
                           {fees.billed.toLocaleString()}

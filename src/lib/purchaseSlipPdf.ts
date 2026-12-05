@@ -469,6 +469,135 @@ export async function buildFeeReceiptPdf(d: FeeReceiptData, meta: SlipMeta) {
   return doc;
 }
 
+/* ---------------------------------------------------------------- family receipt: every fee item with its status */
+export interface FamilyReceiptItem { label: string; due?: string; billed: number; paid: number }
+export interface FamilyReceiptData { regId: string; studentName: string; className?: string; date: string; items: FamilyReceiptItem[] }
+
+const itemStatus = (i: FamilyReceiptItem) => (i.billed > 0 && i.paid >= i.billed ? "PAID" : i.paid > 0 ? "PARTIAL" : "UNPAID");
+
+function drawFamilyReceipt(p: Pen, d: FamilyReceiptData, meta: SlipMeta, chunk: FamilyReceiptItem[], offset: number, page: number, pages: number) {
+  const x0 = M, x1 = W - M, cw = x1 - x0;
+  const headH = drawLetterhead(p, meta);
+  const last = page === pages;
+
+  const ty = headH + 7.2;
+  p.text("FAMILY FEE RECEIPT", x0, ty, { size: 5, weight: 700, color: PINE });
+  p.text("Reg. no.", x1 - 40, ty - 2.3, { size: 2.9, color: SOFT });
+  p.text(d.regId || "–", x1, ty - 2.3, { size: 3.1, weight: 600, align: "right", maxW: 28 });
+  p.text("Date", x1 - 40, ty + 2.4, { size: 2.9, color: SOFT });
+  p.text(fmtDate(d.date), x1, ty + 2.4, { size: 3.1, weight: 600, align: "right" });
+
+  const ny = headH + 16.5;
+  const field = (label: string, value: string, fx: number, fw: number) => {
+    const w = p.text(label, fx, ny, { size: 3.1, weight: 600 });
+    p.text(value, fx + w + 2, ny - 0.2, { size: 3.3, maxW: fw - w - 4 });
+    p.line(fx + w + 1.2, ny + 2.2, fx + fw, ny + 2.2, RULE, 0.18);
+  };
+  field("Student:", d.studentName, x0, cw * 0.56 - 4);
+  field("Class:", d.className || "–", x0 + cw * 0.56 + 2, cw * 0.44 - 2);
+
+  const totalBilled = r2(d.items.reduce((a, i) => a + i.billed, 0));
+  const totalPaid = r2(d.items.reduce((a, i) => a + i.paid, 0));
+  const outstanding = r2(d.items.reduce((a, i) => a + Math.max(0, i.billed - i.paid), 0));
+  const bottomTop = H - M - 33;
+  const wordsY = bottomTop - 4.2;
+  const tTop = ny + 6.5, headRowH = 6.2;
+  const tBottomMax = (last ? wordsY - 3.6 : H - M - 6);
+  const cols = [
+    { label: "NO.", w: 10, align: "center" as const },
+    { label: "FEE ITEM", w: 0, align: "left" as const },
+    { label: "DUE", w: 24, align: "left" as const },
+    { label: "BILLED", w: 26, align: "right" as const },
+    { label: "PAID", w: 26, align: "right" as const },
+    { label: "BALANCE", w: 26, align: "right" as const },
+    { label: "STATUS", w: 26, align: "center" as const },
+  ];
+  cols[1].w = cw - cols.reduce((a, c) => a + c.w, 0);
+  const cx: number[] = []; cols.reduce((a, c) => { cx.push(a); return a + c.w; }, x0);
+  const tx = (j: number) => cols[j].align === "left" ? cx[j] + 2 : cols[j].align === "right" ? cx[j] + cols[j].w - 2 : cx[j] + cols[j].w / 2;
+  const avail = tBottomMax - tTop - headRowH;
+  const maxRows = Math.max(1, Math.floor(avail / 5.4));
+  const shown = last ? Math.max(chunk.length, Math.min(maxRows, 6)) : chunk.length;
+  const rowH = Math.min(5.4, avail / shown);
+  const tBottom = tTop + headRowH + rowH * shown;
+  const fs = Math.min(3.1, rowH * 0.6);
+
+  p.rect(x0, tTop, cw, headRowH, { fill: PINE });
+  cols.forEach((c, j) => p.text(c.label, tx(j), tTop + headRowH / 2, { size: 2.5, weight: 600, color: "#ffffff", align: c.align, maxW: c.w - 3 }));
+  for (let i = 1; i < shown; i++) p.line(x0, tTop + headRowH + i * rowH, x1, tTop + headRowH + i * rowH, GRID, 0.12);
+  cx.slice(1).forEach((x) => p.line(x, tTop + headRowH, x, tBottom, GRID, 0.12));
+  chunk.forEach((it, i) => {
+    const mid = tTop + headRowH + i * rowH + rowH / 2;
+    const st = itemStatus(it), left = r2(Math.max(0, it.billed - it.paid));
+    p.text(String(offset + i + 1), tx(0), mid, { size: fs, color: SOFT, align: "center" });
+    p.text(it.label, tx(1), mid, { size: fs, weight: 600, maxW: cols[1].w - 4 });
+    p.text(it.due ? fmtDate(it.due) : "–", tx(2), mid, { size: fs, color: it.due ? INK : SOFT, maxW: cols[2].w - 4 });
+    p.text(fmt(it.billed), tx(3), mid, { size: fs, align: "right", maxW: cols[3].w - 4 });
+    p.text(fmt(it.paid), tx(4), mid, { size: fs, align: "right", maxW: cols[4].w - 4 });
+    p.text(left > 0 ? fmt(left) : "–", tx(5), mid, { size: fs, weight: 600, align: "right", color: left > 0 ? RUST : SOFT, maxW: cols[5].w - 4 });
+    p.text(st, tx(6), mid, { size: fs * 0.9, weight: 700, align: "center", color: st === "PAID" ? PINE : st === "PARTIAL" ? RUST : SOFT, maxW: cols[6].w - 3 });
+  });
+  p.rect(x0, tTop, cw, tBottom - tTop, { stroke: RULE, lw: 0.3 });
+
+  if (!last) {
+    p.text(`Continued on the next page (${page} of ${pages})`, x1, tBottom + 2.6, { size: 2.6, color: SOFT, align: "right" });
+    p.text("This receipt is for use within the school only.", W / 2, H - 4, { size: 2.6, weight: 600, color: SOFT, align: "center", maxW: cw });
+    return;
+  }
+  const ww = p.text("Amount in words:", x0, wordsY, { size: 2.9, weight: 600 });
+  p.text(amountInWords(totalPaid), x0 + ww + 1.6, wordsY, { size: 2.9, maxW: cw - ww - 2 });
+
+  const pw = 82, pTop = bottomTop, rh = 5.2;
+  const lines: [string, string, string?][] = [
+    ["Fee items", String(d.items.length)],
+    ["Total billed", fmt(totalBilled)],
+    ["Outstanding", fmt(outstanding), outstanding > 0 ? "#b42318" : undefined],
+  ];
+  p.rect(x0, pTop, pw, rh, { fill: PINE_50 });
+  p.text("PAYMENT DESCRIPTION", x0 + 2.5, pTop + rh / 2, { size: 2.6, weight: 700, color: PINE });
+  lines.forEach(([k, v, c], i) => {
+    const ry = pTop + rh * (i + 1);
+    p.line(x0, ry, x0 + pw, ry, GRID, 0.12);
+    p.text(k, x0 + 2.5, ry + rh / 2, { size: 2.9, color: SOFT });
+    p.text(v, x0 + pw - 2.5, ry + rh / 2, { size: 2.9, weight: 600, align: "right", color: c, maxW: pw - 34 });
+  });
+  const tY = pTop + rh * (lines.length + 1), totH = 6.6;
+  p.rect(x0, tY, pw, totH, { fill: PINE_50 });
+  p.line(x0, tY, x0 + pw, tY, RULE, 0.25);
+  p.text("TOTAL PAID", x0 + 2.5, tY + totH / 2, { size: 2.9, weight: 700, color: PINE });
+  p.text(`${fmt(totalPaid)} ETB`, x0 + pw - 2.5, tY + totH / 2, { size: 3.8, weight: 700, color: PINE, align: "right", maxW: pw - 34 });
+  const pH = tY + totH - pTop;
+  p.rect(x0, pTop, pw, pH, { stroke: RULE, lw: 0.3 });
+
+  const rx = x0 + pw + 8, rw = x1 - rx;
+  const overall = d.items.length > 0 && outstanding <= 0 ? "ALL FEES PAID" : totalPaid > 0 ? "PARTIALLY PAID" : "UNPAID";
+  p.text(overall, rx, pTop + 4, { size: 4.4, weight: 700, color: outstanding > 0 ? RUST : PINE, maxW: rw });
+  const sigY = pTop + pH - 4, sw = rw / 2;
+  ["Received by", "Parent / Guardian"].forEach((label, i) => {
+    const sx = rx + i * sw, w = sw - 5;
+    p.line(sx, sigY, sx + w, sigY, INK, 0.2);
+    p.text(label, sx, sigY + 2.6, { size: 2.7, weight: 600, maxW: w });
+  });
+  p.text("This receipt is for use within the school only.", W / 2, H - 4, { size: 2.6, weight: 600, color: SOFT, align: "center", maxW: cw });
+}
+
+/** A5 landscape family receipt listing every fee item with its status; continues on extra pages if the list is long. */
+export async function buildFamilyReceiptPdf(d: FamilyReceiptData, meta: SlipMeta) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: [H, W], orientation: "landscape", compress: true });
+  await addSchoolFonts(doc, [d.studentName, d.className ?? "", ...d.items.map((i) => i.label)]);
+  doc.setProperties({ title: `Family receipt ${d.regId}`, creator: meta.schoolName || "School" });
+  const perPage = 8;
+  const chunks: FamilyReceiptItem[][] = [];
+  for (let i = 0; i < d.items.length; i += perPage) chunks.push(d.items.slice(i, i + perPage));
+  if (chunks.length === 0) chunks.push([]);
+  // the last page also holds the totals box, so move overflow rows to their own page when it would not fit
+  const lastRows = chunks[chunks.length - 1].length;
+  if (chunks.length > 0 && lastRows > 6) { const spill = chunks[chunks.length - 1].splice(6); chunks.push(spill); }
+  chunks.forEach((c, i) => { if (i > 0) doc.addPage([H, W], "landscape"); drawFamilyReceipt(new PdfPen(doc), d, meta, c, chunks.slice(0, i).reduce((a, x) => a + x.length, 0), i + 1, chunks.length); });
+  return doc;
+}
+
 /* ---------------------------------------------------------------- output */
 function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);

@@ -5538,7 +5538,7 @@ export function FeesPage() {
       )}
       </>}
 
-      {openStudent && <FeeLedgerModal student={openStudent} canManage={canManage} onClose={() => { setOpenStudent(null); }} />}
+      {openStudent && <FeeLedgerModal student={openStudent} canManage={canManage} className={(() => { const r = feeQuery.rows.find((x) => x.student_id === openStudent.id); return r?.class_id ? sectionShort(db, r.class_id, r.section_id ?? "") : ""; })()} onClose={() => { setOpenStudent(null); }} />}
       {reviewRequest && <ReviewPaymentRequestModal request={reviewRequest} onClose={() => { setReviewRequest(null); void pendingQuery.refetch(); void feeQuery.refetch(); }} />}
       {receiptPreview && <ReceiptPreviewModal request={receiptPreview} onClose={() => { setReceiptPreview(null); void receiptQueryResult.refetch(); }} />}
       {bulkOpen && <BulkFeeModal onClose={() => { setBulkOpen(false); void feeQuery.refetch(); }} />}
@@ -5879,7 +5879,7 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
   );
 }
 
-function FeeLedgerModal({ student, canManage, onClose }: { student: Student; canManage: boolean; onClose: () => void }) {
+function FeeLedgerModal({ student, canManage, className, onClose }: { student: Student; canManage: boolean; className?: string; onClose: () => void }) {
   const { db, toast, currentUser, yearId } = useApp();
   const confirm = useConfirm();
   const ledgerQuery = useFeeLedger(student.id);
@@ -5922,6 +5922,16 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
       toast("Fee item removed.");
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn't remove fee item.", "warn"); }
   };
+  const printFamilyReceipt = async () => {
+    const { buildFamilyReceiptPdf } = await import("../lib/purchaseSlipPdf");
+    const logo = await loadSchoolLogo(db.settings);
+    const doc = await buildFamilyReceiptPdf({
+      regId: student.regId, studentName: fullName(student), className: className || undefined, date: todayISO(),
+      items: items.map((f) => ({ label: f.label, due: f.due || undefined, billed: f.amount, paid: f.paid })),
+    }, { schoolName: db.settings.schoolName, logo });
+    doc.save(`Family-receipt-${student.regId}.pdf`);
+  };
+
   const printReceipt = async (f: FeeItem) => {
     const { buildFeeReceiptPdf } = await import("../lib/purchaseSlipPdf");
     const logo = await loadSchoolLogo(db.settings);
@@ -5935,7 +5945,7 @@ function FeeLedgerModal({ student, canManage, onClose }: { student: Student; can
 
   return (
     <Modal title={fullName(student)} kicker="Fee ledger" onClose={onClose} wide
-      footer={<><Btn variant="soft" onClick={onClose}>Close</Btn>{canManage && <Btn variant="gold" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add fee item</Btn>}</>}>
+      footer={<><Btn variant="soft" onClick={onClose}>Close</Btn>{items.length > 0 && <Btn variant="soft" onClick={printFamilyReceipt}><Printer className="h-4 w-4" /> Family receipt</Btn>}{canManage && <Btn variant="gold" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add fee item</Btn>}</>}>
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="rounded-lg bg-paper p-2.5 text-center"><p className="font-mono text-[16px] font-extrabold text-ink">{stats.billed.toLocaleString()}</p><p className="text-[10.5px] font-bold uppercase text-soft">Billed</p></div>
         <div className="rounded-lg bg-paper p-2.5 text-center"><p className="font-mono text-[16px] font-extrabold text-pine-700 dark:text-mint-200">{stats.paid.toLocaleString()}</p><p className="text-[10.5px] font-bold uppercase text-soft">Paid</p></div>

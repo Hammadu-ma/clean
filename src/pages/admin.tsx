@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Minimize2, RotateCcw, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
+import { Maximize2, Minimize2, RotateCcw, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronUp, FileDown, History, KeyRound, Plus, Search, Settings2, ShieldCheck, Trash2, Download, Users as UsersIcon, X, Eye, SlidersHorizontal, ImagePlus, Star, UploadCloud } from "lucide-react";
 import { useApp, useLazyGroups, fmtDate, timeAgo, uid } from "../store";
 import {
   PERMISSION_CATALOG, PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS, getRoleProfile, hasPermission, isSuperAdmin, pushAudit,
@@ -382,6 +382,52 @@ export function AuditPage() {
     toast(`${rows.length} audit ${rows.length === 1 ? "entry" : "entries"} exported.`);
   };
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const exportAuditPdf = async () => {
+    if (!rows.length) { toast("There are no audit entries to export.", "warn"); return; }
+    setPdfBusy(true);
+    try {
+      const [{ buildTablePdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/tablePdf"), import("../lib/pdfLogo")]);
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const scope = [
+        fromDate || toDate ? `${fromDate ? fmtDate(fromDate) : "start"} – ${toDate ? fmtDate(toDate) : "today"}` : "All entries",
+        actionFilter !== "all" ? `Action: ${actionFilter}` : "", actorFilter !== "all" ? `User: ${actorFilter}` : "", query.trim() ? `Search "${query.trim()}"` : "",
+      ].filter(Boolean).join("  |  ");
+      const { doc } = await buildTablePdf(
+        [
+          { key: "when", label: "When", w: 22, align: "left", subKey: "time" },
+          { key: "user", label: "User", w: 24, align: "left", bold: true },
+          { key: "activity", label: "Activity", w: 24, align: "left" },
+          { key: "what", label: "What happened", w: 70, align: "left", wrap: 2 },
+          { key: "detail", label: "Details", w: 40, align: "left", wrap: 2 },
+        ],
+        rows.map((a) => {
+          const v = describe(a);
+          const w = new Date(a.at);
+          return {
+            when: fmtDate(a.at.slice(0, 10)), time: `${pad(w.getHours())}:${pad(w.getMinutes())}`, user: a.userName || "—",
+            activity: v.meta.label, what: v.sentence, detail: v.detail || "",
+          };
+        }),
+        {
+          stats: [
+            { value: String(rows.length), label: rows.length === 1 ? "Entry" : "Entries", accent: "gold" },
+            { value: String(new Set(rows.map((a) => a.userName).filter(Boolean)).size), label: "Users", accent: "pine" },
+            { value: String(new Set(rows.map((a) => a.action)).size), label: "Action types", accent: "pine" },
+          ],
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "", logo: await loadSchoolLogo(db.settings),
+            title: "Activity & Audit Log", subtitle: scope, generatedText: fmtDate(new Date().toISOString().slice(0, 10)),
+            pageLabel: "Page", generatedLabel: "Generated", orientation: "landscape",
+          },
+        },
+      );
+      doc.save(`audit-log-${new Date().toISOString().slice(0, 10)}.pdf`);
+      toast(`${rows.length} audit ${rows.length === 1 ? "entry" : "entries"} exported.`);
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't build the PDF.", "warn"); }
+    finally { setPdfBusy(false); }
+  };
+
   const deleteAudit = async (entry: AuditEntry) => {
     if (!isSuperAdmin(db, currentUser)) {
       toast("Only the Super Admin can delete audit entries.", "warn");
@@ -437,6 +483,9 @@ export function AuditPage() {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Btn variant="soft" onClick={exportAudit} disabled={!groupsLoaded || !rows.length}>
             <Download className="h-4 w-4" /> Export CSV
+          </Btn>
+          <Btn variant="soft" onClick={exportAuditPdf} busy={pdfBusy} disabled={!groupsLoaded || !rows.length}>
+            <FileDown className="h-4 w-4" /> Export PDF
           </Btn>
           {isSuperAdmin(db, currentUser) && (
             <Btn variant="dangerSoft" onClick={clearAudit} disabled={!groupsLoaded || !db.audit.length}>

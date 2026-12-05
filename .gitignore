@@ -9,3 +9,6 @@ dist/
 server-dist/
 .env.*
 !.env.example
+
+.dev.vars
+.wrangler/

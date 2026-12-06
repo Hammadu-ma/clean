@@ -24,6 +24,7 @@ export function RolesPage() {
   const { db, currentUser, update, toast } = useApp();
   const confirm = useConfirm();
   const [edit, setEdit] = useState<RoleDef | "new" | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   if (!hasPermission(db, currentUser, "roles.manage")) {
     return <AccessDenied required="roles.manage" reason="Only the Super Admin can manage roles and permission sets." />;
@@ -31,6 +32,30 @@ export function RolesPage() {
 
   const isSuper = isSuperAdmin(db, currentUser);
   const userCount = (roleId: string) => db.users.filter((u) => u.roleId === roleId).length;
+
+  /** Permission matrix: one row per permission, one column per role. */
+  const exportRolesPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { saveQuickPdf } = await import("../lib/quickPdf");
+      const roles = db.roles;
+      const full = (r: RoleDef) => r.permissions.includes("*") || r.id === "superadmin";
+      await saveQuickPdf({
+        settings: db.settings, title: "Roles & Permissions", subtitle: `${roles.length} roles · ${PERMISSION_CATALOG.length} permissions`,
+        fileName: `roles-permissions-${new Date().toISOString().slice(0, 10)}.pdf`,
+        cols: [
+          { label: "Permission", w: 40, bold: true }, { label: "Area", w: 22 },
+          ...roles.map((r) => ({ label: r.name.length > 14 ? `${r.name.slice(0, 13)}…` : r.name, w: 11, align: "center" as const })),
+        ],
+        rows: PERMISSION_CATALOG.map((p) => [p.name, p.category, ...roles.map((r) => (full(r) || r.permissions.includes(p.id) ? "Yes" : ""))]),
+        foot: ["Users assigned", "", ...roles.map((r) => userCount(r.id))],
+        stats: [
+          { value: String(roles.length), label: "Roles", accent: "gold" }, { value: String(PERMISSION_CATALOG.length), label: "Permissions", accent: "pine" },
+          { value: String(roles.filter((r) => r.status === "active").length), label: "Active roles", accent: "pine" },
+        ],
+      });
+    } catch (e) { toast((e as Error).message || "Could not create the PDF.", "warn"); } finally { setPdfBusy(false); }
+  };
 
   const blank: RoleDef = { id: "", name: "", description: "", permissions: [], status: "active", system: false, appliesTo: ["teacher"] };
   const draft = edit === "new" ? blank : edit;
@@ -83,7 +108,10 @@ export function RolesPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead kicker="System" title="Roles & permissions" sub="A role is a named collection of permissions. Assign profiles to users; access updates the moment a set changes.">
-        <Btn variant="gold" onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> New role</Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="soft" onClick={exportRolesPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
+          <Btn variant="gold" onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> New role</Btn>
+        </div>
       </PageHead>
 
       <Panel className="anim-rise overflow-hidden">

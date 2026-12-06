@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, ChevronRight, Clock, Download, ExternalLink, PiggyBank, Scale } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, ChevronRight, Clock, Download, ExternalLink, FileDown, PiggyBank, Scale } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -11,6 +11,8 @@ import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { useYearId } from "../lib/yearContext";
 import { buildXlsx, downloadBlob } from "../lib/tabular";
+import { saveQuickPdf } from "../lib/quickPdf";
+import type { Settings } from "../types";
 import { Btn, EmptyState, Field, PageHead, Panel, Stat, TextInput, tdCls, thCls } from "../ui";
 import { AccessDenied } from "./Auth";
 
@@ -335,6 +337,8 @@ export function PaymentAnalysisPage() {
   };
 
   const D = usePaymentData(from, to, allowed);
+  const { toast } = useApp();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const { valid, q, d, fees, exps, pay, flow, income, outflow, hasOut, net, rate, methodData, classData, feeData, agingData, catAll, payData, spendSplit } = D;
   if (!allowed) return <AccessDenied required="fees.view, expenses.view or payroll.manage permission" />;
 
@@ -343,9 +347,20 @@ export function PaymentAnalysisPage() {
   const link = (id: string) => `${base}/${id}${qs}`;
   const anyFlow = flow.some((r) => r.income || r.outflow);
 
+  const exportOverviewPdf = async () => {
+    const spec = ["cashflow", "collection", "expenses", "payroll"].map((id) => buildSpec(id, D)).find((x) => x);
+    if (!spec) { toast("There is nothing to export for this period.", "warn"); return; }
+    setPdfBusy(true);
+    try { await saveSpecPdf(spec, db.settings, from, to, `payment-analysis-${from}-to-${to}.pdf`); }
+    catch (e) { toast((e as Error).message || "Could not create the PDF.", "warn"); }
+    finally { setPdfBusy(false); }
+  };
+
   return (
     <div className="space-y-5">
       <PageHead kicker="Finance" title="Payment analysis" sub="Everything the school collects and spends, in one place: fees, library sales, expenses and payroll. Tap Details on any chart to go deeper.">
+        <div className="flex flex-wrap items-center gap-2">
+        <Btn variant="soft" onClick={exportOverviewPdf} busy={pdfBusy} disabled={!d}><FileDown className="h-4 w-4" /> PDF</Btn>
         <div className="inline-flex overflow-hidden rounded-lg border border-mist bg-card text-sm">
           {([["6m", "6 months"], ["12m", "12 months"], ["year", "This year"], ["custom", "Custom"]] as [Preset, string][]).map(([k, label]) => (
             <button key={k} onClick={() => choose(k)}
@@ -353,6 +368,7 @@ export function PaymentAnalysisPage() {
               {label}
             </button>
           ))}
+        </div>
         </div>
       </PageHead>
 
@@ -471,6 +487,19 @@ interface Spec {
 const cellText = (v: string | number, f?: Fmt) =>
   f === "etb" ? etb(v) : f === "pct" ? `${v}%` : f === "int" ? n(v).toLocaleString("en-US") : String(v);
 const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0);
+
+/** Chart spec -> shared-look PDF (same table + totals the Details page shows). */
+async function saveSpecPdf(spec: Spec, settings: Settings, from: string, to: string, fileName: string) {
+  const left = (c: Col) => !c.fmt || c.fmt === "text";
+  const accent = (t?: Tone) => (t === "rust" ? "rose" : t === "gold" ? "gold" : "pine") as "rose" | "gold" | "pine";
+  await saveQuickPdf({
+    settings, title: `Payment analysis — ${spec.title}`, subtitle: `Period: ${from} to ${to}`, fileName,
+    cols: spec.cols.map((c, i) => ({ label: c.h, w: i === 0 ? 30 : 18, align: left(c) ? "left" : "right", bold: i === 0 })),
+    rows: spec.rows.map((r) => r.map((v, i) => cellText(v, spec.cols[i].fmt))),
+    foot: spec.foot?.map((v, i) => cellText(v, spec.cols[i].fmt)),
+    stats: spec.stats.slice(0, 4).map((s) => ({ value: s.value, label: s.sub ? `${s.label} · ${s.sub}` : s.label, accent: accent(s.tone) })),
+  });
+}
 
 function buildSpec(id: string, D: PaymentData): Spec | null | undefined {
   const { fees, exps, pay, flow, income, outflow, hasOut, net, rate, methodData, classData, agingData, catAll, payData, spendSplit } = D;
@@ -672,6 +701,7 @@ export function PaymentDetailPage() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const [exporting, setExporting] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const allowed = hasPermission(db, currentUser, "fees.view") || hasPermission(db, currentUser, "expenses.view") || hasPermission(db, currentUser, "payroll.manage");
   const def = rangeFor("12m");
   const from = validDate(sp.get("from")) ?? def.from;
@@ -696,6 +726,14 @@ export function PaymentDetailPage() {
     } finally { setExporting(false); }
   };
 
+  const exportPdf = async () => {
+    if (!spec) return;
+    setPdfBusy(true);
+    try { await saveSpecPdf(spec, db.settings, from, to, `${chart}-${from}-to-${to}.pdf`); }
+    catch (e) { toast?.((e as Error).message || "Export failed"); }
+    finally { setPdfBusy(false); }
+  };
+
   return (
     <div className="space-y-5">
       <button onClick={() => nav(back)} className="inline-flex items-center gap-1.5 text-sm font-medium text-pine-700 dark:text-mint-200 hover:text-pine-900 dark:hover:text-mint-50">
@@ -713,6 +751,7 @@ export function PaymentDetailPage() {
             <div className="flex flex-wrap gap-2">
               {spec.link && <Btn variant="ghost" onClick={() => nav(spec.link!.to)}><ExternalLink className="h-4 w-4" /> {spec.link.label}</Btn>}
               <Btn variant="soft" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
+              <Btn variant="soft" onClick={exportPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
             </div>
           </PageHead>
 

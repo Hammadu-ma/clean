@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft, Boxes, Check, CheckCheck, ClipboardList, History, Inbox, MapPin, MoreHorizontal, PackageCheck, PackagePlus,
-  Pencil, Plus, Printer, Search, Send, Undo2, Users, X,
+  FileDown, Pencil, Plus, Printer, Search, Send, Undo2, Users, X,
 } from "lucide-react";
 import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
+import { saveQuickPdf } from "../lib/quickPdf";
 import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 
@@ -158,6 +159,7 @@ export function StorePage() {
   const [onlyLow, setOnlyLow] = useState(false);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [approvingAll, setApprovingAll] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const { toast } = useApp();
   const refresh = useRefresh();
   const nav = useNavigate();
@@ -247,9 +249,34 @@ export function StorePage() {
     if (ok) archive.mutate({ id: it.id, active: false });
   };
 
+  const exportStockPdf = async () => {
+    const items = allItems.data ?? [];
+    if (!items.length) return;
+    setPdfBusy(true);
+    try {
+      const low = items.filter((i) => i.qty_available <= i.low_stock_level);
+      await saveQuickPdf({
+        settings: db.settings, title: "School Store — Stock", subtitle: `${items.length} items`,
+        fileName: `school-store-${new Date().toISOString().slice(0, 10)}.pdf`,
+        cols: [
+          { label: "Item", w: 42, bold: true, wrap: 2 }, { label: "Category", w: 22 }, { label: "Type", w: 16 }, { label: "Location", w: 22 },
+          { label: "Total", w: 12, align: "right" }, { label: "Out", w: 12, align: "right" }, { label: "Available", w: 14, align: "right" }, { label: "Status", w: 16 },
+        ],
+        rows: items.map((i) => [i.name, i.category, i.kind, i.location ?? "", i.qty_total, i.qty_out, i.qty_available, i.qty_available <= 0 ? "Out of stock" : i.qty_available <= i.low_stock_level ? "Low stock" : "OK"]),
+        stats: [
+          { value: String(items.length), label: "Items", accent: "gold" },
+          { value: String(items.reduce((s, i) => s + i.qty_total, 0)), label: "Units in total", accent: "pine" },
+          { value: String(items.reduce((s, i) => s + i.qty_out, 0)), label: "Units out", accent: "pine" },
+          { value: String(low.length), label: "Low / out of stock", accent: "rose" },
+        ],
+      });
+    } catch (e) { toast((e as Error).message || "Could not create the PDF.", "warn"); } finally { setPdfBusy(false); }
+  };
+
   return (
     <div>
       <PageHead kicker="Resources" title="School store" sub="Borrow school materials and bring them back. Consumables like markers are handed out and not returned.">
+        <Btn variant="soft" disabled={!allItems.data?.length} onClick={exportStockPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
         {canManage && <Btn variant="soft" disabled={!allItems.data?.length} onClick={() => printStockSheet(allItems.data ?? [])}><Printer className="h-4 w-4" /> Count sheet</Btn>}
         {canManage && <Btn variant="gold" onClick={() => setItemModal("new")}><Plus className="h-4 w-4" /> Add item</Btn>}
       </PageHead>

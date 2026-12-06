@@ -3796,6 +3796,7 @@ export function UsersPage() {
   const qcStaff = useQueryClient();
   const [staffCardsOpen, setStaffCardsOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [edit, setEdit] =
     useState<User | "new" | null>(
       null
@@ -4238,6 +4239,30 @@ export function UsersPage() {
     );
   };
 
+  const exportUsersPdf = async () => {
+    if (!rows.length) { toast("There are no users to export.", "warn"); return; }
+    setPdfBusy(true);
+    try {
+      const { saveQuickPdf } = await import("../lib/quickPdf");
+      const roleName = (u: User) => db.roles.find((r) => r.id === u.roleId)?.name ?? u.role;
+      const active = rows.filter((u) => u.status === "active").length;
+      await saveQuickPdf({
+        settings: db.settings, title: "Users & Roles",
+        subtitle: [tab === "all" ? "All users" : `Base role: ${tab}`, q.trim() && `Search "${q.trim()}"`].filter(Boolean).join("  |  "),
+        fileName: `users-${new Date().toISOString().slice(0, 10)}.pdf`,
+        cols: [
+          { label: "Name", w: 34, bold: true }, { label: "Username", w: 24 }, { label: "Staff no.", w: 14 },
+          { label: "Permission role", w: 24 }, { label: "Relationship", w: 36 }, { label: "Status", w: 14 },
+        ],
+        rows: rows.map((u) => [u.name, `@${u.username}`, staffDir.data?.byId.get(u.id)?.staff_no ?? "", roleName(u), relLabel(u), u.status]),
+        stats: [
+          { value: String(rows.length), label: "Users", accent: "gold" }, { value: String(active), label: "Active", accent: "pine" },
+          { value: String(rows.length - active), label: "Disabled", accent: "rose" },
+        ],
+      });
+    } catch (e) { toast((e as Error).message || "Could not create the PDF.", "warn"); } finally { setPdfBusy(false); }
+  };
+
   return (
     <div className="mx-auto max-w-6xl">
       {delUser && <DeleteWithHistory kind="user" id={delUser.id} title={delUser.name} onClose={() => setDelUser(null)} />}
@@ -4247,6 +4272,10 @@ export function UsersPage() {
         sub="Manage accounts, roles and access. Passwords are changed directly in authentication and are never stored in profile records."
       >
         <div className="flex flex-wrap gap-2">
+          <Btn variant="soft" onClick={exportUsersPdf} busy={pdfBusy}>
+            <FileDown className="h-4 w-4" />
+            PDF
+          </Btn>
           <Btn variant="soft" onClick={() => setBulkOpen(true)}>
             <Users className="h-4 w-4" />
             Existing people

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRightLeft, BookMarked, BookOpen, Check, ImagePlus, Library as LibraryIcon, Pencil, Plus,
+  AlertTriangle, ArrowRightLeft, BookMarked, BookOpen, Check, FileDown, ImagePlus, Library as LibraryIcon, Pencil, Plus,
   Search, ShoppingCart, Trash2, Undo2, Users, Wallet, X,
 } from "lucide-react";
 import { useApp } from "../store";
@@ -14,6 +14,8 @@ import type { Book, Family, HistPerson, HistView, LibKind, LibTx, StaffMember } 
 import {
   Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
 } from "../ui";
+import { callRpc } from "../lib/http";
+import { saveQuickPdf } from "../lib/quickPdf";
 import { AccessDenied } from "./Auth";
 import { useLibraryCart } from "../lib/libraryCart";
 import type { CartBook } from "../lib/libraryCart";
@@ -148,6 +150,7 @@ export function LibraryPage() {
   const [orderReview, setOrderReview] = useState<{ rows: LibTx[]; decision: "approve" | "reject" } | null>(null);
   const [review, setReview] = useState<{ tx: LibTx; decision: "approve" | "reject" } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => { setPage(0); }, [q, grade, showArchived]);
   useEffect(() => { setFamPage(0); }, [famQ]);
@@ -182,6 +185,37 @@ export function LibraryPage() {
   const run = async (id: string, fn: () => Promise<unknown>, ok: string) => {
     setBusyId(id);
     try { await fn(); toast(ok, "ok"); } catch (e) { toast(errMsg(e), "warn"); } finally { setBusyId(null); }
+  };
+
+  /** Whole catalog (current search / grade / archived filters) as a PDF stock list. */
+  const exportCatalogPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const all: Book[] = [];
+      for (let off = 0; off < 20_000; off += 200) {
+        const r = await callRpc<{ total: number; rows: Book[] }>("library_list_books", {
+          p_search: q.trim() || null, p_grade: grade || null, p_include_archived: mgr && showArchived, p_limit: 200, p_offset: off,
+        });
+        all.push(...r.rows);
+        if (r.rows.length < 200) break;
+      }
+      const copies = all.reduce((s, b) => s + b.copiesTotal, 0), avail = all.reduce((s, b) => s + b.copiesAvailable, 0);
+      await saveQuickPdf({
+        settings: db.settings, title: "Library Catalog",
+        subtitle: [grade && `Grade: ${grade}`, q.trim() && `Search "${q.trim()}"`, mgr && showArchived && "Incl. archived"].filter(Boolean).join("  |  ") || "All books",
+        fileName: `library-catalog-${new Date().toISOString().slice(0, 10)}.pdf`,
+        cols: [
+          { label: "Title", w: 46, wrap: 2, bold: true }, { label: "Author", w: 26 }, { label: "ISBN", w: 22 }, { label: "Grade", w: 12 },
+          { label: "Subject", w: 20 }, { label: "Price (ETB)", w: 16, align: "right" }, { label: "Copies", w: 11, align: "right" },
+          { label: "Available", w: 13, align: "right" }, { label: "Status", w: 13 },
+        ],
+        rows: all.map((b) => [b.title, b.author ?? "", b.isbn ?? "", b.grade ?? "", b.subject ?? "", Number(b.price ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), b.copiesTotal, b.copiesAvailable, b.status === "archived" ? "Archived" : "Active"]),
+        stats: [
+          { value: String(all.length), label: "Titles", accent: "gold" }, { value: String(copies), label: "Copies", accent: "pine" },
+          { value: String(avail), label: "On the shelf", accent: "pine" }, { value: String(copies - avail), label: "Out", accent: "rose" },
+        ],
+      });
+    } catch (e) { toast(errMsg(e), "warn"); } finally { setPdfBusy(false); }
   };
 
   const addToCart = (b: Book, from?: Element | null) => {
@@ -260,6 +294,7 @@ export function LibraryPage() {
     <div className="mx-auto max-w-6xl">
       <PageHead kicker="School" title="Library" sub={mgr ? "Manage books and stock, lend, sell or give books to students and families." : "Browse the school library — borrow or buy books for your child."}>
         {(mgr || canRequest) && <Btn variant="outline" onClick={() => setCartOpen(true)}><ShoppingCart className="h-4 w-4" /> Cart{cart.count > 0 && <span className="ml-1.5 rounded-full bg-gold-400 px-1.5 text-[10.5px] font-bold text-pine-950">{cart.count}</span>}</Btn>}
+        <Btn variant="outline" onClick={exportCatalogPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
         {mgr && <Btn variant="gold" onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn>}
       </PageHead>
 

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Coins, Download, Pencil, Plus, Receipt, Settings2, Trash2, Undo2, X } from "lucide-react";
+import { Ban, Check, Coins, Download, FileDown, Pencil, Plus, Receipt, Settings2, Trash2, Undo2, X } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
+import { saveQuickPdf } from "../lib/quickPdf";
 import { buildXlsx, downloadBlob } from "../lib/tabular";
 import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, Stat, TextInput, tdCls, thCls, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
@@ -76,6 +77,7 @@ export function ExpensesPage() {
   const [voiding, setVoiding] = useState<ExpenseRow | null>(null);
   const [managingCats, setManagingCats] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const { toast } = useApp();
 
   const dsearch = useDebounced(search.trim());
@@ -139,11 +141,50 @@ export function ExpensesPage() {
     }
   };
 
+  const exportPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const all: ExpenseRow[] = [];
+      for (let off = 0; off < 20_000; off += 200) {
+        const chunk = await callRpc<ExpenseRow[]>("get_expenses", { ...filters, p_include_void: showVoid, p_limit: 200, p_offset: off });
+        all.push(...chunk);
+        if (chunk.length < 200) break;
+      }
+      const live = all.filter((r) => !r.voided);
+      const fmt = (v: unknown) => n(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const total = live.reduce((s, r) => s + n(r.amount), 0);
+      const byCat = new Map<string, number>();
+      live.forEach((r) => byCat.set(r.category, (byCat.get(r.category) ?? 0) + n(r.amount)));
+      const top = [...byCat.entries()].sort((a, b) => b[1] - a[1])[0];
+      await saveQuickPdf({
+        settings: db.settings, title: "School Expenses",
+        subtitle: [`${from || "start"} – ${to || "today"}`, category && `Category: ${category}`, dsearch && `Search "${dsearch}"`].filter(Boolean).join("  |  "),
+        fileName: `expenses-${from || "start"}_to_${to || "today"}.pdf`,
+        cols: [
+          { label: "Date", w: 15 }, { label: "Category", w: 20 }, { label: "Description", w: 44, wrap: 2 }, { label: "Paid to", w: 24 },
+          { label: "Method", w: 15 }, { label: "Amount (ETB)", w: 20, align: "right", bold: true }, { label: "Status", w: 15 },
+        ],
+        rows: all.map((r) => [r.expense_date, r.category, r.description, r.payee ?? "", r.payment_method, fmt(r.amount), r.voided ? "Voided" : "Recorded"]),
+        foot: ["Total", "", "", "", "", fmt(total), ""],
+        stats: [
+          { value: String(live.length), label: "Expenses", accent: "gold" },
+          { value: fmt(total), label: "Total (ETB)", accent: "pine" },
+          ...(top ? [{ value: top[0], label: `Top category · ${fmt(top[1])}`, accent: "pine" as const }] : []),
+        ],
+      });
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHead kicker="Finance" title="School expenses" sub="Every amount the school spends is recorded here. Mistaken entries are voided with a reason, never deleted, so the record stays complete.">
         <div className="flex flex-wrap gap-2">
           <Btn variant="soft" onClick={exportXlsx} busy={exporting}><Download className="h-4 w-4" /> Export</Btn>
+          <Btn variant="soft" onClick={exportPdf} busy={pdfBusy}><FileDown className="h-4 w-4" /> PDF</Btn>
           {canManage && <Btn variant="soft" onClick={() => setManagingCats(true)}><Settings2 className="h-4 w-4" /> Categories</Btn>}
           {canManage && <Btn variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add expense</Btn>}
         </div>

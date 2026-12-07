@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Check, Copy, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet } from "lucide-react";
+import { Banknote, Check, Copy, Download, FileDown, Pencil, Plus, Receipt, Search, Trash2, Wallet } from "lucide-react";
 import { useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
@@ -125,10 +125,76 @@ export function PayrollPage() {
 
 /* ---------------------------------------------------------- salaries tab */
 function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
+  const { toast, db } = useApp();
   const q = useQuery({ queryKey: ["payroll-staff"], queryFn: () => callRpc<StaffRow[]>("get_payroll_staff") });
   const rows = q.data ?? [];
+  const [search, setSearch] = useState("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const term = search.trim().toLowerCase();
+  const shown = term
+    ? rows.filter((r) => `${r.full_name} ${r.role} ${r.bank_name ?? ""} ${r.account_number ?? ""} ${r.account_holder ?? ""}`.toLowerCase().includes(term))
+    : rows;
   const total = rows.reduce((s, r) => s + (r.base_salary == null ? 0 : n(r.base_salary) + sumItems(r.items, "allowance") - sumItems(r.items, "deduction")), 0);
   const missing = rows.filter((r) => r.base_salary == null).length;
+
+  /** Salary list PDF (respects the search): same look as the other list PDFs. */
+  const exportPdf = async () => {
+    if (pdfBusy) return;
+    if (!shown.length) { toast("There is no staff to export.", "warn"); return; }
+    setPdfBusy(true);
+    try {
+      const [{ buildTablePdf }, { loadSchoolLogo }] = await Promise.all([import("../lib/tablePdf"), import("../lib/pdfLogo")]);
+      const fmt = (v: unknown) => n(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const calc = (r: StaffRow) => {
+        const a = sumItems(r.items, "allowance"), d = sumItems(r.items, "deduction");
+        return { a, d, net: r.base_salary == null ? null : n(r.base_salary) + a - d };
+      };
+      const t = shown.reduce((acc, r) => {
+        const c = calc(r);
+        return { base: acc.base + n(r.base_salary), a: acc.a + c.a, d: acc.d + c.d, net: acc.net + (c.net ?? 0) };
+      }, { base: 0, a: 0, d: 0, net: 0 });
+      const { doc } = await buildTablePdf(
+        [
+          { key: "name", label: "Staff", w: 40, align: "left", bold: true, subKey: "role" },
+          { key: "bank", label: "Bank account", w: 38, align: "left", subKey: "account" },
+          { key: "base", label: "Base (ETB)", w: 20, align: "right" },
+          { key: "allow", label: "Allowances (ETB)", w: 22, align: "right" },
+          { key: "ded", label: "Deductions (ETB)", w: 22, align: "right" },
+          { key: "net", label: "Net (ETB)", w: 24, align: "right", bold: true },
+        ],
+        shown.map((r) => {
+          const c = calc(r);
+          return {
+            name: r.full_name, role: r.role,
+            bank: r.bank_name ?? "—", account: r.account_number ?? "No account",
+            base: r.base_salary == null ? "Not set" : fmt(r.base_salary), allow: fmt(c.a), ded: fmt(c.d),
+            net: c.net == null ? "—" : fmt(c.net),
+          };
+        }),
+        {
+          totalRow: { name: "Total", role: "", bank: "", account: "", base: fmt(t.base), allow: fmt(t.a), ded: fmt(t.d), net: fmt(t.net) },
+          stats: [
+            { value: String(shown.length), label: "Staff", accent: "gold" },
+            { value: fmt(t.base + t.a), label: "Gross (ETB)", accent: "pine" },
+            { value: fmt(t.d), label: "Deductions (ETB)", accent: "rose" },
+            { value: fmt(t.net), label: "Monthly net (ETB)", accent: "gold" },
+          ],
+          meta: {
+            schoolName: db.settings.schoolName ?? "", motto: db.settings.motto ?? "",
+            logo: await loadSchoolLogo(db.settings),
+            title: "Staff Salaries",
+            subtitle: ["Monthly salary list", term ? `Search "${search.trim()}"` : ""].filter(Boolean).join("  |  "),
+            generatedText: new Date().toISOString().slice(0, 10), pageLabel: "Page", generatedLabel: "Generated", orientation: "landscape",
+          },
+        },
+      );
+      doc.save(`staff-salaries-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the PDF.", "warn");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -138,10 +204,19 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
         <Stat relaxed label="No salary set" value={missing} tone={missing ? "gold" : "pine"} sub={missing ? "Skipped in payroll runs" : "All set"} />
       </div>
       <Panel className="overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-2 border-b border-mist px-4 py-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-soft" />
+            <TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, role, bank or account…" className="!pl-9" />
+          </div>
+          <Btn variant="outline" onClick={exportPdf} busy={pdfBusy} disabled={!shown.length}><FileDown className="h-4 w-4" /> PDF</Btn>
+        </div>
         {q.isLoading ? (
           <p className="p-4 text-sm text-soft">Loading…</p>
         ) : rows.length === 0 ? (
           <EmptyState icon={<Wallet className="h-5 w-5" />} title="No staff yet" body="Active admin and teacher accounts appear here." />
+        ) : shown.length === 0 ? (
+          <EmptyState icon={<Search className="h-5 w-5" />} title="No match" body="No staff match your search." />
         ) : (
           <table className="w-full min-w-[820px]">
             <thead>
@@ -151,7 +226,7 @@ function SalariesTab({ onEdit }: { onEdit: (id: string) => void }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {shown.map((r) => {
                 const a = sumItems(r.items, "allowance");
                 const d = sumItems(r.items, "deduction");
                 return (

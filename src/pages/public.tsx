@@ -5,7 +5,6 @@ import {
   Phone, Search, ShieldCheck, Sparkles, Star, Users, Wallet,
 } from "lucide-react";
 import { apiPublicSchoolBranding, type PublicSchoolBranding } from "../lib/http";
-import { Btn, Field, Select, TextArea, TextInput } from "../ui";
 
 /* ------------------------------------------------------------------ data */
 
@@ -81,7 +80,7 @@ const CTA_GHOST = "inline-flex items-center justify-center gap-2 rounded-full bo
 function PublicShell({ name, children, floatingApply = false }: { name: string; children: ReactNode; floatingApply?: boolean }) {
   useEffect(() => { document.title = name; }, [name]);
   return (
-    <div className="min-h-screen bg-[#faf9ff] text-ink">
+    <div className="flex min-h-screen flex-col bg-[#faf9ff] text-ink">
       <header className="sticky top-0 z-30 border-b border-ind-100 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
           <Link to="/welcome" className="flex min-w-0 items-center gap-2.5">
@@ -94,7 +93,7 @@ function PublicShell({ name, children, floatingApply = false }: { name: string; 
           </nav>
         </div>
       </header>
-      {children}
+      <div className="flex-1">{children}</div>
       <footer className="bg-ind-950 text-ind-200">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[12.5px]">
           <span className="flex items-center gap-2"><img src={LOGO} alt="" className="h-7 w-7 rounded-full bg-white p-0.5" />© {new Date().getFullYear()} {name}</span>
@@ -308,7 +307,12 @@ const EMPTY = {
   applying_class_id: "", note: "", website: "",
 };
 type Form = typeof EMPTY;
-const STEPS = ["Student", "Guardian", "Placement", "Review"];
+const STEPS = [
+  { title: "Student", sub: "Tell us about the applicant." },
+  { title: "Guardian", sub: "Who should we contact?" },
+  { title: "Class", sub: "Choose the class you are applying for." },
+  { title: "Review", sub: "Check everything before you submit." },
+];
 
 async function postApplication(f: Form, elapsedMs: number): Promise<{ refNo: string; duplicate: boolean }> {
   const res = await fetch("/api/public-apply", {
@@ -322,6 +326,71 @@ async function postApplication(f: Form, elapsedMs: number): Promise<{ refNo: str
   return { refNo: j.refNo, duplicate: Boolean(j.duplicate) };
 }
 
+const INPUT = "w-full rounded-xl border border-ind-100 bg-white px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-soft/60 focus:border-ind-400 focus:ring-4 focus:ring-ind-100";
+
+function Lbl({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[12.5px] font-semibold text-ind-900">{label}{required && <span className="text-gold-600"> *</span>}</span>
+      {children}
+      {hint && <span className="mt-1 block text-[12px] text-red-600">{hint}</span>}
+    </label>
+  );
+}
+
+function Seg({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup">
+      {options.map((o) => (
+        <button
+          key={o} type="button" role="radio" aria-checked={value === o} onClick={() => onChange(o)}
+          className={`rounded-xl border px-3 py-3 text-[14px] font-semibold transition ${value === o ? "border-ind-600 bg-ind-600 text-white shadow-sm" : "border-ind-100 bg-white text-ind-900 hover:border-ind-300"}`}
+        >{o}</button>
+      ))}
+    </div>
+  );
+}
+
+function ApplyFrame({ name, step, children }: { name: string; step: number; children: ReactNode }) {
+  useEffect(() => { document.title = `Apply · ${name}`; }, [name]);
+  return (
+    <div className="min-h-screen bg-[#faf9ff] lg:grid lg:grid-cols-[340px_1fr]">
+      <aside className="relative hidden overflow-hidden bg-gradient-to-b from-ind-900 to-ind-700 p-10 text-white lg:flex lg:flex-col">
+        <div aria-hidden className="lp-drift absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-gold-400/15 blur-3xl" />
+        <Link to="/welcome" className="relative flex items-center gap-3">
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-white"><img src={LOGO} alt="" className="h-10 w-10 object-contain" /></span>
+          <span className="font-display text-[15px] font-bold leading-tight">{name}</span>
+        </Link>
+        <h2 className="relative mt-14 font-display text-3xl font-extrabold leading-tight tracking-tight">Apply for<br />admission</h2>
+        <ol className="relative mt-10 space-y-6">
+          {STEPS.map((s, i) => (
+            <li key={s.title} className="flex items-start gap-3.5">
+              <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold transition ${i < step ? "bg-gold-400 text-ind-950" : i === step ? "bg-white text-ind-700" : "border border-white/30 text-white/60"}`}>
+                {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
+              </span>
+              <span className={i === step ? "text-white" : "text-white/55"}>
+                <span className="block text-[14.5px] font-semibold">{s.title}</span>
+                <span className="block text-[12.5px]">{s.sub}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="relative mt-auto text-[12.5px] text-white/70">Already applied? <Link to="/apply/status" className="font-semibold text-gold-300 hover:underline">Check your status</Link></p>
+      </aside>
+
+      <div className="flex min-h-screen flex-col">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 lg:hidden">
+          <Link to="/welcome" className="flex min-w-0 items-center gap-2"><img src={LOGO} alt="" className="h-8 w-8" /><span className="truncate font-display text-[14px] font-extrabold text-ind-900">{name}</span></Link>
+          <Link to="/apply/status" className="shrink-0 text-[12.5px] font-semibold text-ind-600">Check status</Link>
+        </div>
+        <div className="mx-5 h-1 overflow-hidden rounded-full bg-ind-100 lg:hidden"><div className="h-full rounded-full bg-gold-400 transition-all duration-500" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div>
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 py-8 lg:justify-center lg:py-14">{children}</div>
+        <div className="hidden justify-end px-8 py-4 text-[12.5px] text-soft lg:flex"><Link to="/welcome" className="hover:text-ind-600">← Back to home</Link></div>
+      </div>
+    </div>
+  );
+}
+
 export function ApplyPage() {
   const { name, content, classes } = usePublicSite();
   const [sp] = useSearchParams();
@@ -333,19 +402,21 @@ export function ApplyPage() {
   const [done, setDone] = useState<{ refNo: string; duplicate: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const startedAt = useRef(Date.now());
-  const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const put = (k: keyof Form, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const on = (k: keyof Form) => (e: { target: { value: string } }) => put(k, e.target.value);
 
   const phoneOk = /^[0-9+() -]{7,20}$/.test(f.guardian_phone.trim());
   const valid = [
-    f.first_name.trim() && f.last_name.trim() && f.gender && f.dob && new Date(f.dob) <= new Date(),
-    f.guardian_name.trim() && phoneOk,
+    Boolean(f.first_name.trim() && f.last_name.trim() && f.gender && f.dob && new Date(f.dob) <= new Date()),
+    Boolean(f.guardian_name.trim() && phoneOk),
     true,
     true,
   ];
 
+  const go = (n: number) => { setError(null); setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (step < STEPS.length - 1) { if (valid[step]) setStep(step + 1); return; }
+    if (step < STEPS.length - 1) { if (valid[step]) go(step + 1); return; }
     setBusy(true); setError(null);
     try { setDone(await postApplication(f, Date.now() - startedAt.current)); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not submit."); }
@@ -355,120 +426,136 @@ export function ApplyPage() {
   if (done) {
     return (
       <PublicShell name={name}>
-        <main className="mx-auto max-w-xl px-4 py-14 text-center">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ind-100 text-ind-600"><Check className="h-7 w-7" /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ind-900">{done.duplicate ? "Application already received" : "Application received"}</h1>
-          <p className="mt-2 text-[14px] text-soft">Keep this reference number. You will need it, with the guardian's phone number, to check progress.</p>
-          <div className="mx-auto mt-5 flex w-fit items-center gap-3 rounded-xl border border-mist bg-card px-5 py-3">
-            <span className="font-mono text-xl font-bold tracking-wider text-ind-900">{done.refNo}</span>
-            <button type="button" aria-label="Copy reference" className="text-soft hover:text-ind-600"
-              onClick={() => { void navigator.clipboard?.writeText(done.refNo); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            </button>
+        <main className="mx-auto max-w-md px-5 py-16 text-center">
+          <span className="anim-rise mx-auto grid h-16 w-16 place-items-center rounded-full bg-gold-400 text-ind-950 shadow-[0_12px_30px_-8px_rgba(238,183,63,0.8)]"><Check className="h-8 w-8" strokeWidth={3} /></span>
+          <h1 className="mt-6 font-display text-3xl font-extrabold tracking-tight text-ind-900">{done.duplicate ? "Already received" : "Application received"}</h1>
+          <p className="mt-2 text-[14.5px] leading-relaxed text-soft">Keep this reference number. You will need it, together with the guardian's phone number, to check your progress.</p>
+          <div className="relative mx-auto mt-7 rounded-2xl border-2 border-dashed border-ind-200 bg-white px-6 py-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-soft">Reference number</p>
+            <div className="mt-1 flex items-center justify-center gap-3">
+              <span className="font-mono text-2xl font-bold tracking-wider text-ind-700">{done.refNo}</span>
+              <button type="button" aria-label="Copy reference" className="rounded-full p-1.5 text-soft transition hover:bg-ind-50 hover:text-ind-600"
+                onClick={() => { void navigator.clipboard?.writeText(done.refNo); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
-          <div className="mt-7 flex justify-center gap-3">
-            <Link to="/apply/status"><Btn variant="outline">Check status</Btn></Link>
-            <Link to="/welcome"><Btn variant="solid">Back to home</Btn></Link>
+          <div className="mt-8 flex justify-center gap-3">
+            <Link to="/apply/status" className="rounded-full border border-ind-200 px-5 py-2.5 text-[14px] font-semibold text-ind-700 transition hover:bg-ind-50">Check status</Link>
+            <Link to="/welcome" className="rounded-full bg-ind-600 px-5 py-2.5 text-[14px] font-bold text-white transition hover:bg-ind-700">Back to home</Link>
           </div>
         </main>
       </PublicShell>
     );
   }
 
+  if (!open) {
+    return (
+      <PublicShell name={name}>
+        <main className="mx-auto max-w-md px-5 py-20 text-center">
+          <h1 className="font-display text-2xl font-extrabold text-ind-900">Admissions are closed</h1>
+          <p className="mt-2 text-[14.5px] text-soft">We are not accepting applications right now. Please check back soon or contact the school office.</p>
+          <Link to="/welcome" className="mt-6 inline-block rounded-full bg-ind-600 px-5 py-2.5 text-[14px] font-bold text-white">Back to home</Link>
+        </main>
+      </PublicShell>
+    );
+  }
+
   const cls = classes.find((c) => c.id === f.applying_class_id)?.name;
-  const rows: [string, string][] = [
-    ["Student", [f.first_name, f.middle_name, f.last_name].filter(Boolean).join(" ")],
-    ["Gender / Date of birth", `${f.gender} · ${f.dob}`],
-    ["Previous school", f.previous_school || "—"],
-    ["Guardian", `${f.guardian_name} (${f.guardian_relation})`],
-    ["Guardian phone", f.guardian_phone],
-    ["Applying for", cls || "—"],
+  const groups: { title: string; at: number; rows: [string, string][] }[] = [
+    { title: "Student", at: 0, rows: [["Name", [f.first_name, f.middle_name, f.last_name].filter(Boolean).join(" ")], ["Gender", f.gender], ["Date of birth", f.dob], ["Previous school", f.previous_school || "—"]] },
+    { title: "Guardian", at: 1, rows: [["Name", `${f.guardian_name} (${f.guardian_relation})`], ["Phone", f.guardian_phone], ["Email", f.email || "—"], ["Address", f.address || "—"]] },
+    { title: "Class", at: 2, rows: [["Applying for", cls || "Decide later"]] },
   ];
 
   return (
-    <PublicShell name={name}>
-      <main className="mx-auto max-w-2xl px-4 py-10">
-        <h1 className="text-2xl font-bold tracking-tight text-ind-900">Apply for admission</h1>
-        <p className="mt-1 text-[13.5px] text-soft">Takes about three minutes. Fields marked * are required.</p>
+    <ApplyFrame name={name} step={step}>
+      <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-gold-700">Step {step + 1} of {STEPS.length}</p>
+      <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-ind-900">{STEPS[step].title}</h1>
+      <p className="mt-1 text-[14.5px] text-soft">{STEPS[step].sub}</p>
 
-        {!open ? (
-          <div className="mt-6 rounded-xl border border-mist bg-card p-6 text-[14px]">Admissions are currently closed. Please check back later or contact the school office.</div>
-        ) : (
-          <>
-            <ol className="mt-6 flex gap-2" aria-label="Progress">
-              {STEPS.map((s, i) => (
-                <li key={s} className={`flex-1 rounded-lg px-2 py-1.5 text-center text-[12px] font-semibold ${i === step ? "bg-ind-600 text-white" : i < step ? "bg-ind-100 text-ind-800" : "bg-card text-soft border border-mist"}`}>{s}</li>
+      <form onSubmit={submit} className="mt-7">
+        {/* honeypot: hidden from people, irresistible to bots */}
+        <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
+          <label>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={on("website")} /></label>
+        </div>
+
+        <div key={step} className="anim-rise space-y-5">
+          {step === 0 && (
+            <>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Lbl label="First name" required><input className={INPUT} value={f.first_name} onChange={on("first_name")} maxLength={60} autoComplete="given-name" autoFocus /></Lbl>
+                <Lbl label="Middle name"><input className={INPUT} value={f.middle_name} onChange={on("middle_name")} maxLength={60} /></Lbl>
+              </div>
+              <Lbl label="Last name" required><input className={INPUT} value={f.last_name} onChange={on("last_name")} maxLength={60} autoComplete="family-name" /></Lbl>
+              <Lbl label="Gender" required><Seg value={f.gender} onChange={(v) => put("gender", v)} options={["Male", "Female"]} /></Lbl>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Lbl label="Date of birth" required><input type="date" className={INPUT} value={f.dob} max={new Date().toISOString().slice(0, 10)} onChange={on("dob")} /></Lbl>
+                <Lbl label="Previous school"><input className={INPUT} value={f.previous_school} onChange={on("previous_school")} maxLength={150} /></Lbl>
+              </div>
+            </>
+          )}
+
+          {step === 1 && (
+            <>
+              <Lbl label="Guardian full name" required><input className={INPUT} value={f.guardian_name} onChange={on("guardian_name")} maxLength={100} autoFocus /></Lbl>
+              <Lbl label="Relation to student"><Seg value={f.guardian_relation} onChange={(v) => put("guardian_relation", v)} options={["Father", "Mother", "Guardian"]} /></Lbl>
+              <Lbl label="Phone number" required hint={f.guardian_phone && !phoneOk ? "Enter a valid phone number" : undefined}>
+                <input type="tel" inputMode="tel" className={INPUT} value={f.guardian_phone} onChange={on("guardian_phone")} maxLength={20} autoComplete="tel" placeholder="09…" />
+              </Lbl>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Lbl label="Email"><input type="email" className={INPUT} value={f.email} onChange={on("email")} maxLength={120} autoComplete="email" /></Lbl>
+                <Lbl label="Mother's name"><input className={INPUT} value={f.mother_name} onChange={on("mother_name")} maxLength={100} /></Lbl>
+              </div>
+              <Lbl label="Home address"><input className={INPUT} value={f.address} onChange={on("address")} maxLength={200} autoComplete="street-address" /></Lbl>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Class">
+                {[{ id: "", name: "Decide later" }, ...classes].map((c) => (
+                  <button
+                    key={c.id || "none"} type="button" role="radio" aria-checked={f.applying_class_id === c.id} onClick={() => put("applying_class_id", c.id)}
+                    className={`rounded-full border px-4 py-2 text-[14px] font-semibold transition ${f.applying_class_id === c.id ? "border-ind-600 bg-ind-600 text-white shadow-sm" : "border-ind-100 bg-white text-ind-900 hover:border-ind-300"}`}
+                  >{c.name}</button>
+                ))}
+              </div>
+              <Lbl label="Anything else we should know?"><textarea className={`${INPUT} resize-none`} rows={4} value={f.note} onChange={on("note")} maxLength={500} /></Lbl>
+            </>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-3">
+              {groups.map((g) => (
+                <section key={g.title} className="rounded-2xl border border-ind-100 bg-white p-4">
+                  <div className="mb-1 flex items-center justify-between">
+                    <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-ind-600">{g.title}</h2>
+                    <button type="button" onClick={() => go(g.at)} className="text-[12.5px] font-semibold text-gold-700 hover:underline">Edit</button>
+                  </div>
+                  <dl className="divide-y divide-ind-50 text-[14px]">
+                    {g.rows.map(([k, v]) => (<div key={k} className="flex justify-between gap-4 py-2"><dt className="text-soft">{k}</dt><dd className="text-right font-semibold text-ink">{v}</dd></div>))}
+                  </dl>
+                </section>
               ))}
-            </ol>
+            </div>
+          )}
+        </div>
 
-            <form onSubmit={submit} className="mt-5 space-y-4 rounded-xl border border-mist bg-card p-5">
-              {/* honeypot — hidden from people, irresistible to bots */}
-              <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
-                <label>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} /></label>
-              </div>
+        {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-[13.5px] font-medium text-red-700">{error}</p>}
 
-              {step === 0 && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="First name" required><TextInput value={f.first_name} onChange={set("first_name")} maxLength={60} autoComplete="given-name" /></Field>
-                  <Field label="Middle name"><TextInput value={f.middle_name} onChange={set("middle_name")} maxLength={60} /></Field>
-                  <Field label="Last name" required><TextInput value={f.last_name} onChange={set("last_name")} maxLength={60} autoComplete="family-name" /></Field>
-                  <Field label="Gender" required>
-                    <Select value={f.gender} onChange={set("gender")}><option value="">Select…</option><option value="Male">Male</option><option value="Female">Female</option></Select>
-                  </Field>
-                  <Field label="Date of birth" required><TextInput type="date" value={f.dob} max={new Date().toISOString().slice(0, 10)} onChange={set("dob")} /></Field>
-                  <Field label="Previous school"><TextInput value={f.previous_school} onChange={set("previous_school")} maxLength={150} /></Field>
-                </div>
-              )}
-
-              {step === 1 && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Guardian full name" required><TextInput value={f.guardian_name} onChange={set("guardian_name")} maxLength={100} /></Field>
-                  <Field label="Relation">
-                    <Select value={f.guardian_relation} onChange={set("guardian_relation")}><option>Father</option><option>Mother</option><option>Guardian</option></Select>
-                  </Field>
-                  <Field label="Guardian phone" required hint={f.guardian_phone && !phoneOk ? "Enter a valid phone number" : undefined}>
-                    <TextInput type="tel" value={f.guardian_phone} onChange={set("guardian_phone")} maxLength={20} autoComplete="tel" />
-                  </Field>
-                  <Field label="Mother's name"><TextInput value={f.mother_name} onChange={set("mother_name")} maxLength={100} /></Field>
-                  <Field label="Email"><TextInput type="email" value={f.email} onChange={set("email")} maxLength={120} /></Field>
-                  <Field label="Home address"><TextInput value={f.address} onChange={set("address")} maxLength={200} /></Field>
-                </div>
-              )}
-
-              {step === 2 && (
-                <div className="space-y-4">
-                  <Field label="Class applying for">
-                    <Select value={f.applying_class_id} onChange={set("applying_class_id")}>
-                      <option value="">Not sure / decide later</option>
-                      {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </Select>
-                  </Field>
-                  <Field label="Anything else we should know?"><TextArea rows={4} value={f.note} onChange={set("note")} maxLength={500} /></Field>
-                </div>
-              )}
-
-              {step === 3 && (
-                <dl className="divide-y divide-mist text-[14px]">
-                  {rows.map(([k, v]) => (
-                    <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-soft">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>
-                  ))}
-                </dl>
-              )}
-
-              {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700">{error}</p>}
-
-              <div className="flex justify-between pt-1">
-                <Btn type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}>Back</Btn>
-                <Btn type="submit" variant="gold" disabled={!valid[step] || busy}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {step === STEPS.length - 1 ? "Submit application" : "Continue"}
-                </Btn>
-              </div>
-            </form>
-          </>
-        )}
-      </main>
-    </PublicShell>
+        <div className="mt-8 flex items-center justify-between">
+          <button type="button" onClick={() => go(step - 1)} disabled={step === 0 || busy}
+            className="rounded-full px-4 py-2.5 text-[14px] font-semibold text-ind-700 transition hover:bg-ind-50 disabled:invisible">← Back</button>
+          <button type="submit" disabled={!valid[step] || busy}
+            className={`inline-flex items-center gap-2 rounded-full px-7 py-3 text-[14.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${step === STEPS.length - 1 ? "bg-gold-400 text-ind-950 shadow-[0_8px_24px_-6px_rgba(238,183,63,0.7)] hover:bg-gold-300" : "bg-ind-600 text-white hover:bg-ind-700"}`}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+            {step === STEPS.length - 1 ? "Submit application" : "Continue"}
+            {!busy && <ArrowRight className="h-4 w-4" />}
+          </button>
+        </div>
+      </form>
+    </ApplyFrame>
   );
 }
 
@@ -496,28 +583,31 @@ export function ApplicationStatusPage() {
     finally { setBusy(false); }
   };
 
-  const tone = res?.status === "approved" ? "bg-ind-100 text-ind-800" : res?.status === "rejected" ? "bg-red-50 text-red-700" : "bg-gold-100 text-gold-700";
+  const tone = res?.status === "approved" ? "bg-emerald-50 text-emerald-700" : res?.status === "rejected" ? "bg-red-50 text-red-700" : "bg-gold-100 text-gold-700";
   const label = res?.status === "approved" ? "Approved" : res?.status === "rejected" ? "Not accepted" : "Under review";
 
   return (
     <PublicShell name={name}>
-      <main className="mx-auto max-w-md px-4 py-12">
-        <h1 className="text-2xl font-bold tracking-tight text-ind-900">Check your application</h1>
-        <form onSubmit={lookup} className="mt-5 space-y-4 rounded-xl border border-mist bg-card p-5">
-          <Field label="Reference number" required><TextInput value={ref} onChange={(e) => setRef(e.target.value)} placeholder="APP-26-ABC123" autoCapitalize="characters" /></Field>
-          <Field label="Guardian phone number" required><TextInput type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700">{error}</p>}
-          <Btn type="submit" variant="solid" className="w-full" disabled={busy || !ref.trim() || !phone.trim()}>
+      <main className="mx-auto max-w-md px-5 py-14">
+        <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-gold-700">Admission</p>
+        <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-ind-900">Check your application</h1>
+        <p className="mt-1 text-[14.5px] text-soft">Enter the reference number you received and the guardian's phone number.</p>
+        <form onSubmit={lookup} className="mt-7 space-y-5">
+          <Lbl label="Reference number" required><input className={`${INPUT} font-mono uppercase`} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="APP-26-ABC123" autoCapitalize="characters" /></Lbl>
+          <Lbl label="Guardian phone number" required><input type="tel" inputMode="tel" className={INPUT} value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
+          {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-[13.5px] font-medium text-red-700">{error}</p>}
+          <button type="submit" disabled={busy || !ref.trim() || !phone.trim()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ind-600 px-6 py-3 text-[14.5px] font-bold text-white transition hover:bg-ind-700 disabled:cursor-not-allowed disabled:opacity-40">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Check status
-          </Btn>
+          </button>
         </form>
         {res && (
-          <div className="mt-5 rounded-xl border border-mist bg-card p-5">
-            <p className="text-[13px] text-soft">{res.applicant} · {res.refNo}</p>
-            <span className={`mt-2 inline-block rounded-full px-3 py-1 text-[13px] font-bold ${tone}`}>{label}</span>
-            {res.status === "pending" && <p className="mt-3 text-[13.5px] text-soft">Your application was received on {new Date(res.submittedAt).toLocaleDateString()}. We will contact the guardian soon.</p>}
-            {res.status === "approved" && <p className="mt-3 text-[13.5px] text-soft">Congratulations. The school office will contact you about registration and portal access.</p>}
-            {res.status === "rejected" && res.reason && <p className="mt-3 text-[13.5px] text-soft">Reason: {res.reason}</p>}
+          <div className="anim-rise mt-6 rounded-2xl border border-ind-100 bg-white p-5">
+            <p className="text-[13px] text-soft">{res.applicant} · <span className="font-mono">{res.refNo}</span></p>
+            <span className={`mt-2 inline-block rounded-full px-3.5 py-1 text-[13px] font-bold ${tone}`}>{label}</span>
+            {res.status === "pending" && <p className="mt-3 text-[14px] leading-relaxed text-soft">Received on {new Date(res.submittedAt).toLocaleDateString()}. We will contact the guardian soon.</p>}
+            {res.status === "approved" && <p className="mt-3 text-[14px] leading-relaxed text-soft">Congratulations! The school office will contact you about registration and portal access.</p>}
+            {res.status === "rejected" && res.reason && <p className="mt-3 text-[14px] leading-relaxed text-soft">Reason: {res.reason}</p>}
           </div>
         )}
       </main>

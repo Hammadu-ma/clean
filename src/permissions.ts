@@ -17,6 +17,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "students.view_self", name: "View own record", description: "See one's own student profile.", category: "Students" },
   { id: "students.view_children", name: "View children", description: "See only registered children.", category: "Students" },
   { id: "students.create", name: "Register students", description: "Create new student records.", category: "Students" },
+  { id: "admissions.manage", name: "Manage admissions", description: "Review public applications and register approved applicants.", category: "Students" },
   { id: "students.edit", name: "Edit students", description: "Modify student records.", category: "Students" },
   { id: "students.delete", name: "Delete students", description: "Remove student records.", category: "Students" },
 

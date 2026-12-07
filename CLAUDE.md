@@ -22,3 +22,10 @@ Most year-scoped tables use `year_id default current_year_id()`.
 - DB changes = new numbered migration file + apply via Supabase; inspect schema first.
 - Verify with `npm run typecheck` before pushing. Push straight to `main`.
 - Be terse; edit in place with targeted diffs, don't rewrite big files.
+
+## Public site & admissions (0157)
+- Public routes (no login): `/welcome` landing, `/apply` form, `/apply/status` lookup — `src/pages/public.tsx`. Signed-out `/` redirects to `/welcome`.
+- `api/public-apply.ts` (edge, service role) -> service_role-only SQL fns `public_submit_application`, `public_application_status`, `public_site_meta`. Table `admission_applications` has RLS with no policies.
+- Admin: `/admin/applications` (`admissions.manage`) -> `list_applications` / `review_application` (approve calls `save_student`).
+- Landing content: `schools.site_content` jsonb `{admissionsOpen, about, highlights[{title,body}], contact{phone,email,address}}`; defaults used when empty.
+

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { GraduationCap, LogIn, ShieldAlert, ShieldCheck, Eye, EyeOff, ArrowLeft, Loader2, Database } from "lucide-react";
 import { homePathFor, useApp } from "../store";
 import { useBootstrap } from "../lib/api";
@@ -191,6 +191,10 @@ export function LoginPage() {
                 {busy ? t("Authenticating…") : t("Sign in")}
               </Btn>
             </form>
+            <p className="mt-5 text-center text-[12.5px] text-soft">
+              {t("New family?")} <Link to="/apply" className="font-semibold text-pine-700 hover:underline">{t("Apply for admission")}</Link>
+              {" · "}<Link to="/welcome" className="font-semibold text-pine-700 hover:underline">{t("About the school")}</Link>
+            </p>
           </fieldset>
         </div>
       </div>

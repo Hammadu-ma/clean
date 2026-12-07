@@ -43,6 +43,11 @@ const { AdminDashboard, GuardianDashboard, StudentDashboard, TeacherDashboard } 
 const people = named(() => import("./pages/people"));
 const { DroppedStudentsPage, FamiliesPage, FamilyProfilePage, GuardianFeesPage, ProfilePage, StudentProfilePage, StudentsPage, TeachersPage, UsersPage } = people;
 
+const publicPages = named(() => import("./pages/public"));
+const { LandingPage, ApplyPage, ApplicationStatusPage } = publicPages;
+const admissions = named(() => import("./pages/admissions"));
+const { ApplicationsPage } = admissions;
+
 const bulkImport = named(() => import("./pages/bulkImport"));
 const { BulkStudentsPage } = bulkImport;
 const bulkMarks = named(() => import("./pages/bulkMarks"));
@@ -127,7 +132,7 @@ function Guard({ roles, required, children }: { roles: Role[]; required?: string
 function HomeRedirect() {
   const { currentUser, sessionChecked } = useApp();
   if (!sessionChecked) return <CheckingSession />;
-  if (!currentUser) return <Navigate to="/login" replace />;
+  if (!currentUser) return <Navigate to="/welcome" replace />;
   return <Navigate to={homePathFor(currentUser.role)} replace />;
 }
 
@@ -154,6 +159,9 @@ export default function App() {
         <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/welcome" element={<LandingPage />} />
+          <Route path="/apply" element={<ApplyPage />} />
+          <Route path="/apply/status" element={<ApplicationStatusPage />} />
           <Route path="/staff-qr" element={<StaffQrFullscreenPage />} />
           <Route path="/staff-scanner" element={<StaffScannerFullscreenPage />} />
           <Route path="/" element={<HomeRedirect />} />
@@ -198,6 +206,7 @@ export default function App() {
             {/* administrator */}
             <Route path="/admin/dashboard" element={<Guard roles={["admin"]} required="Administrator"><AdminDashboard /></Guard>} />
             <Route path="/admin/students" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><StudentsPage /></Guard>} />
+            <Route path="/admin/applications" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="admissions.manage permission"><ApplicationsPage /></Guard>} />
             <Route path="/admin/students/dropped" element={<Guard roles={["admin"]} required="students.view permission"><DroppedStudentsPage /></Guard>} />
             <Route path="/admin/students/:id" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="A relationship to this student, or students.view"><StudentProfilePage /></Guard>} />
             <Route path="/admin/import-export" element={<Guard roles={["admin", "teacher", "student", "guardian"]} required="students.view permission"><BulkStudentsPage /></Guard>} />

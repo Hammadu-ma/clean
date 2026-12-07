@@ -78,6 +78,7 @@ const NAV: Record<Role, NavGroup[]> = {
       group: "People",
       items: [
         { to: "/admin/students", label: "Students", icon: <Users className="h-4 w-4" />, perm: "students.view" },
+        { to: "/admin/applications", label: "Applications", icon: <ClipboardList className="h-4 w-4" />, perm: "admissions.manage" },
         { to: "/admin/students/dropped", label: "Dropped students", icon: <UserMinus className="h-4 w-4" />, perm: "students.view" },
         { to: "/admin/import-export", label: "Import & export", icon: <FileSpreadsheet className="h-4 w-4" />, perm: "students.view" },
         { to: "/admin/staff", label: "Staff", icon: <Contact className="h-4 w-4" />, perm: "teachers.view" },

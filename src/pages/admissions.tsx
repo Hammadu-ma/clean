@@ -13,7 +13,7 @@ interface Application {
   guardian_name: string; guardian_relation: string | null; guardian_phone: string; guardian_address: string | null;
   mother_name: string | null; previous_school: string | null;
   applying_class_id: string | null; class_name: string | null; note: string | null;
-  reject_reason: string | null; student_id: string | null; created_at: string;
+  reject_reason: string | null; student_id: string | null; reg_no?: string | null; created_at: string;
 }
 interface Listing { counts: Record<string, number>; rows: Application[] }
 
@@ -119,14 +119,14 @@ function ReviewModal({ app, yearId, onClose, onDone, onError }: {
   const run = async (decision: "approve" | "reject") => {
     setBusy(true);
     try {
-      await callRpc("review_application", {
+      const res = await callRpc<{ regNo?: string }>("review_application", {
         p_id: app.id, p_decision: decision,
         p_reason: decision === "reject" ? reason.trim() : null,
         p_class_id: decision === "approve" ? classId : null,
         p_section_id: decision === "approve" ? sectionId : null,
         p_year_id: yearId,
       }, { unique: true });
-      await onDone(decision === "approve" ? `${fullName(app)} registered as a student.` : "Application rejected.");
+      await onDone(decision === "approve" ? `${fullName(app)} registered${res?.regNo ? ` with student ID ${res.regNo}` : " as a student"}.` : "Application rejected.");
     } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
@@ -164,7 +164,7 @@ function ReviewModal({ app, yearId, onClose, onDone, onError }: {
 
       {!pending && (
         <p className="mt-4 text-[13px] text-soft">
-          {app.status === "approved" ? `Registered as student ${app.student_id}.` : `Rejected: ${app.reject_reason ?? ""}`}
+          {app.status === "approved" ? `Registered as student ${app.reg_no ?? app.student_id}.` : `Rejected: ${app.reject_reason ?? ""}`}
         </p>
       )}
 

@@ -4,7 +4,10 @@ import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Receipt, Search, UserRo
 import { useApp, fmtDate } from "../store";
 import { useFeeRecords, useFeeStudentSummary } from "../lib/api";
 import { useSideSlot } from "../Layout";
-import { Btn, Chip, EmptyState, Field, Panel, Select, SkeletonCards, SkeletonPanel, Stat, TextInput, tdCls, thCls } from "../ui";
+import { Btn, Chip, EmptyState, Field, Panel, Select, SkeletonCards, SkeletonPanel, Stat, TextInput } from "../ui";
+
+const thCls = () => "px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-soft whitespace-nowrap";
+const tdCls = () => "px-5 py-3.5 text-[13.5px] leading-relaxed align-middle";
 
 const money = (n: number) => `Br ${Number(n || 0).toLocaleString()}`;
 const METHOD_LABEL: Record<string, string> = { cash: "Cash", telebirr: "Telebirr", cbe_birr: "CBE Birr", cheque: "Cheque" };
@@ -130,9 +133,9 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
             )}
           </Panel>
 
-          <Panel className="anim-rise overflow-x-auto">
-            <table className="w-full min-w-[860px]">
-              <thead className="border-b border-mist bg-paper/60">
+          <Panel className="anim-rise max-h-[72vh] overflow-auto">
+            <table className="w-full min-w-[1180px]">
+              <thead className="sticky top-0 z-10 border-b border-mist bg-paper">
                 <tr>
                   <th className={thCls()}>Student</th><th className={thCls()}>Class</th><th className={thCls()}>Fee</th>
                   <th className={`${thCls()} text-right`}>Total</th><th className={`${thCls()} text-right`}>Paid</th><th className={`${thCls()} text-right`}>Remaining</th>
@@ -144,7 +147,7 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
                   <tr key={r.fee_id} className="transition-colors hover:bg-pine-50/40">
                     <td className={`${tdCls()} whitespace-nowrap`}><button onClick={() => onOpenStudent({ id: r.student_id, name: r.student_name, reg: r.reg_no })} className="cursor-pointer text-left"><p className="font-semibold text-ink hover:text-pine-700 hover:underline">{r.student_name}</p><p className="text-[10.5px] text-soft">{r.reg_no}</p></button></td>
                     <td className={`${tdCls()} whitespace-nowrap`}>{r.class_name ?? "—"}</td>
-                    <td className={tdCls()}>{r.label}</td>
+                    <td className={`${tdCls()} min-w-[180px]`}>{r.label}</td>
                     <td className={`${tdCls()} text-right tabular-nums`}>{money(r.amount)}</td>
                     <td className={`${tdCls()} text-right tabular-nums`}>{money(r.paid)}</td>
                     <td className={`${tdCls()} text-right font-semibold tabular-nums ${r.remaining > 0 ? "text-rust-700 dark:text-ember-300" : "text-soft"}`}>{money(r.remaining)}</td>
@@ -282,7 +285,7 @@ function StudentDetail({ student }: { student: PickedStudent }) {
             <p className="text-[12px] tabular-nums text-soft">Total <b className="text-ink">{money(r.amount)}</b> · Paid <b className="text-pine-700">{money(r.paid)}</b> · Remain <b className={r.remaining > 0 ? "text-rust-700" : "text-soft"}>{money(r.remaining)}</b></p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px]">
+            <table className="w-full min-w-[640px]">
               <thead><tr><th className={thCls()}>Date</th><th className={`${thCls()} text-right`}>Amount</th><th className={thCls()}>Paid via</th><th className={thCls()}>Paid to</th><th className={thCls()}>Reference</th></tr></thead>
               <tbody className="divide-y divide-mist/70">
                 {(r.pay_list ?? []).map((p, i) => (

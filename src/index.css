@@ -50,6 +50,17 @@
   --color-mint-50: #edf4ef;
   --color-mint-100: #dce9e0;
   --color-mint-200: #bcd6c6;
+  --color-ind-50: #f0eeff;
+  --color-ind-100: #e4e0fb;
+  --color-ind-200: #cbc4f5;
+  --color-ind-300: #a79de9;
+  --color-ind-400: #8173d8;
+  --color-ind-500: #5040b8;
+  --color-ind-600: #43359f;
+  --color-ind-700: #362b82;
+  --color-ind-800: #2a2166;
+  --color-ind-900: #1f1850;
+  --color-ind-950: #130f35;
   --color-mint-300: #93bba4;
   --color-ember-300: #f4a899;
   --color-ember-400: #ee8d7a;
@@ -637,3 +648,13 @@ button svg {
   .scan-badge-circle, .scan-badge-mark { stroke-dashoffset: 0; }
   .scan-ring, .scan-burst { display: none; }
 }
+
+/* Public landing (brand indigo + gold from the school logo) */
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+@keyframes lp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes lp-drift { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(24px, -18px) scale(1.08); } }
+.lp-spin { animation: lp-spin 36s linear infinite; }
+.lp-spin-rev { animation: lp-spin 52s linear infinite reverse; }
+.lp-float { animation: lp-float 6s ease-in-out infinite; }
+.lp-drift { animation: lp-drift 14s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lp-spin, .lp-spin-rev, .lp-float, .lp-drift { animation: none; } }

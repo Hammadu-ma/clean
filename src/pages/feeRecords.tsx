@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Receipt, Search, UserRound, Users, Wallet, X } from "lucide-react";
 import { useApp, fmtDate } from "../store";
 import { useFeeRecords, useFeeStudentSummary } from "../lib/api";
-import { useSideSlot } from "../Layout";
+import { useSideCollapse } from "../Layout";
 import { Btn, Chip, EmptyState, Field, Panel, Select, SkeletonCards, SkeletonPanel, Stat, TextInput } from "../ui";
 
 const thCls = () => "px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-soft whitespace-nowrap";
@@ -22,23 +21,15 @@ function useDebounced<T>(value: T, ms = 300) {
 
 type PickedStudent = { id: string; name: string; reg: string };
 
-/** "Fees" tab. Two modes: the all-fees table, or Students (the sidebar becomes a student list and each student's payments open on the right). */
+/** "Fees" tab: the all-fees table. Tapping a record collapses the main sidebar and opens a light student list beside the student's payments. */
 export function FeeRecordsTab({ showStats }: { showStats: boolean }) {
-  const [mode, setMode] = useState<"all" | "students">("all");
   const [picked, setPicked] = useState<PickedStudent | null>(null);
-  const openStudent = (st: PickedStudent) => { setPicked(st); setMode("students"); };
+  useSideCollapse(picked !== null);
   return (
-    <div className="space-y-4">
-      <div className="inline-flex rounded-lg border border-mist bg-card p-0.5">
-        {([["all", "All fees", Receipt], ["students", "Students", UserRound]] as const).map(([id, label, Icon]) => (
-          <button key={id} onClick={() => setMode(id)}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${mode === id ? "bg-pine-700 text-white" : "text-soft hover:bg-paper"}`}>
-            <Icon className="h-3.5 w-3.5" /> {label}
-          </button>
-        ))}
-      </div>
-      {mode === "all" ? <AllFees showStats={showStats} onOpenStudent={openStudent} /> : <StudentsMode picked={picked} onPick={setPicked} onExit={() => setMode("all")} />}
-    </div>
+    <>
+      <div className={picked ? "hidden" : ""}><AllFees showStats={showStats} onOpenStudent={setPicked} /></div>
+      {picked && <StudentsMode picked={picked} onPick={setPicked} onExit={() => setPicked(null)} />}
+    </>
   );
 }
 
@@ -144,7 +135,7 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
               </thead>
               <tbody className="divide-y divide-mist/70">
                 {d.rows.map((r) => (
-                  <tr key={r.fee_id} className="transition-colors hover:bg-pine-50/40">
+                  <tr key={r.fee_id} onClick={() => onOpenStudent({ id: r.student_id, name: r.student_name, reg: r.reg_no })} className="cursor-pointer transition-colors hover:bg-pine-50/40">
                     <td className={`${tdCls()} whitespace-nowrap`}><button onClick={() => onOpenStudent({ id: r.student_id, name: r.student_name, reg: r.reg_no })} className="cursor-pointer text-left"><p className="font-semibold text-ink hover:text-pine-700 hover:underline">{r.student_name}</p><p className="text-[10.5px] text-soft">{r.reg_no}</p></button></td>
                     <td className={`${tdCls()} whitespace-nowrap`}>{r.class_name ?? "—"}</td>
                     <td className={`${tdCls()} min-w-[180px]`}>{r.label}</td>
@@ -178,7 +169,7 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
 
 /* ---------- Students mode ---------- */
 
-function StudentList({ picked, onPick, onExit, dark }: { picked: PickedStudent | null; onPick: (s: PickedStudent) => void; onExit: () => void; dark?: boolean }) {
+function StudentList({ picked, onPick, onExit }: { picked: PickedStudent | null; onPick: (s: PickedStudent) => void; onExit: () => void }) {
   const { db } = useApp();
   const [q, setQ] = useState("");
   const [classId, setClassId] = useState("");
@@ -186,20 +177,18 @@ function StudentList({ picked, onPick, onExit, dark }: { picked: PickedStudent |
   const search = useDebounced(q);
   useEffect(() => { setPage(0); }, [search, classId]);
   const list = useFeeStudentSummary({ search: search || undefined, classId: classId || undefined, page, pageSize: 40 });
-  const inp = dark
-    ? "w-full rounded-lg border border-pine-800 bg-pine-900/70 py-2 pl-8 pr-2 text-[12.5px] text-white outline-none placeholder:text-pine-400 focus:border-gold-400/70"
-    : "w-full rounded-lg border border-mist bg-card py-2 pl-8 pr-2 text-[12.5px] outline-none focus:border-pine-600";
+  const inp = "w-full rounded-lg border border-mist bg-paper/60 py-2 pl-8 pr-2 text-[12.5px] outline-none transition-colors focus:border-pine-600 focus:bg-card";
   return (
-    <div className={`flex h-full flex-col ${dark ? "text-mint-100" : ""}`}>
+    <div className="flex h-full flex-col">
       <div className="space-y-2 p-3">
-        <button onClick={onExit} className={`flex cursor-pointer items-center gap-1.5 text-[12px] font-semibold ${dark ? "text-mint-300 hover:text-white" : "text-soft hover:text-ink"}`}>
+        <button onClick={onExit} className="flex cursor-pointer items-center gap-1.5 text-[12px] font-semibold text-soft transition-colors hover:text-ink">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to all fees
         </button>
         <div className="relative">
-          <Search className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${dark ? "text-pine-400" : "text-soft"}`} />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-soft" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find student…" className={inp} autoComplete="off" />
         </div>
-        <select value={classId} onChange={(e) => setClassId(e.target.value)} className={`w-full rounded-lg border px-2 py-1.5 text-[12px] outline-none ${dark ? "border-pine-800 bg-pine-900/70 text-white" : "border-mist bg-card"}`}>
+        <select value={classId} onChange={(e) => setClassId(e.target.value)} className="w-full rounded-lg border border-mist bg-paper/60 px-2 py-1.5 text-[12px] outline-none transition-colors focus:border-pine-600 focus:bg-card">
           <option value="">All classes</option>
           {db.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -211,12 +200,13 @@ function StudentList({ picked, onPick, onExit, dark }: { picked: PickedStudent |
           const on = picked?.id === r.student_id;
           return (
             <button key={r.student_id} onClick={() => onPick({ id: r.student_id, name: r.full_name, reg: r.reg_no })}
-              className={`mb-0.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors ${on ? (dark ? "bg-pine-800 text-white" : "bg-pine-50 text-ink") : (dark ? "hover:bg-pine-900" : "hover:bg-paper")}`}>
+              aria-current={on ? "true" : undefined}
+              className={`relative mb-0.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors ${on ? "bg-pine-50 text-ink before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-pine-600" : "hover:bg-paper"}`}>
               <span className="min-w-0">
                 <span className="block truncate text-[12.5px] font-semibold">{r.full_name}</span>
                 <span className="block truncate text-[10.5px] opacity-60">{r.reg_no}</span>
               </span>
-              <span className={`shrink-0 text-[10.5px] font-bold tabular-nums ${Number(r.outstanding) > 0 ? (dark ? "text-gold-300" : "text-rust-700") : (dark ? "text-mint-300" : "text-pine-700")}`}>
+              <span className={`shrink-0 text-[10.5px] font-bold tabular-nums ${Number(r.outstanding) > 0 ? "text-rust-700" : "text-pine-700"}`}>
                 {Number(r.outstanding) > 0 ? money(r.outstanding) : "Paid"}
               </span>
             </button>
@@ -224,7 +214,7 @@ function StudentList({ picked, onPick, onExit, dark }: { picked: PickedStudent |
         })}
       </div>
       {list.pageCount > 1 && (
-        <div className={`flex items-center justify-between border-t px-3 py-2 text-[11px] ${dark ? "border-pine-800" : "border-mist"}`}>
+        <div className="flex items-center justify-between border-t border-mist px-3 py-2 text-[11px]">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="cursor-pointer p-1 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
           <span className="opacity-70">{page + 1} / {list.pageCount}</span>
           <button disabled={page >= list.pageCount - 1} onClick={() => setPage((p) => p + 1)} className="cursor-pointer p-1 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
@@ -234,16 +224,14 @@ function StudentList({ picked, onPick, onExit, dark }: { picked: PickedStudent |
   );
 }
 
-function StudentsMode({ picked, onPick, onExit }: { picked: PickedStudent | null; onPick: (s: PickedStudent) => void; onExit: () => void }) {
-  const slot = useSideSlot(true);
+function StudentsMode({ picked, onPick, onExit }: { picked: PickedStudent; onPick: (s: PickedStudent) => void; onExit: () => void }) {
   return (
-    <>
-      {slot && createPortal(<StudentList picked={picked} onPick={onPick} onExit={onExit} dark />, slot)}
-      <Panel className="h-[min(320px,45vh)] overflow-hidden lg:hidden"><StudentList picked={picked} onPick={onPick} onExit={onExit} /></Panel>
-      {picked ? <StudentDetail key={picked.id} student={picked} /> : (
-        <Panel><EmptyState icon={<UserRound className="h-5 w-5" />} title="Choose a student" body="Tap a name in the list to see every fee and payment." /></Panel>
-      )}
-    </>
+    <div className="gap-4 space-y-4 lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:items-start lg:space-y-0">
+      <Panel className="anim-slide-in h-[min(320px,45vh)] overflow-hidden lg:sticky lg:top-[72px] lg:h-[calc(100vh-88px)]">
+        <StudentList picked={picked} onPick={onPick} onExit={onExit} />
+      </Panel>
+      <div className="min-w-0"><StudentDetail key={picked.id} student={picked} /></div>
+    </div>
   );
 }
 

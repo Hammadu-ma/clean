@@ -21,13 +21,11 @@ import { BottomNav } from "./BottomNav";
 import { formatCalendarDate, useCalendar } from "./lib/calendar";
 import type { AppNotification, Role, User as AppUser } from "./types";
 
-/** Lets a page swap the desktop sidebar for its own panel (portal into the returned element). */
-const SideSlotCtx = createContext<{ setActive: (v: boolean) => void; slotEl: HTMLElement | null }>({ setActive: () => {}, slotEl: null });
-export function useSideSlot(active: boolean): HTMLElement | null {
-  const c = useContext(SideSlotCtx);
-  const { setActive } = c;
+/** Lets a page collapse the desktop sidebar (slides away, content widens) while `active` is true. */
+const SideCollapseCtx = createContext<{ setActive: (v: boolean) => void }>({ setActive: () => {} });
+export function useSideCollapse(active: boolean) {
+  const { setActive } = useContext(SideCollapseCtx);
   useEffect(() => { setActive(active); return () => setActive(false); }, [active, setActive]);
-  return active ? c.slotEl : null;
 }
 
 interface NavItem {
@@ -277,7 +275,9 @@ export function AppShell() {
   const loc = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sideActive, setSideActive] = useState(false);
-  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
+  const [sidePeek, setSidePeek] = useState(false);
+  useEffect(() => { if (!sideActive) setSidePeek(false); }, [sideActive]);
+  const sideCollapsed = sideActive && !sidePeek;
 
   // Menu list scroll: restore on every (re)mount, e.g. each time the drawer opens.
   // With nothing remembered yet (first visit) start at the current page, not the top.
@@ -488,9 +488,9 @@ export function AppShell() {
   );
 
   return (
-    <SideSlotCtx.Provider value={{ setActive: setSideActive, slotEl }}>
-    <div className="min-h-screen max-w-full overflow-x-clip lg:pl-[240px]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden lg:block">{sideActive ? <div ref={setSlotEl} className="h-full w-[240px] bg-pine-950" /> : sidebar}</aside>
+    <SideCollapseCtx.Provider value={{ setActive: setSideActive }}>
+    <div className={`min-h-screen max-w-full overflow-x-clip transition-[padding] duration-300 ease-out motion-reduce:transition-none ${sideCollapsed ? "lg:pl-0" : "lg:pl-[240px]"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 hidden transition-transform duration-300 ease-out motion-reduce:transition-none lg:block ${sideCollapsed ? "-translate-x-full" : ""}`}>{sidebar}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-pine-950/60" onClick={() => setMobileOpen(false)} />
@@ -504,6 +504,12 @@ export function AppShell() {
           <button onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg border border-mist p-2 text-soft transition-colors hover:border-pine-400 hover:text-pine-700 dark:hover:text-mint-200 lg:hidden" aria-label="Open menu">
             <Menu className="h-4 w-4" />
           </button>
+
+          {sideActive && (
+            <button onClick={() => setSidePeek((v) => !v)} className="hidden cursor-pointer rounded-lg border border-mist p-2 text-soft transition-colors hover:border-pine-400 hover:text-pine-700 dark:hover:text-mint-200 lg:block" aria-label={sideCollapsed ? "Show menu" : "Hide menu"}>
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
 
           <div className="flex min-w-0 items-center gap-2">
             <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.14em] text-soft md:block">{t("Academic year")}</span>
@@ -592,7 +598,7 @@ export function AppShell() {
         </div>
       )}
     </div>
-    </SideSlotCtx.Provider>
+    </SideCollapseCtx.Provider>
   );
 }
 

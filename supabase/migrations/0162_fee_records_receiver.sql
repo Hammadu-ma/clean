@@ -22,7 +22,7 @@ declare
   st   text := nullif(btrim(coalesce(p_status, '')), '');
   mth  text := nullif(btrim(coalesce(p_method, '')), '');
   kind_ text := nullif(btrim(coalesce(p_kind, '')), '');
-  rcv  text := nullif(btrim(coalesce(p_receiver, '')), '');
+  rcv_f text := nullif(btrim(coalesce(p_receiver, '')), '');
   sid  text := nullif(btrim(coalesce(p_student_id, '')), '');
 begin
   select * into me from public.profiles where id = auth.uid() and status = 'active';
@@ -70,10 +70,10 @@ begin
     ),
     stat_set as (select * from base b where st is null or b.status = st),
     row_set  as (select * from stat_set s
-                  where mth is null
+                  where (mth is null
                      or exists (select 1 from pays p where p.fee_id = s.fee_id and p.src = mth))
-                  and (rcv is null
-                     or exists (select 1 from pays p where p.fee_id = s.fee_id and p.rcv = rcv))
+                  and (rcv_f is null
+                     or exists (select 1 from pays p where p.fee_id = s.fee_id and p.rcv = rcv_f)))
     select jsonb_build_object(
       'total', (select count(*) from row_set),
       'stats', jsonb_build_object(

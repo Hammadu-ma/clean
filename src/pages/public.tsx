@@ -15,11 +15,9 @@ interface SiteContent {
   highlights?: { title: string; body: string }[];
   contact?: { phone?: string; email?: string; address?: string };
 }
-interface SiteStats { students: number; teachers: number; classes: number; subjects: number }
 interface SiteMeta {
   school: { name: string; motto: string | null; siteContent: SiteContent | null } | null;
   classes: { id: string; name: string }[];
-  stats: SiteStats | null;
 }
 
 const LOGO = "/logo-512.webp";
@@ -40,7 +38,7 @@ function usePublicSite() {
     let live = true;
     fetch("/api/public-apply?meta=1", { credentials: "same-origin" })
       .then((r) => r.json())
-      .then((j) => { if (live && j?.ok) setMeta({ school: j.school ?? null, classes: j.classes ?? [], stats: j.stats ?? null }); else if (live) setFailed(true); })
+      .then((j) => { if (live && j?.ok) setMeta({ school: j.school ?? null, classes: j.classes ?? [] }); else if (live) setFailed(true); })
       .catch(() => { if (live) setFailed(true); });
     apiPublicSchoolBranding().then((b) => { if (live) setBranding(b); });
     return () => { live = false; };
@@ -48,7 +46,7 @@ function usePublicSite() {
   const name = meta?.school?.name || branding?.schoolName || "Matif Mati Academy";
   const motto = meta?.school?.motto || branding?.motto || "";
   const content: SiteContent = meta?.school?.siteContent ?? {};
-  return { name, motto, content, classes: meta?.classes ?? [], stats: meta?.stats ?? null, loading: !meta && !failed };
+  return { name, motto, content, classes: meta?.classes ?? [], loading: !meta && !failed };
 }
 
 /* ---------------------------------------------------------- small pieces */
@@ -73,29 +71,6 @@ function Reveal({ children, delay = 0, className = "" }: { children: ReactNode; 
       {children}
     </div>
   );
-}
-
-function CountUp({ to }: { to: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const run = () => {
-      const t0 = performance.now();
-      const tick = (t: number) => {
-        const p = Math.min(1, (t - t0) / 1200);
-        setN(Math.round(to * (1 - Math.pow(1 - p, 3))));
-        if (p < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    };
-    if (typeof IntersectionObserver === "undefined") { setN(to); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); run(); } });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [to]);
-  return <span ref={ref}>{n.toLocaleString()}</span>;
 }
 
 const CTA_PRIMARY = "inline-flex items-center justify-center gap-2 rounded-full bg-gold-400 px-6 py-3 text-[14.5px] font-bold text-ind-950 shadow-[0_8px_24px_-6px_rgba(238,183,63,0.7)] transition hover:-translate-y-0.5 hover:bg-gold-300 active:translate-y-0";
@@ -138,15 +113,11 @@ function PublicShell({ name, children, floatingApply = false }: { name: string; 
 /* --------------------------------------------------------------- landing */
 
 export function LandingPage() {
-  const { name, motto, content, classes, stats, loading } = usePublicSite();
+  const { name, motto, content, classes, loading } = usePublicSite();
   const open = content.admissionsOpen !== false;
   const highlights = content.highlights?.length ? content.highlights : DEFAULT_HIGHLIGHTS;
   const contact = content.contact ?? {};
   const hasContact = Boolean(contact.phone || contact.email || contact.address);
-  const statItems = stats
-    ? ([["Students", stats.students], ["Teachers", stats.teachers], ["Classes", stats.classes], ["Subjects", stats.subjects]] as [string, number][]).filter(([, v]) => v > 0)
-    : [];
-
   return (
     <PublicShell name={name} floatingApply={open}>
       {/* HERO */}
@@ -191,22 +162,6 @@ export function LandingPage() {
         </div>
         <svg aria-hidden viewBox="0 0 1440 60" className="absolute bottom-[-1px] left-0 w-full text-[#faf9ff]" preserveAspectRatio="none"><path fill="currentColor" d="M0 60h1440V20C1200 55 960 0 720 18S240 58 0 20z" /></svg>
       </section>
-
-      {/* STATS */}
-      {statItems.length > 0 && (
-        <section className="relative z-10 mx-auto -mt-6 max-w-5xl px-4">
-          <Reveal>
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ind-100 shadow-[0_20px_50px_-20px_rgba(54,43,130,0.45)] md:grid-cols-4">
-              {statItems.map(([label, value]) => (
-                <div key={label} className="bg-white px-4 py-6 text-center">
-                  <p className="font-display text-4xl font-extrabold text-ind-600"><CountUp to={value} /></p>
-                  <p className="mt-1 text-[12px] font-bold uppercase tracking-[0.16em] text-soft">{label}</p>
-                </div>
-              ))}
-            </div>
-          </Reveal>
-        </section>
-      )}
 
       {/* WHY US */}
       <section className="mx-auto max-w-6xl px-4 py-16">

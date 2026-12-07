@@ -53,19 +53,17 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
   const [classId, setClassId] = useState("");
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState("");
-  const [method, setMethod] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const search = useDebounced(q);
-  useEffect(() => { setPage(0); }, [classId, status, kind, method, receiver, search]);
+  useEffect(() => { setPage(0); }, [classId, status, kind, receiver, search]);
 
-  const rec = useFeeRecords({ classId: classId || undefined, status: status || undefined, method: method || undefined, kind: kind || undefined, receiver: receiver || undefined, search: search || undefined, page });
-  const filtered = Boolean(classId || status || kind || method || receiver || q);
-  const reset = () => { setClassId(""); setStatus(""); setKind(""); setMethod(""); setReceiver(""); setQ(""); };
+  const rec = useFeeRecords({ classId: classId || undefined, status: status || undefined, kind: kind || undefined, receiver: receiver || undefined, search: search || undefined, page });
+  const filtered = Boolean(classId || status || kind || receiver || q);
+  const reset = () => { setClassId(""); setStatus(""); setKind(""); setReceiver(""); setQ(""); };
   const d = rec.data;
   const s = d?.stats;
   const pct = s && s.billed > 0 ? Math.round((s.collected / s.billed) * 100) : 0;
-  const seg = (n: number) => (s && s.records > 0 ? (n / s.records) * 100 : 0);
 
   return (
     <div className="space-y-4">
@@ -96,51 +94,9 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
             </div>
           )}
 
-          <Panel className="anim-rise p-4 sm:p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-display text-[14px] font-bold">Payment status</h3>
-              <p className="text-[11.5px] text-soft">{s.paid} paid · {s.partial} partial · {s.unpaid} unpaid</p>
-            </div>
-            <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-mist">
-              <div className="bg-pine-600 transition-all" style={{ width: `${seg(s.paid)}%` }} />
-              <div className="bg-gold-400 transition-all" style={{ width: `${seg(s.partial)}%` }} />
-              <div className="bg-rust-400 transition-all" style={{ width: `${seg(s.unpaid)}%` }} />
-            </div>
-
-            {d.by_source.length > 0 && (
-              <div className="mt-4">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-soft">Collected by</p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {d.by_source.map((b) => (
-                    <button key={b.src} onClick={() => setMethod(method === b.src ? "" : b.src)}
-                      className={`cursor-pointer rounded-lg border px-3 py-2 text-left transition-colors ${method === b.src ? "border-pine-600 bg-pine-50" : "border-mist bg-card hover:bg-paper"}`}>
-                      <p className="truncate text-[11.5px] text-soft">{methodLabel(b.src)}</p>
-                      <p className="text-[14px] font-bold tabular-nums text-ink">{money(b.total)}</p>
-                      <p className="text-[10.5px] text-soft">{b.count} payment{b.count !== 1 ? "s" : ""}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {d.by_class.length > 1 && (
-              <div className="mt-4">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-soft">By class</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {d.by_class.map((c) => (
-                    <button key={c.id ?? "none"} disabled={!c.id} onClick={() => c.id && setClassId(classId === c.id ? "" : c.id)}
-                      className={`rounded-full border px-2.5 py-1 text-[11.5px] ${c.id && classId === c.id ? "border-pine-600 bg-pine-50 font-bold" : "border-mist bg-card"} ${c.id ? "cursor-pointer hover:bg-paper" : ""}`}>
-                      {c.name} <span className="font-bold tabular-nums">{c.records}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </Panel>
-
-          <Panel className="anim-rise max-h-[72vh] overflow-auto">
+          <Panel className="anim-rise overflow-x-auto">
             <table className="w-full min-w-[1180px]">
-              <thead className="sticky top-0 z-10 border-b border-mist bg-paper">
+              <thead className="border-b border-mist bg-paper">
                 <tr>
                   <th className={thCls()}>Student</th><th className={thCls()}>Class</th><th className={thCls()}>Fee</th>
                   <th className={`${thCls()} text-right`}>Total</th><th className={`${thCls()} text-right`}>Paid</th><th className={`${thCls()} text-right`}>Remaining</th>
@@ -162,7 +118,7 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
                     <td className={`${tdCls()} whitespace-nowrap text-soft`}>{r.last_date ? fmtDate(r.last_date.slice(0, 10)) : "—"}</td>
                   </tr>
                 ))}
-                {d.rows.length === 0 && <tr><td colSpan={10}><EmptyState icon={<Receipt className="h-5 w-5" />} title="No fee records" body="Try a different class, status, payment method or search." /></td></tr>}
+                {d.rows.length === 0 && <tr><td colSpan={10}><EmptyState icon={<Receipt className="h-5 w-5" />} title="No fee records" body="Try a different class, status or search." /></td></tr>}
               </tbody>
             </table>
           </Panel>

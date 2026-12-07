@@ -21,8 +21,10 @@ import { BottomNav } from "./BottomNav";
 import { formatCalendarDate, useCalendar } from "./lib/calendar";
 import type { AppNotification, Role, User as AppUser } from "./types";
 
-/** Lets a page collapse the desktop sidebar (slides away, content widens) while `active` is true. */
-const SideCollapseCtx = createContext<{ setActive: (v: boolean) => void }>({ setActive: () => {} });
+/** Lets a page fold the desktop sidebar into a slim icon rail and open a second panel beside it while `active` is true. */
+const SideCollapseCtx = createContext<{ setActive: (v: boolean) => void; panelEl: HTMLElement | null }>({ setActive: () => {}, panelEl: null });
+/** DOM slot of the second panel that opens beside the rail while `useSideCollapse(true)` is active (desktop). */
+export function useSidePanelEl() { return useContext(SideCollapseCtx).panelEl; }
 export function useSideCollapse(active: boolean) {
   const { setActive } = useContext(SideCollapseCtx);
   useEffect(() => { setActive(active); return () => setActive(false); }, [active, setActive]);
@@ -276,6 +278,7 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sideActive, setSideActive] = useState(false);
   const [sidePeek, setSidePeek] = useState(false);
+  const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
   useEffect(() => { if (!sideActive) setSidePeek(false); }, [sideActive]);
   const sideCollapsed = sideActive && !sidePeek;
 
@@ -402,18 +405,19 @@ export function AppShell() {
     })
     .filter((x) => x.items.length > 0);
 
-  const sidebar = (
+  const fade = (rail: boolean) => `transition-opacity duration-200 ${rail ? "pointer-events-none opacity-0" : ""}`;
+  const renderSidebar = (rail: boolean) => (
     <div className="flex h-full w-[240px] flex-col bg-pine-950 text-mint-100"
       style={{ backgroundImage: "repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 2px, transparent 2px 4px)" }}>
-      <button onClick={() => nav(homePathFor(currentUser.role))} className="flex cursor-pointer items-center gap-3 px-5 pb-4 pt-5 text-left">
+      <button onClick={() => nav(homePathFor(currentUser.role))} className={`flex cursor-pointer items-center gap-3 pb-4 pt-5 text-left transition-[padding] duration-300 ${rail ? "px-[10px]" : "px-5"}`}>
         <SchoolLogo settings={db.settings} size={40} />
-        <span>
+        <span className={`whitespace-nowrap ${fade(rail)}`}>
           <span className="font-display block max-w-[150px] truncate text-[15px] font-extrabold leading-none tracking-tight text-white">{db.settings.schoolName || "School"}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-mint-300">{db.settings.motto || "School portal"}</span>
         </span>
       </button>
 
-      <div className="relative mx-4 mb-3">
+      <div className={`relative mx-4 overflow-hidden transition-all duration-300 ${rail ? "mb-0 max-h-0 opacity-0" : "mb-3 max-h-12"}`}>
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-pine-400" />
         <input
           type="text"
@@ -428,6 +432,7 @@ export function AppShell() {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
+          tabIndex={rail ? -1 : 0}
           enterKeyHint="go"
           className="w-full rounded-lg border border-pine-800 bg-pine-900/70 py-2 pl-8 pr-8 text-base text-white outline-none transition-colors placeholder:text-pine-400 focus:border-gold-400/70 lg:text-[12.5px]"
         />
@@ -445,7 +450,7 @@ export function AppShell() {
         {navGroups.map(({ g, items }) => {
           return (
             <div key={g.group} className="mt-3">
-              <p className="px-2 pb-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-pine-400/80">{t(g.group)}</p>
+              <p className={`overflow-hidden whitespace-nowrap px-2 text-[9.5px] font-bold uppercase tracking-[0.2em] text-pine-400/80 transition-all duration-300 ${rail ? "max-h-0 pb-0 opacity-0" : "max-h-6 pb-1.5"}`}>{t(g.group)}</p>
               {items.map((it) => {
                 const badge =
                   it.to === "/messages" && unreadMsgs + unreadNotifs > 0 ? unreadMsgs + unreadNotifs
@@ -455,6 +460,7 @@ export function AppShell() {
                   <NavLink
                     key={it.to}
                     to={it.to}
+                    title={rail ? t(it.label) : undefined}
                     className={({ isActive: routeActive }) => {
                       const isActive = routeActive || (it.match?.some((m) => loc.pathname === m || loc.pathname.startsWith(`${m}/`)) ?? false);
                       return `group relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold transition-all duration-150 ${
@@ -468,8 +474,8 @@ export function AppShell() {
                       <>
                         {isActive && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-gold-400" />}
                         <span className={isActive ? "text-gold-400" : "text-pine-400 group-hover:text-mint-200"}>{it.icon}</span>
-                        <span className="flex-1">{t(it.label)}</span>
-                        {badge > 0 && <span className="live-dot rounded-full bg-gold-400 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-pine-950">{badge}</span>}
+                        <span className={`flex-1 whitespace-nowrap ${fade(rail)}`}>{t(it.label)}</span>
+                        {badge > 0 && !rail && <span className="live-dot rounded-full bg-gold-400 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-pine-950">{badge}</span>}
                       </>
                       );
                     }}
@@ -482,19 +488,22 @@ export function AppShell() {
       </nav>
 
       <div className="border-t border-pine-800/80 p-3">
-        <p className="px-2.5 text-[10px] text-pine-500">{db.settings.schoolName || "School"}</p>
+        <p className={`whitespace-nowrap px-2.5 text-[10px] text-pine-500 ${fade(rail)}`}>{db.settings.schoolName || "School"}</p>
       </div>
     </div>
   );
 
   return (
-    <SideCollapseCtx.Provider value={{ setActive: setSideActive }}>
-    <div className={`min-h-screen max-w-full overflow-x-clip transition-[padding] duration-300 ease-out motion-reduce:transition-none ${sideCollapsed ? "lg:pl-0" : "lg:pl-[240px]"}`}>
-      <aside className={`fixed inset-y-0 left-0 z-40 hidden transition-transform duration-300 ease-out motion-reduce:transition-none lg:block ${sideCollapsed ? "-translate-x-full" : ""}`}>{sidebar}</aside>
+    <SideCollapseCtx.Provider value={{ setActive: setSideActive, panelEl }}>
+    <div className={`min-h-screen max-w-full overflow-x-clip transition-[padding] duration-300 ease-out motion-reduce:transition-none ${sideActive ? (sideCollapsed ? "lg:pl-[324px]" : "lg:pl-[504px]") : "lg:pl-[240px]"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 hidden overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${sideCollapsed ? "w-[60px]" : "w-[240px]"}`}>{renderSidebar(sideCollapsed)}</aside>
+      {sideActive && (
+        <aside ref={setPanelEl} className={`anim-slide-in fixed inset-y-0 z-30 hidden w-[264px] border-r border-mist bg-card transition-[left] duration-300 ease-out motion-reduce:transition-none lg:block ${sideCollapsed ? "left-[60px]" : "left-[240px]"}`} />
+      )}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-pine-950/60" onClick={() => setMobileOpen(false)} />
-          <div className="anim-rise absolute inset-y-0 left-0">{sidebar}</div>
+          <div className="anim-rise absolute inset-y-0 left-0">{renderSidebar(false)}</div>
           <button onClick={() => setMobileOpen(false)} className="absolute left-[248px] top-4 cursor-pointer rounded-lg bg-pine-800 p-2 text-white"><X className="h-4 w-4" /></button>
         </div>
       )}

@@ -456,7 +456,7 @@ export interface Settings {
 }
 
 export interface BellSlot { kind: "period" | "break"; period?: number; name?: string; time: string; end?: string }
-export interface BellFormat { id: string; name: string; slots: BellSlot[]; classIds: string[] }
+export interface BellFormat { id: string; name: string; slots: BellSlot[]; classIds: string[]; /** "day:period" cells that stay empty. */ blocked?: string[] }
 
 export interface Term {
   id: ID;

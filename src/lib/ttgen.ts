@@ -6,11 +6,13 @@
 
 export type Span = [number, number];
 export interface GenSlot { day: number; period: number; order: number; span: Span }
-export interface GenSection { classId: string; sectionId: string; label: string; slots: GenSlot[] }
+export interface GenFiller { subjectId: string; teacherId?: string; weight: number }
+/** `fill`: subjects that may take extra lessons so no open slot is left empty. */
+export interface GenSection { classId: string; sectionId: string; label: string; slots: GenSlot[]; fill?: GenFiller[] }
 export interface GenDemand { classId: string; sectionId: string; subjectId: string; subjectName: string; teacherId?: string; teacherName?: string; count: number }
 export interface GenFixed { classId: string; sectionId: string; day: number; period: number; subjectId: string; teacherId?: string; span: Span | null }
 export interface GenLesson { classId: string; sectionId: string; day: number; period: number; subjectId: string }
-export interface GenResult { placed: GenLesson[]; unplaced: { demand: GenDemand; missing: number; reason: string }[]; score: number }
+export interface GenResult { placed: GenLesson[]; unplaced: { demand: GenDemand; missing: number; reason: string }[]; score: number; extra: number; empty: number }
 
 const overlap = (a: Span, b: Span) => a[0] < b[1] && b[0] < a[1];
 
@@ -76,6 +78,31 @@ export function generate(sections: GenSection[], demands: GenDemand[], fixed: Ge
     score += bestScore;
   }
 
+  // Top up the remaining open slots, sharing extras in proportion to weekly lessons.
+  let extra = 0, empty = 0;
+  const given = new Map<string, number>(); // class|section|subject -> extra lessons
+  const open = sections.filter((s) => s.fill?.length).flatMap((sec) => sec.slots.map((sl) => ({ sec, sl, w: rand() })))
+    .sort((a, b) => a.w - b.w);
+  for (const { sec, sl } of open) {
+    const sk = key(sec.classId, sec.sectionId);
+    if (taken.has(`${sk}|${sl.day}|${sl.period}`)) continue;
+    let pick: GenFiller | null = null, pickScore = Infinity;
+    for (const f of sec.fill!) {
+      if (!teacherFree(f.teacherId, sl.day, sl.span)) continue;
+      const same = subjDay.get(sdKey(sec.classId, sec.sectionId, f.subjectId, sl.day)) ?? 0;
+      const sc = same * 100 + ((given.get(`${sk}|${f.subjectId}`) ?? 0) + 1) / f.weight * 10 + rand();
+      if (sc < pickScore) { pickScore = sc; pick = f; }
+    }
+    if (!pick) { empty++; continue; }
+    taken.add(`${sk}|${sl.day}|${sl.period}`);
+    book(pick.teacherId, sl.day, sl.span);
+    const k = sdKey(sec.classId, sec.sectionId, pick.subjectId, sl.day);
+    subjDay.set(k, (subjDay.get(k) ?? 0) + 1);
+    given.set(`${sk}|${pick.subjectId}`, (given.get(`${sk}|${pick.subjectId}`) ?? 0) + 1);
+    placed.push({ classId: sec.classId, sectionId: sec.sectionId, day: sl.day, period: sl.period, subjectId: pick.subjectId });
+    extra++;
+  }
+
   // Explain what couldn't be placed.
   const unplaced = [...missing.entries()].map(([d, n]) => {
     const sec = secBy.get(key(d.classId, d.sectionId));
@@ -91,7 +118,7 @@ export function generate(sections: GenSection[], demands: GenDemand[], fixed: Ge
     }
     return { demand: d, missing: n, reason };
   });
-  return { placed, unplaced, score: score + unplaced.reduce((a, u) => a + u.missing * 1000, 0) };
+  return { placed, unplaced, extra, empty, score: score + empty * 100 + unplaced.reduce((a, u) => a + u.missing * 1000, 0) };
 }
 
 /** Runs several attempts and keeps the best one. */

@@ -22,6 +22,9 @@ export function formatForClass(db: DB, classId: string): BellFormat {
 export const periodSlots = (f: BellFormat) =>
   f.slots.filter((s) => s.kind === "period").map((s) => ({ period: s.period!, time: s.time, end: s.end }));
 
+export const blockKey = (day: number, period: number) => `${day}:${period}`;
+export const isBlocked = (f: BellFormat, day: number, period: number) => !!f.blocked?.includes(blockKey(day, period));
+
 export function periodTime(db: DB, classId: string, period: number) {
   return periodSlots(formatForClass(db, classId)).find((p) => p.period === period)?.time ?? "";
 }

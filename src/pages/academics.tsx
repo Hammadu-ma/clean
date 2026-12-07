@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import {
+import { Ban,
   Banknote, BookOpen, CalendarCheck2, CalendarRange, Check, CheckCheck, CheckCircle2, Settings2,
   ClipboardList, Clock as ClockIcon, Eye, FileBarChart2, FileDown, Globe2, Layers,
   PenLine, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Send, ShieldCheck, Table2, Tag, Trash2,
@@ -43,7 +43,7 @@ import { DeleteWithHistory } from "./deleteWithHistory";
 import { FeeSourceDetails } from "./library";
 import { FeeRecordsTab } from "./feeRecords";
 import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
-import { formatsOf, formatForClass, periodSlots, lessonSpan } from "../lib/bell";
+import { formatsOf, formatForClass, periodSlots, lessonSpan, blockKey, isBlocked } from "../lib/bell";
 import { generateBest, type GenDemand, type GenFixed, type GenSection } from "../lib/ttgen";
 import { setWeeklyLessons, applyGeneratedTimetable } from "../lib/api";
 import { useMarkBlankReasons, setMarkBlankReason } from "../lib/api";
@@ -2077,7 +2077,7 @@ function ExportMenu({ items, disabled, busy }: { items: { label: string; icon: R
 }
 
 export function TimetablePage() {
-  const { db, currentUser, update, toast, refreshGroup } = useApp();
+  const { db, currentUser, update, toast, refreshGroup, reconnect } = useApp();
   const groupsLoaded = useLazyGroups("timetable");
   if (!hasPermission(db, currentUser, "academics.view")) {
     return <AccessDenied required="academics.view" reason="You don't have permission to view the timetable." />;
@@ -2147,6 +2147,29 @@ export function TimetablePage() {
     return out;
   };
   const activeBreaks = breaksOf(fmt);
+  // Blocked periods are being chosen on the grid (shared by every grade in the format).
+  const [blocking, setBlocking] = useState<{ id: string; keys: string[] } | null>(null);
+  const [savingBlocks, setSavingBlocks] = useState(false);
+  const toggleBlock = (day: number, period: number) => setBlocking((b) => {
+    if (!b) return b;
+    const k = blockKey(day, period);
+    return { ...b, keys: b.keys.includes(k) ? b.keys.filter((x) => x !== k) : [...b.keys, k] };
+  });
+  const saveBlocks = async () => {
+    if (!blocking) return;
+    setSavingBlocks(true);
+    try {
+      await saveBellFormats(formatsOf(db).map((f) => f.id === blocking.id ? { ...f, blocked: blocking.keys } : f));
+      await reconnect();
+      const kept = db.timetable.filter((t) => formatForClass(db, t.classId).id === blocking.id && blocking.keys.includes(blockKey(t.day, t.period))).length;
+      toast(kept ? `Saved. ${kept} existing lesson${kept > 1 ? "s are" : " is"} still in blocked periods: remove or move them.` : "Blocked periods saved.", kept ? "warn" : undefined);
+      setBlocking(null);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not save blocked periods.", "warn");
+    } finally {
+      setSavingBlocks(false);
+    }
+  };
 
   const entryFor = (day: number, period: number) => db.timetable.find((t) => t.classId === classId && t.sectionId === sectionId && t.day === day && t.period === period);
 
@@ -2206,6 +2229,7 @@ export function TimetablePage() {
         ...activeDays.filter((d) => d !== x.day).map((d) => ({ day: d, period: x.period, kind: "Horizontal" as const })),
       ];
       for (const tg of targets) {
+        if (isBlocked(formatForClass(db, x.classId), tg.day, tg.period)) continue;
         const y = db.timetable.find((t) => t.classId === x.classId && t.sectionId === x.sectionId && t.day === tg.day && t.period === tg.period);
         const skip = new Set([x.id, ...(y ? [y.id] : [])]);
         if (busy(tidX, tg.day, lessonSpan(db, x.classId, tg.period), skip)) continue;
@@ -2305,6 +2329,14 @@ export function TimetablePage() {
             { label: `All classes in ${curFormat.name}`, icon: <Printer className="h-4 w-4" />, onClick: () => exportPdf(true) },
           ]} />
           <Btn variant="soft" onClick={() => setEditPeriods(true)}><ClockIcon className="h-4 w-4" /> Edit periods</Btn>
+          {blocking?.id === fmt.id ? (
+            <>
+              <Btn variant="gold" disabled={savingBlocks} onClick={saveBlocks}><Save className="h-4 w-4" /> {savingBlocks ? "Saving…" : "Save blocked periods"}</Btn>
+              <Btn variant="soft" disabled={savingBlocks} onClick={() => setBlocking(null)}>Cancel</Btn>
+            </>
+          ) : (
+            <Btn variant="soft" disabled={!groupsLoaded} onClick={() => { setMine(false); setBlocking({ id: fmt.id, keys: [...(fmt.blocked ?? [])] }); }} title="Choose periods that stay empty for every grade in this time format"><Ban className="h-4 w-4" /> Block periods</Btn>
+          )}
           <Btn variant="soft" disabled={!groupsLoaded || !db.timetable.some((t) => t.classId === classId && t.sectionId === sectionId)} onClick={() => setCopying(true)} title="Copy this timetable to other sections and grades"><Copy className="h-4 w-4" /> Copy to…</Btn>
           <Btn variant="gold" disabled={!groupsLoaded} onClick={() => setGenerating(true)}><Sparkles className="h-4 w-4" /> Generate</Btn>
         </PageHead>
@@ -2460,12 +2492,15 @@ export function TimetablePage() {
                   const e = entryFor(day, p);
                   const subj = e ? getSubject(db, e.subjectId) : null;
                   const teacher = e ? teacherName(classId, sectionId, e.subjectId) : "";
+                  const marking = blocking?.id === fmt.id ? blocking.keys : null;
+                  const blocked = marking ? marking.includes(blockKey(day, p)) : isBlocked(fmt, day, p);
                   return (
                     <td key={day} className={tdCls()}>
                       <button
-                        disabled={!canManage}
-                        onClick={() => setEditCell({ day, period: p })}
-                        className={`w-full cursor-pointer rounded-lg border px-2.5 py-2 text-left transition-all ${e ? "border-pine-200 bg-pine-50 hover:border-pine-400" : "border-dashed border-mist bg-paper/50 hover:border-pine-300"} disabled:cursor-not-allowed`}
+                        disabled={!canManage || (blocked && !marking && !e)}
+                        aria-pressed={marking ? blocked : undefined}
+                        onClick={() => marking ? toggleBlock(day, p) : setEditCell({ day, period: p })}
+                        className={`w-full cursor-pointer rounded-lg border px-2.5 py-2 text-left transition-all ${e ? "border-pine-200 bg-pine-50 hover:border-pine-400" : "border-dashed border-mist bg-paper/50 hover:border-pine-300"} ${blocked ? "!border-solid !border-rust-300 !bg-rust-50" : ""} disabled:cursor-not-allowed`}
                       >
                         {subj ? (
                           <>
@@ -2473,8 +2508,9 @@ export function TimetablePage() {
                             <span className="block text-[10.5px] text-soft">{teacher || "Unassigned"} · {e!.room}</span>
                           </>
                         ) : (
-                          <span className="text-[11.5px] text-soft/60">{canManage ? "+ Assign" : "Free period"}</span>
+                          <span className="text-[11.5px] text-soft/60">{blocked ? "Blocked" : marking ? "Tap to block" : canManage ? "+ Assign" : "Free period"}</span>
                         )}
+                        {blocked && subj && <span className="block text-[10.5px] font-bold text-rust-600 dark:text-ember-400">Blocked period</span>}
                       </button>
                     </td>
                   );
@@ -2721,6 +2757,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
   const [mode, setMode] = useState<"fill" | "rebuild">("fill");
   const [weekly, setWeekly] = useState<Record<string, number> | null>(null);
   const [seed, setSeed] = useState(1);
+  const [fillAll, setFillAll] = useState(true);
   const [draft, setDraft] = useState<ReturnType<typeof generateBest> | null>(null);
   const [view, setView] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2766,8 +2803,15 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
   const run = (sd: number) => {
     if (!weekly) return;
     const sections: GenSection[] = db.classes.filter((c) => grades.includes(c.id)).flatMap((c) => {
-      const slots = periodSlots(formatForClass(db, c.id)).flatMap((p, order) => days.map((d) => ({ day: d, period: p.period, order, span: lessonSpan(db, c.id, p.period)! })));
-      return c.sections.map((sec) => ({ classId: c.id, sectionId: sec.id, label: sectionLabel2(c.id, sec.id), slots }));
+      const f = formatForClass(db, c.id);
+      const slots = periodSlots(f).flatMap((p, order) => days.filter((d) => !isBlocked(f, d, p.period)).map((d) => ({ day: d, period: p.period, order, span: lessonSpan(db, c.id, p.period)! })));
+      // Subjects given a weekly number take the extra lessons; if none has one, all share equally.
+      const subs = subjectsOf(c.id);
+      const counted = subs.filter((sid) => (weekly[wk(c.id, sid)] ?? 0) > 0);
+      return c.sections.map((sec) => ({
+        classId: c.id, sectionId: sec.id, label: sectionLabel2(c.id, sec.id), slots,
+        fill: fillAll ? (counted.length ? counted : subs).map((sid) => ({ subjectId: sid, teacherId: teacherOf(c.id, sec.id, sid), weight: weekly[wk(c.id, sid)] || 1 })) : undefined,
+      }));
     });
     const fixed: GenFixed[] = db.timetable
       .filter((t) => !(mode === "rebuild" && grades.includes(t.classId)))
@@ -2801,7 +2845,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
   };
 
   const noTeacher = draft ? new Set(draft.placed.filter((l) => !teacherOf(l.classId, l.sectionId, l.subjectId)).map((l) => `${sectionLabel2(l.classId, l.sectionId)} ${getSubject(db, l.subjectId)?.name}`)) : new Set<string>();
-  const total = draft ? draft.placed.length + draft.unplaced.reduce((a, u) => a + u.missing, 0) : 0;
+  const total = draft ? draft.placed.length - draft.extra + draft.unplaced.reduce((a, u) => a + u.missing, 0) : 0;
 
   if (draft) {
     const [vc, vs] = view.split("|");
@@ -2820,7 +2864,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
           <Btn variant="soft" onClick={() => { const n = seed + 1; setSeed(n); run(n); }}><RotateCcw className="h-4 w-4" /> Try again</Btn>
           <Btn variant="gold" disabled={busy || !draft.placed.length} onClick={apply}><Check className="h-4 w-4" /> {busy ? "Applying…" : mode === "rebuild" ? "Replace and apply" : "Apply"}</Btn>
         </>}>
-        <p className="mb-3 text-[13px] font-semibold text-ink">{draft.placed.length} of {total} lessons placed{mode === "rebuild" ? " · existing lessons in the chosen grades will be replaced" : " · existing lessons are kept"}.</p>
+        <p className="mb-3 text-[13px] font-semibold text-ink">{draft.placed.length - draft.extra} of {total} lessons placed{draft.extra ? ` · ${draft.extra} extra to fill open periods` : ""}{draft.empty ? ` · ${draft.empty} open period${draft.empty > 1 ? "s" : ""} left empty (no free teacher or no subject)` : ""}{mode === "rebuild" ? " · existing lessons in the chosen grades will be replaced" : " · existing lessons are kept"}.</p>
         {draft.unplaced.length > 0 && (
           <div className="mb-3 rounded-lg border border-gold-200 bg-gold-100/60 px-3 py-2 text-[12px] text-gold-800">
             <p className="mb-1 font-semibold">Not placed</p>
@@ -2844,6 +2888,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
                   <td className="py-0.5 font-mono font-bold text-soft">P{p.period}</td>
                   {days.map((d) => {
                     const c = cellOf(d, p.period);
+                    if (!c && isBlocked(formatForClass(db, vc), d, p.period)) return <td key={d} className="p-0.5"><div className="rounded-md border border-mist bg-paper px-1.5 py-1 text-soft">Blocked</div></td>;
                     return <td key={d} className="p-0.5"><div className={`truncate rounded-md border px-1.5 py-1 ${c ? (c.isNew ? "border-gold-400 bg-gold-100/70" : "border-pine-200 bg-pine-50") : "border-dashed border-mist"} `}>{c?.subj?.name ?? "\u00a0"}</div></td>;
                   })}
                 </tr>
@@ -2872,13 +2917,17 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
           </button>
         ))}
       </div>
+      <label className="mb-4 flex cursor-pointer items-start gap-2 text-[12.5px] text-ink">
+        <input type="checkbox" className="mt-0.5" checked={fillAll} onChange={(e) => setFillAll(e.target.checked)} />
+        <span><span className="font-bold">Fill every open period</span><span className="block text-[11.5px] text-soft">Adds extra lessons beyond the weekly numbers. Blocked periods stay empty.</span></span>
+      </label>
       <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-soft">Lessons per week</p>
       {!weekly ? <SkeletonPanel rows={4} /> : (
         <div className="space-y-3">
           {db.classes.filter((c) => grades.includes(c.id)).map((c) => {
             const subs = subjectsOf(c.id);
             const sum = subs.reduce((a, sid) => a + (weekly[wk(c.id, sid)] ?? 0), 0);
-            const slots = periodSlots(formatForClass(db, c.id)).length * days.length;
+            const slots = periodSlots(formatForClass(db, c.id)).reduce((n, p) => n + days.filter((d) => !isBlocked(formatForClass(db, c.id), d, p.period)).length, 0);
             return (
               <div key={c.id} className="rounded-lg border border-mist p-2.5">
                 <p className="mb-1.5 flex items-center gap-2 text-[12.5px] font-bold text-ink">{c.name}
@@ -2921,7 +2970,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
 }
 
 type EditSlot = BellSlot & { orig: number | null };
-type EditFormat = { id: string; name: string; classIds: string[]; slots: EditSlot[]; isNew?: boolean };
+type EditFormat = { id: string; name: string; classIds: string[]; slots: EditSlot[]; blocked?: string[]; isNew?: boolean };
 
 /* Time formats: named period/break layouts, each linked to grades. Lessons
    follow their period when periods are reordered or removed. */
@@ -3003,6 +3052,11 @@ function TimeFormatsModal({ initialClassId, onClose }: { initialClassId: string;
         const nums = numbered(f);
         return {
           id: f.id, name: f.name.trim(), classIds: f.id === "default" ? [] : f.classIds,
+          blocked: (f.blocked ?? []).flatMap((k) => {
+            const [day, period] = k.split(":").map(Number);
+            const i = f.slots.findIndex((x) => x.kind === "period" && x.orig === period);
+            return i < 0 ? [] : [blockKey(day, nums[i])];
+          }),
           slots: f.slots.map((x, i): BellSlot => x.kind === "period"
             ? { kind: "period", period: nums[i], time: x.time, ...(x.end ? { end: x.end } : {}) }
             : { kind: "break", name: x.name!.trim(), time: x.time, ...(x.end ? { end: x.end } : {}) }),

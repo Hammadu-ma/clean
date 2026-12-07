@@ -825,17 +825,19 @@ export async function fetchFeeStudentSummaryAll(yearId: string, f: Pick<FeeStude
   return all;
 }
 
-export interface FeeRecordFilters { classId?: string; status?: string; method?: string; kind?: string; search?: string; page?: number; pageSize?: number }
+export interface FeeRecordFilters { classId?: string; status?: string; method?: string; kind?: string; receiver?: string; studentId?: string; search?: string; page?: number; pageSize?: number }
 export interface FeeRecordRow {
   fee_id: string; student_id: string; student_name: string; reg_no: string; class_name: string | null; label: string;
   amount: number; paid: number; remaining: number; status: "paid" | "partial" | "unpaid";
-  last_method: string | null; last_date: string | null; payments: number;
+  last_method: string | null; last_date: string | null; last_receiver?: string | null; payments: number;
+  pay_list?: { id: string | null; amount: number; method: string; date: string | null; receiver: string; reference: string | null }[] | null;
 }
 export interface FeeRecordsData {
   total: number;
   stats: { records: number; students: number; paid: number; partial: number; unpaid: number; billed: number; collected: number; outstanding: number };
   by_source: { src: string; count: number; total: number }[];
   by_class: { id: string | null; name: string; records: number }[];
+  receivers?: { name: string; count: number; total: number }[];
   rows: FeeRecordRow[];
 }
 /** One row per student fee with how it was paid, plus headline stats (database migration 0154). */
@@ -848,7 +850,7 @@ export function useFeeRecords(filters: FeeRecordFilters = {}) {
     enabled: Boolean(yearId), staleTime: STALE.list, placeholderData: keepPreviousData,
     queryFn: () => rpc<FeeRecordsData>("get_fee_records", {
       p_year_id: yearId, p_class_id: filters.classId ?? null, p_status: filters.status ?? null,
-      p_method: filters.method ?? null, p_kind: filters.kind ?? null, p_search: filters.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize,
+      p_method: filters.method ?? null, p_kind: filters.kind ?? null, p_receiver: filters.receiver ?? null, p_student_id: filters.studentId ?? null, p_search: filters.search?.trim() || null, p_limit: pageSize, p_offset: page * pageSize,
     }),
   });
   const total = query.data?.total ?? 0;

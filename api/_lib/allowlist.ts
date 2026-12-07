@@ -170,6 +170,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_status: { type: "string", optional: true, maxLength: 20 },
       p_method: { type: "string", optional: true, maxLength: 60 },
       p_kind: { type: "string", optional: true, maxLength: 10 },
+      p_receiver: { type: "string", optional: true, maxLength: 120 },
+      p_student_id: ID,
       p_limit: LIMIT, p_offset: OFFSET,
     },
   },

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Suspense } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3,
@@ -20,6 +20,15 @@ import { PreferencesMenu } from "./lib/PreferencesMenu";
 import { BottomNav } from "./BottomNav";
 import { formatCalendarDate, useCalendar } from "./lib/calendar";
 import type { AppNotification, Role, User as AppUser } from "./types";
+
+/** Lets a page swap the desktop sidebar for its own panel (portal into the returned element). */
+const SideSlotCtx = createContext<{ setActive: (v: boolean) => void; slotEl: HTMLElement | null }>({ setActive: () => {}, slotEl: null });
+export function useSideSlot(active: boolean): HTMLElement | null {
+  const c = useContext(SideSlotCtx);
+  const { setActive } = c;
+  useEffect(() => { setActive(active); return () => setActive(false); }, [active, setActive]);
+  return active ? c.slotEl : null;
+}
 
 interface NavItem {
   to: string;
@@ -267,6 +276,8 @@ export function AppShell() {
   const nav = useNavigate();
   const loc = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sideActive, setSideActive] = useState(false);
+  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
 
   // Menu list scroll: restore on every (re)mount, e.g. each time the drawer opens.
   // With nothing remembered yet (first visit) start at the current page, not the top.
@@ -477,8 +488,9 @@ export function AppShell() {
   );
 
   return (
+    <SideSlotCtx.Provider value={{ setActive: setSideActive, slotEl }}>
     <div className="min-h-screen max-w-full overflow-x-clip lg:pl-[240px]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden lg:block">{sideActive ? <div ref={setSlotEl} className="h-full w-[240px] bg-pine-950" /> : sidebar}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-pine-950/60" onClick={() => setMobileOpen(false)} />
@@ -580,6 +592,7 @@ export function AppShell() {
         </div>
       )}
     </div>
+    </SideSlotCtx.Provider>
   );
 }
 

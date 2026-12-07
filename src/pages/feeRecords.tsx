@@ -244,6 +244,9 @@ function StudentDetail({ student }: { student: PickedStudent }) {
   const paid = rows.reduce((a, r) => a + Number(r.paid), 0);
   const left = Math.max(billed - paid, 0);
   const pct = billed > 0 ? Math.min(100, Math.round((paid / billed) * 100)) : 0;
+  const payCount = rows.reduce((a, r) => a + Number(r.payments || 0), 0);
+  const lastDate = rows.reduce<string | null>((m, r) => (r.last_date && (!m || r.last_date > m) ? r.last_date : m), null);
+  const overall: "paid" | "partial" | "unpaid" = billed > 0 && left === 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
   return (
     <div className="space-y-4">
       <Panel className="anim-rise p-4 sm:p-5">
@@ -265,32 +268,48 @@ function StudentDetail({ student }: { student: PickedStudent }) {
         <p className="mt-1 text-right text-[11px] text-soft">{pct}% paid</p>
       </Panel>
 
-      {rows.length === 0 && <Panel><EmptyState icon={<Receipt className="h-5 w-5" />} title="No fees yet" body="This student has no fee records this year." /></Panel>}
-      {rows.map((r) => (
-        <Panel key={r.fee_id} className="anim-rise overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mist bg-paper/60 px-4 py-3">
-            <div className="flex items-center gap-2"><h4 className="text-[13.5px] font-bold text-ink">{r.label}</h4><Chip tone={STATUS_TONE[r.status]}>{r.status}</Chip></div>
-            <p className="text-[12px] tabular-nums text-soft">Total <b className="text-ink">{money(r.amount)}</b> · Paid <b className="text-pine-700">{money(r.paid)}</b> · Remain <b className={r.remaining > 0 ? "text-rust-700" : "text-soft"}>{money(r.remaining)}</b></p>
-          </div>
+      {rows.length === 0 ? <Panel><EmptyState icon={<Receipt className="h-5 w-5" />} title="No fees yet" body="This student has no fee records this year." /></Panel> : (
+        <Panel className="anim-rise overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px]">
-              <thead><tr><th className={thCls()}>Date</th><th className={`${thCls()} text-right`}>Amount</th><th className={thCls()}>Paid via</th><th className={thCls()}>Paid to</th><th className={thCls()}>Reference</th></tr></thead>
+            <table className="w-full min-w-[880px]">
+              <thead className="border-b border-mist bg-paper">
+                <tr>
+                  <th className={`${thCls()} w-12`}>#</th><th className={thCls()}>Fee</th>
+                  <th className={`${thCls()} text-right`}>Total</th><th className={`${thCls()} text-right`}>Paid</th><th className={`${thCls()} text-right`}>Remaining</th>
+                  <th className={thCls()}>Paid via</th><th className={thCls()}>Paid to</th><th className={thCls()}>Status</th><th className={thCls()}>Last payment</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-mist/70">
-                {(r.pay_list ?? []).map((p, i) => (
-                  <tr key={p.id ?? i}>
-                    <td className={`${tdCls()} whitespace-nowrap`}>{p.date ? fmtDate(p.date.slice(0, 10)) : "—"}</td>
-                    <td className={`${tdCls()} text-right font-semibold tabular-nums`}>{money(p.amount)}</td>
-                    <td className={tdCls()}>{methodLabel(p.method)}</td>
-                    <td className={`${tdCls()} whitespace-nowrap`}>{p.receiver && p.receiver !== "—" ? p.receiver : "—"}</td>
-                    <td className={`${tdCls()} text-soft`}>{p.reference || "—"}</td>
+                {rows.map((r, i) => (
+                  <tr key={r.fee_id} className="transition-colors hover:bg-pine-50/40">
+                    <td className={`${tdCls()} tabular-nums text-soft`}>{i + 1}</td>
+                    <td className={`${tdCls()} min-w-[180px] font-semibold text-ink`}>{r.label}</td>
+                    <td className={`${tdCls()} text-right tabular-nums`}>{money(r.amount)}</td>
+                    <td className={`${tdCls()} text-right tabular-nums`}>{money(r.paid)}</td>
+                    <td className={`${tdCls()} text-right font-semibold tabular-nums ${r.remaining > 0 ? "text-rust-700 dark:text-ember-300" : "text-soft"}`}>{money(r.remaining)}</td>
+                    <td className={`${tdCls()} whitespace-nowrap`}>{methodLabel(r.last_method)}{r.payments > 1 ? <span className="ml-1 text-[10.5px] text-soft">+{r.payments - 1}</span> : null}</td>
+                    <td className={`${tdCls()} whitespace-nowrap`}>{r.last_receiver && r.last_receiver !== "—" ? r.last_receiver : "—"}</td>
+                    <td className={tdCls()}><Chip tone={STATUS_TONE[r.status]}>{r.status}</Chip></td>
+                    <td className={`${tdCls()} whitespace-nowrap text-soft`}>{r.last_date ? fmtDate(r.last_date.slice(0, 10)) : "—"}</td>
                   </tr>
                 ))}
-                {(r.pay_list ?? []).length === 0 && <tr><td colSpan={5} className="px-4 py-5 text-center text-[12px] text-soft">No payments yet.</td></tr>}
               </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-gold-400 bg-gold-100 text-gold-800 dark:bg-gold-500/15 dark:text-gold-200">
+                  <td className={`${tdCls()} font-extrabold`} colSpan={2}>TOTAL <span className="ml-1 text-[11px] font-semibold opacity-70">{rows.length} fee{rows.length !== 1 ? "s" : ""}</span></td>
+                  <td className={`${tdCls()} text-right font-extrabold tabular-nums`}>{money(billed)}</td>
+                  <td className={`${tdCls()} text-right font-extrabold tabular-nums`}>{money(paid)}</td>
+                  <td className={`${tdCls()} text-right font-extrabold tabular-nums`}>{money(left)}</td>
+                  <td className={`${tdCls()} whitespace-nowrap font-bold`}>{payCount} payment{payCount !== 1 ? "s" : ""}</td>
+                  <td className={tdCls()}>—</td>
+                  <td className={tdCls()}><Chip tone={STATUS_TONE[overall]}>{overall}</Chip></td>
+                  <td className={`${tdCls()} whitespace-nowrap font-bold`}>{lastDate ? fmtDate(lastDate.slice(0, 10)) : "—"}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </Panel>
-      ))}
+      )}
     </div>
   );
 }

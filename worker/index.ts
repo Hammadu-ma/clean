@@ -26,6 +26,7 @@ const apiRoutes: Record<string, () => Promise<{ default: ApiHandler }>> = {
   "/api/auth/session": () => import("../api/auth/session"),
   "/api/auth/update-profile": () => import("../api/auth/update-profile"),
   "/api/health": () => import("../api/health"),
+  "/api/public-apply": () => import("../api/public-apply"),
   "/api/public-branding": () => import("../api/public-branding"),
   "/api/push/config": () => import("../api/push/config"),
   "/api/push/subscribe": () => import("../api/push/subscribe"),

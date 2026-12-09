@@ -14,6 +14,39 @@ interface Application {
   mother_name: string | null; previous_school: string | null;
   applying_class_id: string | null; class_name: string | null; note: string | null;
   reject_reason: string | null; student_id: string | null; reg_no?: string | null; created_at: string;
+  fee_amount?: number | null; bank_name?: string | null; payment_ref?: string | null; receipt_path?: string | null;
+}
+
+/** Turns the admission fee on the public form on or off and sets its amount. */
+function AdmissionFeePanel({ toast }: { toast: (m: string, tone?: "ok" | "warn") => void }) {
+  const [saved, setSaved] = useState<{ enabled: boolean; amount: number; accounts: number } | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const apply = (v: { enabled: boolean; amount: number; accounts: number }) => { setSaved(v); setEnabled(v.enabled); setAmount(v.amount ? String(v.amount) : ""); };
+  useEffect(() => { void callRpc<{ enabled: boolean; amount: number; accounts: number }>("get_admission_fee", {}).then(apply).catch(() => undefined); }, []);
+  if (!saved) return null;
+  const value = Number(amount) || 0;
+  const changed = enabled !== saved.enabled || value !== saved.amount;
+  const save = async () => {
+    setBusy(true);
+    try {
+      apply(await callRpc("set_admission_fee", { p_enabled: enabled, p_amount: value }, { unique: true }));
+      toast(enabled ? "Admission fee is on." : "Admission fee is off.", "ok");
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't save the fee.", "warn"); } finally { setBusy(false); }
+  };
+  return (
+    <Panel className="mb-4 p-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex h-10 cursor-pointer items-center gap-2 text-[13.5px] font-bold">
+          <input type="checkbox" className="h-4 w-4" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Charge an admission fee
+        </label>
+        <Field label="Amount (ETB)" className="w-40"><TextInput type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Btn variant="gold" busy={busy} disabled={!changed || (enabled && value <= 0)} onClick={save}>Save</Btn>
+      </div>
+      {enabled && saved.accounts === 0 && <p className="mt-2 text-[12px] text-rust-700">Add a school bank account first; the payment step stays hidden until there is one.</p>}
+    </Panel>
+  );
 }
 interface Listing { counts: Record<string, number>; rows: Application[] }
 
@@ -51,6 +84,7 @@ export function ApplicationsPage() {
   return (
     <div>
       <PageHead kicker="People" title="Applications" sub="Public admission applications waiting for review." />
+      <AdmissionFeePanel toast={toast} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Tabs
           active={tab}
@@ -104,6 +138,18 @@ export function ApplicationsPage() {
   );
 }
 
+function ReceiptLink({ id }: { id: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    fetch(`/api/public-apply?receipt=${encodeURIComponent(id)}`, { credentials: "same-origin" })
+      .then((r) => r.json()).then((j) => (j?.ok ? setUrl(j.url) : setFailed(true))).catch(() => setFailed(true));
+  }, [id]);
+  if (failed) return <p className="mt-3 text-[13px] text-rust-700">Couldn't open the receipt. Close this and try again.</p>;
+  if (!url) return <p className="mt-3 text-[13px] text-soft">Loading receipt…</p>;
+  return <a href={url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13.5px] font-bold underline">View payment receipt</a>;
+}
+
 function ReviewModal({ app, yearId, onClose, onDone, onError }: {
   app: Application; yearId: string | null; onClose: () => void; onDone: (msg: string) => Promise<void>; onError: (e: unknown) => void;
 }) {
@@ -134,6 +180,7 @@ function ReviewModal({ app, yearId, onClose, onDone, onError }: {
     ["Reference", app.ref_no], ["Gender", app.gender], ["Date of birth", app.dob ? fmtDate(app.dob.slice(0, 10)) : app.dob], ["Previous school", app.previous_school],
     ["Guardian", `${app.guardian_name}${app.guardian_relation ? ` (${app.guardian_relation})` : ""}`], ["Guardian phone", app.guardian_phone],
     ["Mother", app.mother_name], ["Email", app.email], ["Address", app.address], ["Applied for", app.class_name], ["Note", app.note],
+    ["Admission fee", app.fee_amount != null ? `${Number(app.fee_amount).toLocaleString("en-US")} ETB` : null], ["Paid into", app.bank_name ?? null], ["Transaction ref", app.payment_ref ?? null],
   ];
 
   return (
@@ -161,6 +208,8 @@ function ReviewModal({ app, yearId, onClose, onDone, onError }: {
           <div key={k} className="flex justify-between gap-4 py-1.5"><dt className="text-soft">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>
         ))}
       </dl>
+
+      {app.receipt_path && <ReceiptLink id={app.id} />}
 
       {!pending && (
         <p className="mt-4 text-[13px] text-soft">

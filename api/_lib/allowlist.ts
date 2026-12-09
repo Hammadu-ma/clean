@@ -689,6 +689,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
     rateLimit: 60,
     args: { p_status: { type: "string", optional: true, maxLength: 20 }, p_search: SEARCH, p_limit: LIMIT, p_offset: OFFSET },
   },
+  get_admission_fee: { read: true, args: {} },
+  set_admission_fee: { read: false, rateLimit: 20, args: { p_enabled: { type: "boolean" }, p_amount: { type: "number", min: 0, max: 1_000_000 } } },
   review_application: {
     read: false,
     rateLimit: 60,

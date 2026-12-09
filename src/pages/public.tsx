@@ -16,7 +16,9 @@ interface SiteContent {
   highlights?: { title: string; body: string }[];
   contact?: { phone?: string; email?: string; address?: string };
 }
+interface AdmissionFee { amount: number; accounts: { id: string; bankName: string; accountName: string; accountNumber: string; branch?: string; note?: string }[] }
 interface SiteMeta {
+  fee?: AdmissionFee | null;
   school: { name: string; motto: string | null; siteContent: SiteContent | null } | null;
   classes: { id: string; name: string }[];
 }
@@ -39,7 +41,7 @@ function usePublicSite() {
     let live = true;
     fetch("/api/public-apply?meta=1", { credentials: "same-origin" })
       .then((r) => r.json())
-      .then((j) => { if (live && j?.ok) setMeta({ school: j.school ?? null, classes: j.classes ?? [] }); else if (live) setFailed(true); })
+      .then((j) => { if (live && j?.ok) setMeta({ school: j.school ?? null, classes: j.classes ?? [], fee: j.fee ?? null }); else if (live) setFailed(true); })
       .catch(() => { if (live) setFailed(true); });
     apiPublicSchoolBranding().then((b) => { if (live) setBranding(b); });
     return () => { live = false; };
@@ -47,7 +49,7 @@ function usePublicSite() {
   const name = meta?.school?.name || branding?.schoolName || "Matif Mati Academy";
   const motto = meta?.school?.motto || branding?.motto || "";
   const content: SiteContent = meta?.school?.siteContent ?? {};
-  return { name, motto, content, classes: meta?.classes ?? [], loading: !meta && !failed };
+  return { name, motto, content, fee: meta?.fee ?? null, classes: meta?.classes ?? [], loading: !meta && !failed };
 }
 
 /* ---------------------------------------------------------- small pieces */
@@ -315,13 +317,35 @@ const STEPS = [
   { title: "Class", sub: "Choose the class you are applying for." },
   { title: "Review", sub: "Check everything before you submit." },
 ];
+const PAY_STEP = { title: "Payment", sub: "Pay the admission fee and upload the receipt." };
 
-async function postApplication(f: Form, elapsedMs: number): Promise<{ refNo: string; duplicate: boolean }> {
+interface Receipt { name: string; type: string; data: string }
+const MAX_RECEIPT_BYTES = 1_400_000;
+
+/** Photos are shrunk on the device so any phone picture fits; PDFs are sent as they are. */
+async function readReceipt(file: File): Promise<Receipt> {
+  let blob: Blob = file;
+  if (file.type.startsWith("image/")) {
+    const img = await createImageBitmap(file).catch(() => null);
+    if (!img) throw new Error("That picture couldn't be read. Try a JPG or PNG.");
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("That picture couldn't be read."))), "image/jpeg", 0.8));
+  } else if (file.type !== "application/pdf") throw new Error("Upload a photo or a PDF.");
+  if (blob.size > MAX_RECEIPT_BYTES) throw new Error("That file is too large. Upload a screenshot or a PDF under 1.4 MB.");
+  const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error("Couldn't read the file.")); r.readAsDataURL(blob); });
+  return { name: file.name, type: blob.type, data: url.slice(url.indexOf(",") + 1) };
+}
+
+async function postApplication(f: Form, elapsedMs: number, payment?: { bank_account_id: string; payment_ref: string; receipt: Receipt | null }): Promise<{ refNo: string; duplicate: boolean }> {
   const res = await fetch("/api/public-apply", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...f, elapsedMs }),
+    body: JSON.stringify({ ...f, ...payment, elapsedMs }),
   });
   const j = await res.json().catch(() => null);
   if (!res.ok || !j?.ok) throw new Error(j?.error?.message || "Could not submit your application. Please try again.");
@@ -353,7 +377,7 @@ function Seg({ value, onChange, options }: { value: string; onChange: (v: string
   );
 }
 
-function ApplyFrame({ name, step, children }: { name: string; step: number; children: ReactNode }) {
+function ApplyFrame({ name, step, steps, children }: { name: string; step: number; steps: typeof STEPS; children: ReactNode }) {
   useEffect(() => { document.title = `Apply · ${name}`; }, [name]);
   return (
     <div className="min-h-screen bg-[#faf9ff] lg:grid lg:grid-cols-[340px_1fr]">
@@ -365,7 +389,7 @@ function ApplyFrame({ name, step, children }: { name: string; step: number; chil
         </Link>
         <h2 className="relative mt-14 font-display text-3xl font-extrabold leading-tight tracking-tight">Apply for<br />admission</h2>
         <ol className="relative mt-10 space-y-6">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.title} className="flex items-start gap-3.5">
               <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold transition ${i < step ? "bg-gold-400 text-ind-950" : i === step ? "bg-white text-ind-700" : "border border-white/30 text-white/60"}`}>
                 {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
@@ -385,7 +409,7 @@ function ApplyFrame({ name, step, children }: { name: string; step: number; chil
           <Link to="/welcome" className="flex min-w-0 items-center gap-2"><img src={LOGO} alt="" className="h-8 w-8" /><span className="truncate font-display text-[14px] font-extrabold text-ind-900">{name}</span></Link>
           <Link to="/apply/status" className="shrink-0 text-[12.5px] font-semibold text-ind-600">Check status</Link>
         </div>
-        <div className="mx-5 h-1 overflow-hidden rounded-full bg-ind-100 lg:hidden"><div className="h-full rounded-full bg-gold-400 transition-all duration-500" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div>
+        <div className="mx-5 h-1 overflow-hidden rounded-full bg-ind-100 lg:hidden"><div className="h-full rounded-full bg-gold-400 transition-all duration-500" style={{ width: `${((step + 1) / steps.length) * 100}%` }} /></div>
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 py-8 lg:justify-center lg:py-14">{children}</div>
         <div className="hidden justify-end px-8 py-4 text-[12.5px] text-soft lg:flex"><Link to="/welcome" className="hover:text-ind-600">← Back to home</Link></div>
       </div>
@@ -394,7 +418,12 @@ function ApplyFrame({ name, step, children }: { name: string; step: number; chil
 }
 
 export function ApplyPage() {
-  const { name, content, classes } = usePublicSite();
+  const { name, content, classes, fee } = usePublicSite();
+  const steps = fee ? [...STEPS, PAY_STEP] : STEPS;
+  const [bankId, setBankId] = useState("");
+  const [payRef, setPayRef] = useState("");
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const account = fee?.accounts.find((a) => a.id === bankId) ?? (fee?.accounts.length === 1 ? fee.accounts[0] : undefined);
   const [sp] = useSearchParams();
   const open = content.admissionsOpen !== false;
   const [f, setF] = useState<Form>(() => ({ ...EMPTY, applying_class_id: sp.get("class") ?? "" }));
@@ -413,14 +442,15 @@ export function ApplyPage() {
     Boolean(f.guardian_name.trim() && phoneOk),
     true,
     true,
+    Boolean(account && receipt),
   ];
 
   const go = (n: number) => { setError(null); setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (step < STEPS.length - 1) { if (valid[step]) go(step + 1); return; }
+    if (step < steps.length - 1) { if (valid[step]) go(step + 1); return; }
     setBusy(true); setError(null);
-    try { setDone(await postApplication(f, Date.now() - startedAt.current)); }
+    try { setDone(await postApplication(f, Date.now() - startedAt.current, fee ? { bank_account_id: account?.id ?? "", payment_ref: payRef.trim(), receipt } : undefined)); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not submit."); }
     finally { setBusy(false); }
   };
@@ -471,10 +501,10 @@ export function ApplyPage() {
   ];
 
   return (
-    <ApplyFrame name={name} step={step}>
-      <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-gold-700">Step {step + 1} of {STEPS.length}</p>
-      <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-ind-900">{STEPS[step].title}</h1>
-      <p className="mt-1 text-[14.5px] text-soft">{STEPS[step].sub}</p>
+    <ApplyFrame name={name} step={step} steps={steps}>
+      <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-gold-700">Step {step + 1} of {steps.length}</p>
+      <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-ind-900">{steps[step].title}</h1>
+      <p className="mt-1 text-[14.5px] text-soft">{steps[step].sub}</p>
 
       <form onSubmit={submit} className="mt-7">
         {/* honeypot: hidden from people, irresistible to bots */}
@@ -542,6 +572,38 @@ export function ApplyPage() {
               ))}
             </div>
           )}
+          {step === 4 && fee && (
+            <>
+              <div className="flex items-center justify-between rounded-2xl bg-ind-600 px-5 py-4 text-white">
+                <span className="text-[13.5px] font-semibold">Admission fee</span>
+                <span className="font-display text-2xl font-extrabold tabular-nums">{fee.amount.toLocaleString("en-US")} ETB</span>
+              </div>
+              <div className="space-y-2" role="radiogroup" aria-label="Bank account">
+                <p className="text-[13px] font-semibold text-ink">Pay into one of these accounts</p>
+                {fee.accounts.map((a) => (
+                  <div key={a.id} className={`flex items-center gap-3 rounded-2xl border bg-white p-4 ${account?.id === a.id ? "border-ind-600 ring-1 ring-ind-600" : "border-ind-100"}`}>
+                    <button type="button" role="radio" aria-checked={account?.id === a.id} onClick={() => setBankId(a.id)} className="min-w-0 flex-1 text-left">
+                      <span className="block text-[14px] font-bold text-ink">{a.bankName}{a.branch ? ` · ${a.branch}` : ""}</span>
+                      <span className="block font-mono text-[15px] font-bold text-ind-700">{a.accountNumber}</span>
+                      <span className="block text-[12.5px] text-soft">{a.accountName}{a.note ? ` — ${a.note}` : ""}</span>
+                    </button>
+                    <button type="button" aria-label={`Copy ${a.bankName} account number`} className="rounded-full p-2 text-soft hover:bg-ind-50"
+                      onClick={() => { void navigator.clipboard?.writeText(a.accountNumber); setBankId(a.id); }}><Copy className="h-4 w-4" /></button>
+                  </div>
+                ))}
+              </div>
+              <Lbl label="Upload receipt" required>
+                <input type="file" accept="image/*,application/pdf" className={INPUT}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    setReceipt(null); setError(null);
+                    if (file) void readReceipt(file).then(setReceipt).catch((err: Error) => setError(err.message));
+                  }} />
+              </Lbl>
+              {receipt && <p className="-mt-3 text-[12.5px] font-semibold text-ind-700">Attached: {receipt.name}</p>}
+              <Lbl label="Transaction reference"><input className={INPUT} value={payRef} onChange={(e) => setPayRef(e.target.value)} maxLength={100} /></Lbl>
+            </>
+          )}
         </div>
 
         {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-[13.5px] font-medium text-red-700">{error}</p>}
@@ -550,9 +612,9 @@ export function ApplyPage() {
           <button type="button" onClick={() => go(step - 1)} disabled={step === 0 || busy}
             className="rounded-full px-4 py-2.5 text-[14px] font-semibold text-ind-700 transition hover:bg-ind-50 disabled:invisible">← Back</button>
           <button type="submit" disabled={!valid[step] || busy}
-            className={`inline-flex items-center gap-2 rounded-full px-7 py-3 text-[14.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${step === STEPS.length - 1 ? "bg-gold-400 text-ind-950 shadow-[0_8px_24px_-6px_rgba(238,183,63,0.7)] hover:bg-gold-300" : "bg-ind-600 text-white hover:bg-ind-700"}`}>
+            className={`inline-flex items-center gap-2 rounded-full px-7 py-3 text-[14.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${step === steps.length - 1 ? "bg-gold-400 text-ind-950 shadow-[0_8px_24px_-6px_rgba(238,183,63,0.7)] hover:bg-gold-300" : "bg-ind-600 text-white hover:bg-ind-700"}`}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {step === STEPS.length - 1 ? "Submit application" : "Continue"}
+            {step === steps.length - 1 ? "Submit application" : "Continue"}
             {!busy && <ArrowRight className="h-4 w-4" />}
           </button>
         </div>

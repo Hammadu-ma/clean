@@ -29,3 +29,6 @@ Most year-scoped tables use `year_id default current_year_id()`.
 - Admin: `/admin/applications` (`admissions.manage`) -> `list_applications` / `review_application` (approve calls `save_student`).
 - Landing content: `schools.site_content` jsonb `{admissionsOpen, about, highlights[{title,body}], contact{phone,email,address}}`; defaults used when empty.
 
+
+## Admission fee (0193)
+- `schools.site_content.admissionFee {enabled, amount}`, set on /admin/applications (`set_admission_fee`). When on and a bank account exists, `/apply` adds a Payment step; `api/public-apply.ts` stores the receipt in the private Supabase bucket `admission-receipts` (view: `?receipt=<application id>`).

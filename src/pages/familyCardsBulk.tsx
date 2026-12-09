@@ -40,7 +40,7 @@ export function BulkFamilyCardsModal({ event, card, ctx, logo, onClose }: {
   });
 
   const unicode = needsUnicodePrint(
-    card.heading, card.message, card.closing, ctx.school, ctx.place ?? "", ctx.event, ctx.time ?? "",
+    card.heading, card.message, card.closing, ctx.school, ctx.motto, ctx.date, ctx.place ?? "", ctx.event, ctx.time ?? "",
     ...chosen.flatMap((f) => [f.name, ...f.children.map((c) => c.firstName)]),
   );
 
@@ -58,7 +58,7 @@ export function BulkFamilyCardsModal({ event, card, ctx, logo, onClose }: {
         }
         const { loadSchoolLogo } = await import("../lib/pdfLogo");
         const pdfLogo = await loadSchoolLogo(db.settings);
-        const doc = buildFamilyCardSheets(chosen.map((f) => ({ card, ctx: ctxFor(f) })), pdfLogo);
+        const doc = await buildFamilyCardSheets(chosen.map((f) => ({ card, ctx: ctxFor(f) })), pdfLogo);
         if (mode === "download") {
           doc.save(`Family-cards-${event.title.replace(/[^\w]+/g, "-").slice(0, 40)}-${chosen.length}.pdf`);
           toast(`Downloaded ${chosen.length} card${chosen.length === 1 ? "" : "s"} (${Math.ceil(chosen.length / FAMILY_CARDS_PER_SHEET)} sheets).`);

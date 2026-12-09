@@ -154,7 +154,7 @@ ${CARD_CSS}
   return true;
 }
 
-/** True when the text uses characters the built-in PDF fonts can't draw (Amharic, Arabic, ...). */
+/** True when the text uses characters the built-in PDF fonts can't draw (Arabic etc.; Amharic is embedded). */
 export function needsUnicodePrint(...texts: string[]): boolean {
-  return texts.some((t) => /[^\u0000-\u00ff\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac]/.test(t));
+  return texts.some((t) => /[^\u0000-\u00ff\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac\u1200-\u139f]/.test(t));
 }

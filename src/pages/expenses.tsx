@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { getLang } from "../lib/i18n";
+import { formatCalendarDate } from "../lib/calendar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Coins, Download, FileDown, Pencil, Plus, Receipt, Settings2, Trash2, Undo2, X } from "lucide-react";
 import { useApp } from "../store";
@@ -24,7 +26,7 @@ const money = (v: unknown) => `${n(v).toLocaleString("en-US", { minimumFractionD
 const todayStr = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10); // Ethiopia is UTC+3
 const fmtDate = (d: string) => {
   const [y, m, day] = d.split("-").map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+  return formatCalendarDate(new Date(y, m - 1, day), { day: true, month: "short", year: true }, getLang());
 };
 
 const METHODS = ["Cash", "Bank transfer", "Telebirr", "Cheque", "Other"];

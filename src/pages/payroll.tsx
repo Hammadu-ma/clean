@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, Check, Copy, Download, FileDown, Pencil, Plus, Receipt, Search, Trash2, Wallet } from "lucide-react";
-import { useApp } from "../store";
+import { useApp, fmtDate } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { buildXlsx, downloadBlob } from "../lib/tabular";
@@ -624,7 +624,7 @@ export function MyPayslipsPage() {
           <Panel key={s.period} className="space-y-3 p-4">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">{monthLabel(s.period)}</h3>
-              <Chip tone="pine">Paid{s.paid_at ? ` · ${new Date(s.paid_at).toLocaleDateString("en-GB")}` : ""}</Chip>
+              <Chip tone="pine">Paid{s.paid_at ? ` · ${fmtDate(s.paid_at)}` : ""}</Chip>
             </div>
             <dl className="space-y-1.5 text-sm">
               <Row label="Base salary" value={money(s.base_salary)} />

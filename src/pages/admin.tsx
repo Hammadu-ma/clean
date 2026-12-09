@@ -389,7 +389,7 @@ export function AuditPage() {
         const activity = describe(a);
         const when = new Date(a.at);
         return [
-          when.toLocaleDateString(),
+          fmtDate(when.toISOString()),
           when.toLocaleTimeString(),
           a.userName,
           activity.meta.label,

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { DateField } from "../pickers";
+import { fmtDate } from "../store";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, BarChart3, BookOpen, CalendarCheck2, Check, ClipboardList, Copy, GraduationCap, HeartHandshake, Loader2, Mail, MapPin,
@@ -463,7 +465,7 @@ export function ApplyPage() {
 
   const cls = classes.find((c) => c.id === f.applying_class_id)?.name;
   const groups: { title: string; at: number; rows: [string, string][] }[] = [
-    { title: "Student", at: 0, rows: [["Name", [f.first_name, f.middle_name, f.last_name].filter(Boolean).join(" ")], ["Gender", f.gender], ["Date of birth", f.dob], ["Previous school", f.previous_school || "—"]] },
+    { title: "Student", at: 0, rows: [["Name", [f.first_name, f.middle_name, f.last_name].filter(Boolean).join(" ")], ["Gender", f.gender], ["Date of birth", f.dob ? fmtDate(f.dob) : "—"], ["Previous school", f.previous_school || "—"]] },
     { title: "Guardian", at: 1, rows: [["Name", `${f.guardian_name} (${f.guardian_relation})`], ["Phone", f.guardian_phone], ["Email", f.email || "—"], ["Address", f.address || "—"]] },
     { title: "Class", at: 2, rows: [["Applying for", cls || "Decide later"]] },
   ];
@@ -490,7 +492,7 @@ export function ApplyPage() {
               <Lbl label="Last name" required><input className={INPUT} value={f.last_name} onChange={on("last_name")} maxLength={60} autoComplete="family-name" /></Lbl>
               <Lbl label="Gender" required><Seg value={f.gender} onChange={(v) => put("gender", v)} options={["Male", "Female"]} /></Lbl>
               <div className="grid gap-5 sm:grid-cols-2">
-                <Lbl label="Date of birth" required><input type="date" className={INPUT} value={f.dob} max={new Date().toISOString().slice(0, 10)} onChange={on("dob")} /></Lbl>
+                <Lbl label="Date of birth" required><DateField cls={INPUT} value={f.dob} max={new Date().toISOString().slice(0, 10)} onPick={(v) => on("dob")({ target: { value: v } } as Parameters<ReturnType<typeof on>>[0])} ariaLabel="Date of birth" required /></Lbl>
                 <Lbl label="Previous school"><input className={INPUT} value={f.previous_school} onChange={on("previous_school")} maxLength={150} /></Lbl>
               </div>
             </>
@@ -605,7 +607,7 @@ export function ApplicationStatusPage() {
           <div className="anim-rise mt-6 rounded-2xl border border-ind-100 bg-white p-5">
             <p className="text-[13px] text-soft">{res.applicant} · <span className="font-mono">{res.refNo}</span></p>
             <span className={`mt-2 inline-block rounded-full px-3.5 py-1 text-[13px] font-bold ${tone}`}>{label}</span>
-            {res.status === "pending" && <p className="mt-3 text-[14px] leading-relaxed text-soft">Received on {new Date(res.submittedAt).toLocaleDateString()}. We will contact the guardian soon.</p>}
+            {res.status === "pending" && <p className="mt-3 text-[14px] leading-relaxed text-soft">Received on {fmtDate(res.submittedAt)}. We will contact the guardian soon.</p>}
             {res.status === "approved" && <p className="mt-3 text-[14px] leading-relaxed text-soft">Congratulations! The school office will contact you about registration and portal access.</p>}
             {res.status === "rejected" && res.reason && <p className="mt-3 text-[14px] leading-relaxed text-soft">Reason: {res.reason}</p>}
           </div>

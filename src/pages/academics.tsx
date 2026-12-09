@@ -11,15 +11,7 @@ import type {
   AcademicYear, BellFormat, BellSlot, AssessmentItem, AssessmentStructure, Assignment, AttendanceStatus, DB, FeeItem, Homework,
   PaymentMethod, PaymentRequest, SchoolClass, Section, Student, Submission, Subject, Term, TimetableEntry,
 } from "../types";
-import {
-  assessmentCalc, attendanceStats, childrenOf, describeSyncErrors, feeStats, fmt1, fmtDate, fullName, getClass,
-  getSubject, getTeacher, getYear, gradeFor, ordinal, sectionLabel, sectionShort, shortName,
-  structureRanks, structureWeightSum, studentAverage, studentOf, studentResults, studentsOf,
-  submissionFor, submissionStatus, teacherFor, teacherPairs, teacherStudentIds,
-  todayISO, uid, useApp, useLazyGroups,
-  fmtYear,
-  isWorkingDay, latestWorkingDay,
-} from "../store";
+import { assessmentCalc, attendanceStats, childrenOf, describeSyncErrors, feeStats, fmt1, fmtDate, fullName, getClass, getSubject, getTeacher, getYear, gradeFor, ordinal, sectionLabel, sectionShort, shortName, structureRanks, structureWeightSum, studentAverage, studentOf, studentResults, studentsOf, submissionFor, submissionStatus, teacherFor, teacherPairs, teacherStudentIds, todayISO, uid, useApp, useLazyGroups, fmtYear, isWorkingDay, latestWorkingDay, fmtStamp } from "../store";
 import { hasPermission, isSuperAdmin, pushAudit, pushNotifications } from "../rbac";
 import { WEEKDAYS } from "../data/seed";
 import { DEFAULT_PERIODS, requestMarksReopen, reviewMarksReopen } from "../lib/backend";
@@ -780,7 +772,7 @@ export function MarkEntryPage() {
           )}
           {canEdit && draftOffer && dirtyStudentIds.length === 0 && (
             <div className="flex flex-wrap items-center gap-3 border-b border-gold-200 bg-gold-100/50 px-4 py-2.5 text-[12.5px] sm:px-5">
-              <span className="text-ink">Unsaved marks from {new Date(draftOffer.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} were kept on this device.</span>
+              <span className="text-ink">Unsaved marks from {fmtStamp(new Date(draftOffer.at).toISOString())} were kept on this device.</span>
               <span className="ml-auto flex gap-2">
                 <Btn size="sm" variant="soft" onClick={() => { clearMarkDraft(structure.id); setDraftOffer(null); }}>Discard</Btn>
                 <Btn variant="gold" size="sm" onClick={() => { setPendingMarks(draftOffer.marks); setDraftOffer(null); }}>Restore</Btn>

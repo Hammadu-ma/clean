@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowRightLeft, BookMarked, BookOpen, Check, FileDown, ImagePlus, Library as LibraryIcon, Pencil, Plus,
   Search, ShoppingCart, Trash2, Undo2, Users, Wallet, X,
 } from "lucide-react";
-import { useApp } from "../store";
+import { useApp, fmtDate } from "../store";
 import { hasPermission } from "../rbac";
 import { useStudents } from "../lib/api";
 import {
@@ -25,7 +25,7 @@ import { CartDrawer, CartFab, CheckoutModal, OrderCard, OrderReviewModal, groupR
 
 const money = (n: number) => `ETB ${Number(n || 0).toLocaleString()}`;
 const isoIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const when = (iso: string | null) => (iso ? fmtDate(iso) : "—");
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
 
 function useDebounced<T>(value: T, ms = 300) {

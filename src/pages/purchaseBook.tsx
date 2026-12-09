@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { getLang } from "../lib/i18n";
+import { formatCalendarDate } from "../lib/calendar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban, ChevronLeft, ChevronRight, ClipboardList, Eye, FileDown, FileSpreadsheet, Pencil, Plus, Printer,
@@ -38,9 +40,9 @@ const money = (v: unknown) => `${num(v)} ETB`;
 const todayStr = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10); // Ethiopia is UTC+3
 const fmtDate = (d: string) => {
   const [y, m, day] = d.split("-").map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+  return formatCalendarDate(new Date(y, m - 1, day), { day: true, month: "short", year: true }, getLang());
 };
-const fmtStamp = (iso: string) => new Date(iso).toLocaleString("en-US", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const fmtStamp = (iso: string) => `${formatCalendarDate(new Date(iso), { day: true, month: "short", year: true }, getLang())}, ${new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 const PAGE_SIZE = 30;
 const PAY_OPTIONS = [

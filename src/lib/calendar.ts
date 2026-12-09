@@ -10,8 +10,8 @@ export type Calendar = "gregorian" | "ethiopian";
 const STORAGE_KEY = "app.calendar";
 
 function readCal(): Calendar {
-  try { if (localStorage.getItem(STORAGE_KEY) === "ethiopian") return "ethiopian"; } catch { /* ignore */ }
-  return "gregorian";
+  try { if (localStorage.getItem(STORAGE_KEY) === "gregorian") return "gregorian"; } catch { /* ignore */ }
+  return "ethiopian"; // default unless the user picked Gregorian
 }
 let current: Calendar = readCal();
 const listeners = new Set<() => void>();
@@ -26,7 +26,7 @@ export function useCalendar(): Calendar {
   return useSyncExternalStore(
     (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     () => current,
-    () => "gregorian" as Calendar,
+    () => "ethiopian" as Calendar,
   );
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, ClipboardList, Search, X } from "lucide-react";
-import { useApp } from "../store";
+import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { Btn, EmptyState, Field, Modal, PageHead, Panel, Select, Tabs, TextArea, TextInput } from "../ui";
@@ -82,7 +82,7 @@ export function ApplicationsPage() {
                     <span className="block truncate text-[14px] font-semibold text-ink">{fullName(a)}</span>
                     <span className="block text-[12px] text-soft">{a.ref_no} · {a.class_name || "No class chosen"} · {a.guardian_name} · {a.guardian_phone}</span>
                   </span>
-                  <span className="text-[12px] text-soft">{new Date(a.created_at).toLocaleDateString()}</span>
+                  <span className="text-[12px] text-soft">{fmtDate(a.created_at)}</span>
                   <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-bold capitalize ${TONE[a.status]}`}>{a.status}</span>
                 </button>
               </li>
@@ -131,7 +131,7 @@ function ReviewModal({ app, yearId, onClose, onDone, onError }: {
   };
 
   const rows: [string, string | null][] = [
-    ["Reference", app.ref_no], ["Gender", app.gender], ["Date of birth", app.dob], ["Previous school", app.previous_school],
+    ["Reference", app.ref_no], ["Gender", app.gender], ["Date of birth", app.dob ? fmtDate(app.dob.slice(0, 10)) : app.dob], ["Previous school", app.previous_school],
     ["Guardian", `${app.guardian_name}${app.guardian_relation ? ` (${app.guardian_relation})` : ""}`], ["Guardian phone", app.guardian_phone],
     ["Mother", app.mother_name], ["Email", app.email], ["Address", app.address], ["Applied for", app.class_name], ["Note", app.note],
   ];

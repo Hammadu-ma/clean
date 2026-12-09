@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { getLang } from "../lib/i18n";
+import { formatCalendarDate } from "../lib/calendar";
 import { useQueryClient } from "@tanstack/react-query";
 import { Printer, Save, Trash2, Users } from "lucide-react";
 import { Btn, Field, Modal, Select, TextArea, TextInput } from "../ui";
@@ -34,7 +36,7 @@ export function EventCardModal({ event, onClose }: { event: SchoolEvent; onClose
     school: db.settings.schoolName,
     motto: db.settings.motto,
     event: event.title,
-    date: new Date(event.date + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    date: formatCalendarDate(new Date(event.date + "T00:00:00"), { weekday: "long", day: true, month: "long", year: true }, getLang()),
     time: event.time,
     place: event.location,
     // A family sees their own name; staff see the generic wording.

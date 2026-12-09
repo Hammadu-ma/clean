@@ -107,7 +107,7 @@ function printStockSheet(items: StoreItem[]) {
     body{font:12px system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555}
     table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}th{background:#f1f1f1}
     td.n{text-align:right}td:nth-child(8),td:nth-child(9){min-width:70px}</style></head><body>
-    <h1>Store count sheet</h1><p>Printed ${new Date().toLocaleDateString()} · ${items.length} items</p>
+    <h1>Store count sheet</h1><p>Printed ${fmtDate(new Date().toISOString())} · ${items.length} items</p>
     <table><thead><tr><th>Item</th><th>Category</th><th>Location</th><th>Type</th><th>Total</th><th>Out</th><th>Should be on shelf</th><th>Counted</th><th>Note</th></tr></thead>
     <tbody>${rows}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();

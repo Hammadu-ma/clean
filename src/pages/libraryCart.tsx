@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
 import { ArrowLeft, ArrowRight, Banknote, BookOpen, Check, Clock, Copy, Landmark, Minus, Plus, ShoppingCart, Trash2, Upload, X } from "lucide-react";
-import { useApp } from "../store";
+import { useApp, fmtDate } from "../store";
 import { useStudents } from "../lib/api";
 import { useLibraryActions, useLibraryMyStudents, useOrderAmounts } from "../lib/library";
 import type { LibTx } from "../lib/library";
@@ -14,7 +14,7 @@ type Cart = ReturnType<typeof useLibraryCart>;
 type Person = { id: string; name: string };
 
 const money = (n: number) => `ETB ${Number(n || 0).toLocaleString()}`;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const when = (iso: string | null) => (iso ? fmtDate(iso) : "—");
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
 const maxCopies = (l: CartLine, mgr: boolean) => Math.max(1, Math.min(mgr ? 20 : 5, l.book.copiesAvailable));
 

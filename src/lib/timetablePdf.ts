@@ -1,4 +1,6 @@
 import type { Lang } from "./i18n";
+import { getLang } from "./i18n";
+import { formatCalendarDate } from "./calendar";
 import type { PdfLogo } from "./pdfLogo";
 import { addSchoolFonts } from "./purchaseSlipPdf";
 import { collectTexts, pdfDraw, type Draw } from "./pdfDraw";
@@ -182,7 +184,7 @@ function drawTimetable(d: Draw, s: TimetableSheet, m: TimetableMeta, T: typeof C
     line(x as number, sy, (x as number) + 75, sy, T.ink, 0.3);
     text(label as string, (x as number) + 37.5, sy + 4, 3.2, { bold: true, maxW: 75 });
   });
-  text(`${t.issued}: ${new Date().toLocaleDateString("en-GB")}`, W - M, H - 4, 2.6, { color: T.soft, align: "right" });
+  text(`${t.issued}: ${formatCalendarDate(new Date(), { day: true, month: "short", year: true }, getLang())}`, W - M, H - 4, 2.6, { color: T.soft, align: "right" });
 }
 
 /** One sheet on a canvas (the on-screen preview). */

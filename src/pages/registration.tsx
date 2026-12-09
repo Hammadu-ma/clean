@@ -9,7 +9,7 @@ import {
   Printer, Trash2, Upload, User, Users, X,
 } from "lucide-react";
 import type { Student, StudentDoc, User as UserAccount } from "../types";
-import { describeSyncErrors, fmtYear, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp } from "../store";
+import { describeSyncErrors, fmtYear, getClass, getSection, getYear, sectionLabel, todayISO, uid, useApp, fmtDate } from "../store";
 import { pushAudit } from "../rbac";
 import { Btn, Chip, Field, Modal, Panel, SchoolLogo, Select, TextArea, TextInput, UsernameConflictModal, checkboxCls } from "../ui";
 import { getDownloadDataUrl, isStorageConfigured, uploadFile, useSignedUrl } from "../lib/storage";
@@ -431,7 +431,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             </div>
             <div className="min-w-0">
               <p className="font-display text-[16px] font-extrabold text-ink">{f.firstName} {f.middleName} {f.lastName}</p>
-              <p className="font-mono text-[11.5px] text-soft">{f.regId || "ID assigned on save"} · {f.gender} · b. {f.dob}</p>
+              <p className="font-mono text-[11.5px] text-soft">{f.regId || "ID assigned on save"} · {f.gender} · b. {f.dob ? fmtDate(f.dob) : "—"}</p>
               <p className="mt-1 text-[12px] font-semibold text-pine-700 dark:text-mint-200">{sectionLabel(db, f.classId, f.sectionId)} · AY {fmtYear(activeYear)}</p>
             </div>
           </div>
@@ -439,7 +439,7 @@ export function RegistrationWizard({ student, onClose, onSaved }: WizardProps) {
             <p className="text-soft">Guardian <span className="float-right font-semibold text-ink">{f.gFather || "—"}</span></p>
             <p className="text-soft">Guardian phone <span className="float-right font-mono font-semibold text-ink">{f.gPhone || "—"}</span></p>
             <p className="text-soft">Admission no <span className="float-right font-mono font-semibold text-ink">{f.admNo || "assigned on save"}</span></p>
-            <p className="text-soft">Admitted <span className="float-right font-semibold text-ink">{f.admDate}</span></p>
+            <p className="text-soft">Admitted <span className="float-right font-semibold text-ink">{f.admDate ? fmtDate(f.admDate) : ""}</span></p>
             <p className="text-soft">Documents <span className="float-right font-semibold text-ink">{docs.length} attached</span></p>
           </div>
           {!isEdit && canCreateLogin && (

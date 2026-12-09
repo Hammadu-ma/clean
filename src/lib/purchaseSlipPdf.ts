@@ -1,4 +1,6 @@
 import type { jsPDF as JsPDF } from "jspdf";
+import { getLang } from "./i18n";
+import { formatCalendarDate } from "./calendar";
 import type { PdfLogo } from "./pdfLogo";
 import plex400Url from "../assets/fonts/plex-sans-400.ttf?url";
 import plex600Url from "../assets/fonts/plex-sans-600.ttf?url";
@@ -61,7 +63,7 @@ const RUST = "#a63f2f";
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const fmt = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtQty = (v: number) => (Number(v) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
-const fmtDate = (d: string) => { const [y, m, day] = d.split("-"); return `${day}/${m}/${y}`; };
+const fmtDate = (d: string) => { const [y, m, day] = d.split("-").map(Number); return formatCalendarDate(new Date(y, m - 1, day), { day: true, month: "short", year: true }, getLang()); };
 /** Paid so far on a line (purchase book only): the stored amount, else everything unless the slip is a loan. */
 export const linePaid = (l: SlipLine, loan: boolean) => r2(Math.min(l.paid ?? (loan ? 0 : lineTotal(l)), lineTotal(l)));
 export const lineTotal = (l: SlipLine) => l.line_total ?? r2(r2((Number(l.qty) || 0) * (Number(l.unit_price) || 0)) + r2(Number(l.additional) || 0));

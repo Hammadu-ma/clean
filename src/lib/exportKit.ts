@@ -1,4 +1,6 @@
 import { jsPDF } from "jspdf";
+import { getLang } from "./i18n";
+import { formatCalendarDate } from "./calendar";
 import { drawLogoTile, type PdfLogo } from "./pdfLogo";
 
 /** App theme colours (from src/index.css), reused so exports match the UI. */
@@ -40,7 +42,7 @@ export function drawThemedHeader(doc: jsPDF, schoolName: string, title: string, 
   doc.setFontSize(8);
   doc.setTextColor(225, 232, 228);
   doc.text(subtitle, w - 10, 10, { align: "right" });
-  doc.text(`Generated ${new Date().toLocaleDateString("en-GB")}`, w - 10, 16, { align: "right" });
+  doc.text(`Generated ${formatCalendarDate(new Date(), { day: true, month: "short", year: true }, getLang())}`, w - 10, 16, { align: "right" });
   doc.setTextColor(...rgb(HEX.ink));
   return 32;
 }

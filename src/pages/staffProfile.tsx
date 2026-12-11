@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Activity, BookOpen, CalendarCheck2, CreditCard, Info, Landmark, Layers, Package, UserRound, Wallet } from "lucide-react";
-import { Btn, Chip, EmptyState, Panel, SkeletonPanel, Tabs, tdCls, thCls } from "../ui";
+import { Btn, Chip, EmptyState, Panel, Tabs, tdCls, thCls, SkeletonProfile } from "../ui";
 import { fmtDate, fmtStamp, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { DAYS } from "../data/seed";
@@ -78,7 +78,7 @@ export function StaffProfilePage() {
   const [tab, setTab] = useState("overview");
   const [cardOpen, setCardOpen] = useState(false);
 
-  if (q.isPending) return <div className="mx-auto max-w-6xl"><SkeletonPanel rows={6} /></div>;
+  if (q.isPending) return <div className="mx-auto max-w-6xl"><SkeletonProfile /></div>;
   if (q.isError || !q.data) {
     return (
       <div className="mx-auto max-w-6xl">

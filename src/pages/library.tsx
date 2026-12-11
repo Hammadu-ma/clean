@@ -11,9 +11,7 @@ import {
   GRADES, fileToThumbnail, useLibraryActions, useLibraryBooks, useFeeSourceStats, useLibraryFamilies, useLibraryHistoryPeople, useLibraryPersonBooks, useLibraryMyStudents, useLibraryStaff, useLibrarySummary, useLibraryTransactions,
 } from "../lib/library";
 import type { Book, Family, HistPerson, HistView, LibKind, LibTx, StaffMember } from "../lib/library";
-import {
-  Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm,
-} from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonCards, SkeletonPanel, Stat, Tabs, TextArea, TextInput, useConfirm, SkeletonTable } from "../ui";
 import { callRpc } from "../lib/http";
 import { saveQuickPdf } from "../lib/quickPdf";
 import { AccessDenied } from "./Auth";
@@ -87,7 +85,7 @@ export function FeeSourceDetails({ yearId, only }: { yearId?: string | null; onl
       <Btn size="sm" variant="soft" onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</Btn>
       {open && (
         <Panel className="anim-rise mt-2 overflow-x-auto p-3">
-          {q.isPending ? <SkeletonPanel rows={3} /> : q.isError || !q.data ? (
+          {q.isPending ? <SkeletonTable bare rows={3} cols={4} /> : q.isError || !q.data ? (
             <p className="text-[12.5px] text-rust-600 dark:text-ember-400">{errMsg(q.error)}</p>
           ) : (
             <table className="w-full text-[13px]">
@@ -326,7 +324,7 @@ export function LibraryPage() {
           {mgr && <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold text-soft"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>}
         </div>
 
-        {books.isPending ? <SkeletonPanel rows={4} /> : books.isError ? (
+        {books.isPending ? <SkeletonTable rows={5} cols={5} /> : books.isError ? (
           <Panel><EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load the library" body={errMsg(books.error)} action={<Btn onClick={() => books.refetch()}>Try again</Btn>} /></Panel>
         ) : books.rows.length === 0 ? (
           <Panel><EmptyState icon={<LibraryIcon className="h-5 w-5" />} title="No books found" body={mgr ? "Add your first book to start building the catalog." : "Nothing matches your search."} action={mgr ? <Btn variant="gold" onClick={() => setEditBook("new")}><Plus className="h-4 w-4" /> Add book</Btn> : undefined} /></Panel>
@@ -437,7 +435,7 @@ export function LibraryPage() {
           </div>
         )}
         <Panel>
-          {txs.isPending ? <div className="p-4"><SkeletonPanel bare rows={4} /></div> : txs.isError ? (
+          {txs.isPending ? <SkeletonTable bare rows={5} cols={4} /> : txs.isError ? (
             <EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load" body={errMsg(txs.error)} action={<Btn onClick={() => txs.refetch()}>Try again</Btn>} />
           ) : txs.rows.length === 0 ? (
             <EmptyState icon={<BookMarked className="h-5 w-5" />} title={tab === "requests" ? "No pending requests" : tab === "bookloans" ? "No book loans" : tab === "loans" ? "Nothing borrowed" : "No activity yet"} body={tab === "mine" ? "Books you borrow or buy for your children appear here." : "Activity will show up here."} />

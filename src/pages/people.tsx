@@ -14,11 +14,7 @@ import {
   todayISO, uid, useApp, useLazyGroups,
   fmtYear,
 } from "../store";
-import {
-  Avatar, Btn, Chip, EmptyState, Field, Modal, TextArea, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows,
-  Stat, Tabs, TextInput, UserAvatar, UsernameConflictModal, tdCls, thCls, useConfirm,
-  checkboxCls,
-} from "../ui";
+import { Avatar, Btn, Chip, EmptyState, Field, Modal, TextArea, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows, Stat, Tabs, TextInput, UserAvatar, UsernameConflictModal, tdCls, thCls, useConfirm, checkboxCls, SkeletonProfile } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
 import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
 import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
@@ -508,7 +504,7 @@ export function StudentProfilePage() {
   if (detailQuery.isPending) {
     return (
       <div className="mx-auto max-w-6xl">
-        <SkeletonPanel rows={8} />
+        <SkeletonProfile />
       </div>
     );
   }

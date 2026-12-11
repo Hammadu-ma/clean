@@ -26,10 +26,7 @@ import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
 import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
 import { buildReportCardsPdf, type CardData, type CardSubject } from "../lib/reportCardPdf";
 import { shrinkPhoto } from "../lib/idCardPdf";
-import {
-  Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows,
-  Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm, Sheet,
-} from "../ui";
+import { Avatar, Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Ring, Select, SkeletonCards, SkeletonPanel, SkeletonRows, Stat, Tabs, TextArea, TextInput, checkboxCls, UserAvatar, tdCls, thCls, useConfirm, Sheet, SkeletonTable, SkeletonGrid, SkeletonForm } from "../ui";
 import { AccessDenied } from "./Auth";
 import { DeleteWithHistory } from "./deleteWithHistory";
 import { FeeSourceDetails } from "./library";
@@ -657,7 +654,7 @@ export function MarkEntryPage() {
       </div>
 
       {assessmentQuery.isPending ? (
-        <SkeletonPanel />
+        <SkeletonTable rows={8} cols={5} />
       ) : allowedStructures.length === 0 ? (
         <Panel className="anim-rise"><EmptyState icon={<Table2 className="h-5 w-5" />} title="No mark sheets yet" body={canManageStructures ? "Create a mark sheet: subject, semester and the assessments with their maximum marks and weights." : "Mark sheets appear here once the office sets them up for your subjects."} action={canManageStructures ? <Btn variant="gold" onClick={() => setEditStruct("new")}><Plus className="h-4 w-4" /> New mark sheet</Btn> : undefined} /></Panel>
       ) : !structure ? (
@@ -1422,7 +1419,7 @@ export function GradeConfigurationPage({ embedded }: { embedded?: boolean } = {}
         <div><p className="font-display text-[15px] font-bold text-ink">Percentage → Grade bands</p><p className="text-[11px] text-soft">Ranges are inclusive. Overlapping ranges are blocked by the database.</p></div>
         <Btn size="sm" variant="soft" onClick={add}><Plus className="h-3.5 w-3.5" /> Add grade</Btn>
       </div>
-      {!loaded ? <div className="p-6"><SkeletonPanel bare rows={5} /></div> : rows.length === 0 ? <EmptyState icon={<Settings2 className="h-5 w-5" />} title="No grade bands configured" body="Add your first percentage range for this academic year." action={<Btn variant="gold" onClick={add}><Plus className="h-4 w-4" /> Add grade</Btn>} /> : (
+      {!loaded ? <div className="p-6"><SkeletonTable bare rows={5} cols={3} /></div> : rows.length === 0 ? <EmptyState icon={<Settings2 className="h-5 w-5" />} title="No grade bands configured" body="Add your first percentage range for this academic year." action={<Btn variant="gold" onClick={add}><Plus className="h-4 w-4" /> Add grade</Btn>} /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left">
             <thead className="border-b border-mist bg-paper/60"><tr><th className={thCls()}>Min %</th><th className={thCls()}>Max %</th><th className={thCls()}>Grade</th><th className={thCls()}>Remark</th><th className={thCls()}></th></tr></thead>
@@ -2439,7 +2436,7 @@ export function TimetablePage() {
       )}
 
       {!groupsLoaded ? (
-        <SkeletonPanel rows={activePeriods.length} />
+        <SkeletonGrid rows={Math.max(activePeriods.length, 4)} />
       ) : (
       <Panel className="anim-rise overflow-x-auto">
         <table className="w-full min-w-[720px]">
@@ -2914,7 +2911,7 @@ function GenerateTimetableModal({ days, initialGrades, onClose, onShow }: { days
         <span><span className="font-bold">Fill every open period</span><span className="block text-[11.5px] text-soft">Adds extra lessons beyond the weekly numbers. Blocked periods stay empty.</span></span>
       </label>
       <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-soft">Lessons per week</p>
-      {!weekly ? <SkeletonPanel rows={4} /> : (
+      {!weekly ? <SkeletonForm rows={4} /> : (
         <div className="space-y-3">
           {db.classes.filter((c) => grades.includes(c.id)).map((c) => {
             const subs = subjectsOf(c.id);
@@ -4583,7 +4580,7 @@ export function ReportsPage() {
       </div>
 
       <Panel className="anim-rise overflow-hidden">
-        {report.isPending ? <SkeletonPanel rows={6} /> : report.error ? (
+        {report.isPending ? <SkeletonTable bare rows={6} cols={5} /> : report.error ? (
           <EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load this grade" body={(report.error as Error).message} />
         ) : periods.length === 0 ? (
           <EmptyState icon={<FileBarChart2 className="h-5 w-5" />} title={publishedOnly ? "Nothing published for this grade yet" : "No mark sheets for this grade yet"} body={publishedOnly ? "Untick “Published results only” to see marks still in progress." : "Results show here once mark sheets are set up and marks are entered."} />
@@ -5230,7 +5227,7 @@ function ReportCardBody({ student, publishedOnly, staff }: { student: Student; p
     return [x?.avg != null ? `Average ${fmt1(x.avg)}%` : "", x?.rank ? `Rank ${ordinal(x.rank)}${fig.size ? ` of ${fig.size}` : ""}` : ""].filter(Boolean).join(" · ");
   };
 
-  if (resultsQuery.isPending) return <SkeletonPanel rows={5} />;
+  if (resultsQuery.isPending) return <SkeletonTable rows={5} cols={5} />;
   if (resultsQuery.error) return <EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Results unavailable" body={(resultsQuery.error as Error).message || "Could not load this report card."} />;
 
   const empty = (

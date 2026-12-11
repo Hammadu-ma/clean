@@ -4,7 +4,7 @@ import { Banknote, ChevronLeft, ChevronRight, Receipt, Search, UserRound, Users,
 import { useApp, fmtDate } from "../store";
 import { useFeeRecords, useFeeStudentSummary } from "../lib/api";
 import { useSideCollapse, useSidePanelEl } from "../Layout";
-import { Btn, Chip, EmptyState, Field, Panel, Select, SkeletonCards, SkeletonPanel, Stat, TextInput } from "../ui";
+import { Btn, Chip, EmptyState, Field, Panel, Select, SkeletonCards, SkeletonPanel, Stat, TextInput, SkeletonTable } from "../ui";
 
 const thCls = () => "px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-soft whitespace-nowrap";
 const tdCls = () => "px-5 py-3.5 text-[13.5px] leading-relaxed align-middle";
@@ -77,7 +77,7 @@ function AllFees({ showStats, onOpenStudent }: { showStats: boolean; onOpenStude
       </div>
 
       {rec.isPending ? (
-        <><SkeletonCards n={4} /><SkeletonPanel rows={6} /></>
+        <><div className="mb-4"><SkeletonCards n={4} /></div><SkeletonTable rows={6} cols={5} /></>
       ) : rec.isError ? (
         <Panel className="p-6 text-center text-[13px] text-rust-700 dark:text-ember-300">
           {rec.error instanceof Error && rec.error.message ? rec.error.message : "Couldn't load fee records."}
@@ -218,7 +218,7 @@ function StudentsMode({ picked, onPick, onExit }: { picked: PickedStudent; onPic
 
 function StudentDetail({ student }: { student: PickedStudent }) {
   const rec = useFeeRecords({ studentId: student.id, pageSize: 200 });
-  if (rec.isPending) return <SkeletonPanel rows={5} />;
+  if (rec.isPending) return <SkeletonTable rows={5} cols={5} />;
   if (rec.isError) return <Panel className="p-6 text-center text-[13px] text-rust-700">Couldn't load this student's payments.<div className="mt-3"><Btn size="sm" variant="soft" onClick={() => void rec.refetch()}>Try again</Btn></div></Panel>;
   const rows = rec.data?.rows ?? [];
   const billed = rows.reduce((a, r) => a + Number(r.amount), 0);

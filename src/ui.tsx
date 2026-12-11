@@ -456,6 +456,124 @@ export function SkeletonPanel({ rows = 5, bare = false }: { rows?: number; bare?
   return bare ? list : <Panel className="p-4">{list}</Panel>;
 }
 
+/** Table-shaped loader: a header row plus rows of cells, for pages that are tables
+ *  (books, loans, store items, fee records, marks, reports). `bare` = no card. */
+export function SkeletonTable({ rows = 5, cols = 4, bare = false }: { rows?: number; cols?: number; bare?: boolean }) {
+  const grid = { gridTemplateColumns: `1.6fr repeat(${Math.max(cols - 1, 1)}, minmax(0, 1fr))` };
+  const body = (
+    <div>
+      <div className="grid gap-4 border-b border-mist/70 px-4 py-3" style={grid}>
+        {Array.from({ length: cols }).map((_, c) => <Skel key={c} className="h-2.5 w-14" />)}
+      </div>
+      {Array.from({ length: rows }).map((_, r) => (
+        <div key={r} className="grid items-center gap-4 border-t border-mist/70 px-4 py-3.5 first:border-t-0" style={grid}>
+          {Array.from({ length: cols }).map((__, c) => <Skel key={c} className={`h-3.5 ${c === 0 ? "w-3/4" : c === cols - 1 ? "w-12 rounded-full" : "w-2/3"}`} />)}
+        </div>
+      ))}
+    </div>
+  );
+  return bare ? body : <Panel className="overflow-hidden">{body}</Panel>;
+}
+
+/** Profile-page loader: dark identity banner (avatar, name, chips), the stat strip,
+ *  the tab bar, then a row of detail cards — mirrors the staff / student profile. */
+export function SkeletonProfile({ tiles = 4, tabs = 4 }: { tiles?: number; tabs?: number }) {
+  const onDark = "animate-pulse rounded-md bg-white/15";
+  return (
+    <div className="anim-rise">
+      <Panel className="overflow-hidden">
+        <div className="bg-pine-900 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            <div className="h-14 w-14 shrink-0 animate-pulse rounded-full bg-white/15 ring-4 ring-pine-700" />
+            <div className="min-w-0">
+              <div className={`${onDark} h-6 w-48 sm:w-64`} />
+              <div className="mt-2.5 flex gap-1.5">
+                <div className={`${onDark} h-5 w-16 !rounded-full`} />
+                <div className={`${onDark} h-5 w-20 !rounded-full`} />
+                <div className={`${onDark} h-5 w-14 !rounded-full`} />
+              </div>
+            </div>
+            <div className={`${onDark} ml-auto hidden h-8 w-24 sm:block`} />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-px bg-mist sm:grid-cols-4">
+          {Array.from({ length: tiles }).map((_, i) => (
+            <div key={i} className="bg-card px-4 py-3.5">
+              <Skel className="mb-2 h-2.5 w-20" />
+              <Skel className="h-6 w-14" />
+            </div>
+          ))}
+        </div>
+      </Panel>
+      <div className="mt-4 flex gap-2 overflow-hidden">
+        {Array.from({ length: tabs }).map((_, i) => <Skel key={i} className="h-8 w-24 shrink-0 !rounded-lg" />)}
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Panel key={i} className="p-4">
+            <Skel className="mb-4 h-3.5 w-24" />
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((__, j) => (
+                <div key={j} className="flex items-center justify-between gap-3">
+                  <Skel className="h-2.5 w-16" />
+                  <Skel className="h-3 w-28" />
+                </div>
+              ))}
+            </div>
+          </Panel>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Conversation loader: alternating incoming / outgoing message bubbles. */
+export function SkeletonChat({ rows = 6 }: { rows?: number }) {
+  const w = ["w-2/3", "w-1/2", "w-3/5", "w-2/5", "w-3/4", "w-1/2"];
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className={`flex ${i % 3 === 1 ? "justify-end" : "justify-start"}`}>
+          <Skel className={`h-10 max-w-[85%] !rounded-2xl ${w[i % w.length]}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Weekly timetable loader: weekday headers over period rows of lesson cells. */
+export function SkeletonGrid({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
+  const grid = { gridTemplateColumns: `3rem repeat(${cols}, minmax(0, 1fr))` };
+  return (
+    <Panel className="p-3">
+      <div className="grid gap-2" style={grid}>
+        <div />
+        {Array.from({ length: cols }).map((_, c) => <Skel key={c} className="mx-auto h-3 w-12" />)}
+        {Array.from({ length: rows }).map((_, r) => (
+          <div key={r} className="contents">
+            <Skel className="mx-auto h-3 w-6 self-center" />
+            {Array.from({ length: cols }).map((__, c) => <Skel key={c} className="h-14 !rounded-lg" />)}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/** Form loader: label + input pairs. */
+export function SkeletonForm({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i}>
+          <Skel className="mb-1.5 h-2.5 w-24" />
+          <Skel className="h-9 w-full !rounded-lg" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   const { t } = useTx();
   return (

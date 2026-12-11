@@ -12,7 +12,7 @@ import {
 } from "../rbac";
 import type { Announcement, Audience, Conversation, SchoolEvent, User } from "../types";
 import { useDevicePush } from "../lib/push";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, ROLE_META, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, ROLE_META, RoleBadge, Select, SkeletonPanel, SkeletonRows, Tabs, TextArea, TextInput, UserAvatar, tdCls, thCls, useConfirm, SkeletonChat } from "../ui";
 import { AccessDenied } from "./Auth";
 import { EventCardModal } from "./eventCards";
 import { useEventCards } from "../lib/api";
@@ -686,7 +686,7 @@ export function MessagesPage() {
 
   const threadBody = (
     <div ref={scrollRef} className="flex-1 overflow-y-auto bg-paper/50 px-3 py-4 sm:px-4">
-      {messagesQuery.isPending ? <SkeletonPanel rows={6} /> : threadRows.map((row) => row.kind === "date" ? (
+      {messagesQuery.isPending ? <SkeletonChat rows={6} /> : threadRows.map((row) => row.kind === "date" ? (
         <div key={row.key} className="my-3 flex items-center justify-center first:mt-0"><span className="rounded-full border border-mist bg-card/90 px-3 py-1 text-[10.5px] font-bold uppercase tracking-wide text-soft shadow-sm">{row.label}</span></div>
       ) : (() => {
         const m = row.m; const mine = m.senderId === currentUser?.id; const sender = m.senderId === other?.id ? other : null;

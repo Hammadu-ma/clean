@@ -9,7 +9,7 @@ import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { saveQuickPdf } from "../lib/quickPdf";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonPanel, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonPanel, Tabs, TextInput, UserAvatar, useConfirm, SkeletonTable } from "../ui";
 import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
@@ -331,7 +331,7 @@ export function StorePage() {
 
       {/* ------------------------------------------------------------ items */}
       {tab === "items" && (
-        items.isLoading ? <SkeletonPanel rows={4} />
+        items.isLoading ? <SkeletonTable rows={5} cols={5} />
         : !shownItems.length ? (
           <Panel>
             <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category || onlyLow ? "No items match" : "The store is empty"}
@@ -431,7 +431,7 @@ export function StorePage() {
 
       {/* ------------------------------------------------------------ loans */}
       {loanTab && (
-        loans.isLoading ? <SkeletonPanel rows={4} />
+        loans.isLoading ? <SkeletonTable rows={5} cols={5} />
         : !shownLoans.length ? (
           <Panel>
             <EmptyState icon={<PackageCheck className="h-5 w-5" />}
@@ -722,7 +722,7 @@ function HistoryView({ data, loading, outcome, period, page, onOutcome, onPeriod
         </Select>
       </div>
 
-      {loading ? <SkeletonPanel rows={4} />
+      {loading ? <SkeletonTable rows={5} cols={4} />
       : rows.length === 0 ? (
         <Panel>
           <EmptyState icon={<History className="h-5 w-5" />} title="No history for this filter"

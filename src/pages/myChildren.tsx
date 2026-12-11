@@ -1,5 +1,5 @@
 import { HeartHandshake } from "lucide-react";
-import { Chip, EmptyState, PageHead, Panel, SkeletonRows } from "../ui";
+import { Chip, EmptyState, PageHead, Panel, SkeletonPanel } from "../ui";
 import { useApp } from "../store";
 import { useMyChildren, type MyChild } from "../lib/api";
 
@@ -65,7 +65,7 @@ export function MyChildrenPage() {
         sub="Your children at this school — class, fees and attendance. Linked by the school office; your staff role and access are unchanged."
       />
       {q.isLoading ? (
-        <SkeletonRows rows={3} />
+        <SkeletonPanel rows={3} />
       ) : kids.length === 0 ? (
         <EmptyState icon={<HeartHandshake className="h-5 w-5" />} title="No children linked" body="If your child studies here, ask the school office to link them to your staff account." />
       ) : (

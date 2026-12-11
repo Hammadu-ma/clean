@@ -437,22 +437,23 @@ export function SkeletonCards({ n = 4 }: { n?: number }) {
 /** Full-panel loading placeholder for whichever page section is still
  *  waiting on its lazy group — a list of shimmering rows inside a Panel,
  *  standing in for whatever the real content (table, list, cards) will be. */
-export function SkeletonPanel({ rows = 5 }: { rows?: number }) {
-  return (
-    <Panel className="p-4">
-      <div className="flex flex-col gap-3">
-        {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3">
-            <Skel className="h-9 w-9 shrink-0 rounded-lg" />
-            <div className="flex-1">
-              <Skel className="mb-1.5 h-3 w-1/3" />
-              <Skel className="h-2.5 w-1/5" />
-            </div>
+export function SkeletonPanel({ rows = 5, bare = false }: { rows?: number; bare?: boolean }) {
+  const list = (
+    <div className="flex flex-col gap-3">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <Skel className="h-9 w-9 shrink-0 rounded-lg" />
+          <div className="flex-1">
+            <Skel className="mb-1.5 h-3 w-1/3" />
+            <Skel className="h-2.5 w-1/5" />
           </div>
-        ))}
-      </div>
-    </Panel>
+        </div>
+      ))}
+    </div>
   );
+  /** `bare`: rows only, no card — use inside a container that is already a Panel
+   *  so the loader isn't a card nested in a card. */
+  return bare ? list : <Panel className="p-4">{list}</Panel>;
 }
 
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {

@@ -437,7 +437,7 @@ export function LibraryPage() {
           </div>
         )}
         <Panel>
-          {txs.isPending ? <div className="p-4"><SkeletonPanel rows={4} /></div> : txs.isError ? (
+          {txs.isPending ? <div className="p-4"><SkeletonPanel bare rows={4} /></div> : txs.isError ? (
             <EmptyState icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load" body={errMsg(txs.error)} action={<Btn onClick={() => txs.refetch()}>Try again</Btn>} />
           ) : txs.rows.length === 0 ? (
             <EmptyState icon={<BookMarked className="h-5 w-5" />} title={tab === "requests" ? "No pending requests" : tab === "bookloans" ? "No book loans" : tab === "loans" ? "Nothing borrowed" : "No activity yet"} body={tab === "mine" ? "Books you borrow or buy for your children appear here." : "Activity will show up here."} />

@@ -729,7 +729,7 @@ export function MessagesPage() {
           ))}
         </div>
         <ul className="max-h-[600px] divide-y divide-mist/70 overflow-y-auto">
-          {conversationsQuery.isPending ? <li className="p-3"><SkeletonPanel rows={4} /></li> : <>
+          {conversationsQuery.isPending ? <li className="p-3"><SkeletonPanel bare rows={4} /></li> : <>
             {groups.map((g) => (
               <Fragment key={g.label}>
                 <li className="sticky top-0 z-[1] bg-paper/95 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-soft backdrop-blur-sm">{g.label}<span className="ml-1.5 font-mono text-soft/70">{g.items.length}</span></li>
@@ -959,7 +959,7 @@ export function NotificationsPage() {
       <Panel className="anim-rise overflow-hidden">
         <ul className="divide-y divide-mist/70">
           {!groupsLoaded ? (
-            <li className="p-3"><SkeletonPanel rows={4} /></li>
+            <li className="p-3"><SkeletonPanel bare rows={4} /></li>
           ) : (
           <>
           {list.map((n) => {
@@ -1068,7 +1068,7 @@ export function EventsPage() {
       <Panel className="anim-rise overflow-hidden">
         <ul className="divide-y divide-mist/70">
           {!groupsLoaded ? (
-            <li className="p-3"><SkeletonPanel rows={4} /></li>
+            <li className="p-3"><SkeletonPanel bare rows={4} /></li>
           ) : (
           <>
           {visible.map((e) => {

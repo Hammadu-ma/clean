@@ -1422,7 +1422,7 @@ export function GradeConfigurationPage({ embedded }: { embedded?: boolean } = {}
         <div><p className="font-display text-[15px] font-bold text-ink">Percentage → Grade bands</p><p className="text-[11px] text-soft">Ranges are inclusive. Overlapping ranges are blocked by the database.</p></div>
         <Btn size="sm" variant="soft" onClick={add}><Plus className="h-3.5 w-3.5" /> Add grade</Btn>
       </div>
-      {!loaded ? <div className="p-6"><SkeletonPanel rows={5} /></div> : rows.length === 0 ? <EmptyState icon={<Settings2 className="h-5 w-5" />} title="No grade bands configured" body="Add your first percentage range for this academic year." action={<Btn variant="gold" onClick={add}><Plus className="h-4 w-4" /> Add grade</Btn>} /> : (
+      {!loaded ? <div className="p-6"><SkeletonPanel bare rows={5} /></div> : rows.length === 0 ? <EmptyState icon={<Settings2 className="h-5 w-5" />} title="No grade bands configured" body="Add your first percentage range for this academic year." action={<Btn variant="gold" onClick={add}><Plus className="h-4 w-4" /> Add grade</Btn>} /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left">
             <thead className="border-b border-mist bg-paper/60"><tr><th className={thCls()}>Min %</th><th className={thCls()}>Max %</th><th className={thCls()}>Grade</th><th className={thCls()}>Remark</th><th className={thCls()}></th></tr></thead>

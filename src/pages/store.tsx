@@ -9,7 +9,7 @@ import { fmtDate, useApp } from "../store";
 import { hasPermission } from "../rbac";
 import { callRpc } from "../lib/http";
 import { saveQuickPdf } from "../lib/quickPdf";
-import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonRows, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
+import { Btn, Chip, EmptyState, Field, Modal, PageHead, Panel, Select, SkeletonPanel, Tabs, TextInput, UserAvatar, useConfirm } from "../ui";
 import { AccessDenied } from "./Auth";
 
 /* ------------------------------------------------------------------ types */
@@ -331,7 +331,7 @@ export function StorePage() {
 
       {/* ------------------------------------------------------------ items */}
       {tab === "items" && (
-        items.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        items.isLoading ? <SkeletonPanel rows={4} />
         : !shownItems.length ? (
           <Panel>
             <EmptyState icon={<Boxes className="h-5 w-5" />} title={q || category || onlyLow ? "No items match" : "The store is empty"}
@@ -389,7 +389,7 @@ export function StorePage() {
 
       {/* --------------------------------------------------------- borrowers */}
       {tab === "borrowers" && canManage && (
-        borrowers.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        borrowers.isLoading ? <SkeletonPanel rows={4} />
         : !borrowers.data?.length ? (
           <Panel>
             <EmptyState icon={<Users className="h-5 w-5" />} title={q ? "No one matches" : "Nobody has borrowed yet"}
@@ -431,7 +431,7 @@ export function StorePage() {
 
       {/* ------------------------------------------------------------ loans */}
       {loanTab && (
-        loans.isLoading ? <Panel><SkeletonRows rows={4} /></Panel>
+        loans.isLoading ? <SkeletonPanel rows={4} />
         : !shownLoans.length ? (
           <Panel>
             <EmptyState icon={<PackageCheck className="h-5 w-5" />}
@@ -664,7 +664,7 @@ function HistoryModal({ item, onClose }: { item: StoreItem; onClose: () => void 
   const moves = useQuery({ queryKey: ["store-moves", item.id], queryFn: () => callRpc<Move[]>("get_store_movements", { p_item: item.id, p_limit: 100 }) });
   return (
     <Modal title={item.name} kicker="Item history" onClose={onClose} footer={<Btn variant="soft" onClick={onClose}>Close</Btn>}>
-      {moves.isLoading ? <SkeletonRows rows={3} />
+      {moves.isLoading ? <SkeletonPanel bare rows={3} />
         : !moves.data?.length ? <p className="py-6 text-center text-[13px] text-soft">Nothing recorded for this item yet.</p>
         : (
           <ul className="divide-y divide-mist">
@@ -722,7 +722,7 @@ function HistoryView({ data, loading, outcome, period, page, onOutcome, onPeriod
         </Select>
       </div>
 
-      {loading ? <Panel><SkeletonRows rows={4} /></Panel>
+      {loading ? <SkeletonPanel rows={4} />
       : rows.length === 0 ? (
         <Panel>
           <EmptyState icon={<History className="h-5 w-5" />} title="No history for this filter"

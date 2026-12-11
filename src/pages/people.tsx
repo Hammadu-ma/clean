@@ -178,7 +178,7 @@ export function StudentsPage({ scoped }: { scoped?: boolean }) {
         </div>
 
         {studentsQuery.isPending && !rows.length ? (
-          <div className="p-3"><SkeletonPanel rows={6} /></div>
+          <div className="p-3"><SkeletonPanel bare rows={6} /></div>
         ) : rows.length === 0 ? (
           <EmptyState icon={<Users className="h-5 w-5" />} title="No students match" body={scoped ? "No students are linked to your account yet." : "Adjust the filters or register a new student."} />
         ) : (
@@ -1616,7 +1616,7 @@ export function DroppedStudentsPage() {
           </div>
         </div>
         {query.isPending && !rows.length ? (
-          <div className="p-3"><SkeletonPanel rows={5} /></div>
+          <div className="p-3"><SkeletonPanel bare rows={5} /></div>
         ) : rows.length === 0 ? (
           <EmptyState icon={<UserMinus className="h-5 w-5" />} title="No dropped students" body="Students you drop appear here until you reactivate them." />
         ) : (
@@ -3446,7 +3446,7 @@ export function FamiliesPage() {
         </div>
 
         {!loaded && shown.length === 0 ? (
-          <div className="p-3"><SkeletonRows rows={6} /></div>
+          <div className="p-3"><SkeletonPanel bare rows={6} /></div>
         ) : shown.length === 0 ? (
           <EmptyState
             icon={<Users className="h-5 w-5" />}
@@ -3530,7 +3530,7 @@ export function FamilyProfilePage() {
   if (!hasPermission(db, currentUser, "families.view")) {
     return <AccessDenied required="families.view" reason="Your role doesn't include this permission." />;
   }
-  if (!loaded) return <div className="mx-auto max-w-6xl"><SkeletonRows rows={6} /></div>;
+  if (!loaded) return <div className="mx-auto max-w-6xl"><SkeletonPanel rows={6} /></div>;
   if (!family) {
     return (
       <div className="mx-auto max-w-6xl">

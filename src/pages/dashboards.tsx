@@ -131,7 +131,7 @@ export function AdminDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/admin/timetable")}>Timetable <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {todayLessons.slice(0, 6).map((t) => {
@@ -263,7 +263,7 @@ export function TeacherDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/teacher/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {myLessons.sort((a, b) => a.period - b.period).map((t) => {
@@ -398,7 +398,7 @@ export function StudentDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/student/classes")}>My classes <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {myLessons.map((t) => {
@@ -429,7 +429,7 @@ export function StudentDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/student/grades")}>All grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {results.slice(0, 5).map(({ st, calc, subject }) => (
@@ -590,7 +590,7 @@ export function GuardianDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/guardian/grades")}>Full grades <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {results.slice(0, 6).map(({ st, calc, subject }) => (
@@ -639,7 +639,7 @@ export function GuardianDashboard() {
               <Btn variant="soft" size="sm" onClick={() => nav("/guardian/homework")}>All <ArrowRight className="h-3.5 w-3.5" /></Btn>
             </div>
             {!groupsLoaded ? (
-              <div className="p-3"><SkeletonPanel rows={3} /></div>
+              <div className="p-3"><SkeletonPanel bare rows={3} /></div>
             ) : (
             <ul className="divide-y divide-mist/70">
               {due.slice(0, 4).map((h) => (

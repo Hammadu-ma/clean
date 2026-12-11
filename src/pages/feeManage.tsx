@@ -161,7 +161,7 @@ function GroupDetailModal({ group, onClose, onCloseAll }: { group: FeeGroup; onC
       </div>
 
       <div className="mt-2 max-h-[40vh] overflow-auto rounded-lg border border-mist">
-        {students.isPending ? <div className="p-3"><SkeletonPanel rows={4} /></div> : shown.length === 0 ? (
+        {students.isPending ? <div className="p-3"><SkeletonPanel bare rows={4} /></div> : shown.length === 0 ? (
           <p className="p-4 text-center text-[12.5px] text-soft">No students.</p>
         ) : shown.map((s) => (
           <label key={s.feeItemId} className="flex cursor-pointer items-center gap-3 border-b border-mist px-3 py-2 last:border-b-0 hover:bg-pine-50/60">

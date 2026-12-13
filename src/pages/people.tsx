@@ -16,7 +16,8 @@ import {
 } from "../store";
 import { Avatar, Btn, Chip, EmptyState, Field, Modal, TextArea, PageHead, Panel, Ring, RoleBadge, Select, Skel, SkeletonPanel, SkeletonRows, Stat, Tabs, TextInput, UserAvatar, UsernameConflictModal, tdCls, thCls, useConfirm, checkboxCls, SkeletonProfile } from "../ui";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
-import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
+import { canReadReceipt, readReceipt, matchSchoolAccount, describeReading, type ReceiptReading } from "../lib/receiptOcr";
+import { ReceiptNote } from "../ReceiptNote";
 import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
 import { effectiveImageType } from "../lib/imageCompress";
 import { DeleteWithHistory } from "./deleteWithHistory";
@@ -1694,7 +1695,8 @@ function PayFeeModal({
   const [reading, setReading] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase | null>(null);
   const [scanDetail, setScanDetail] = useState("");
-  const [found, setFound] = useState<{ amount?: number; reference?: string } | null>(null);
+  const [found, setFound] = useState<ReceiptReading | null>(null);
+  const [matchWarn, setMatchWarn] = useState<string[]>([]);
 
   const outstanding = item.amount - item.paid;
   const account = accounts.find((a) => a.id === accountId);
@@ -1731,7 +1733,7 @@ function PayFeeModal({
     setPreviewUrl(
       next ? URL.createObjectURL(next) : null
     );
-    setFound(null);
+    setFound(null); setMatchWarn([]);
     if (next && canReadReceipt(next)) void scan(next);
   };
 
@@ -1742,12 +1744,15 @@ function PayFeeModal({
     let ok = false; let detail = "";
     try {
       const r = await readReceipt(f);
-      setFound({ amount: r.amount, reference: r.reference });
+      setFound(r);
       ok = Boolean(r.amount || r.reference);
-      detail = [r.amount ? `ETB ${r.amount.toLocaleString()}` : "", r.reference ? `ref ${r.reference}` : ""].filter(Boolean).join(" · ");
-      if (r.reference) setReference((cur) => (cur.trim() ? cur : r.reference!));
+      detail = describeReading(r, (n) => `ETB ${n.toLocaleString()}`);
+      if (r.reference && r.conf.reference !== "low") setReference((cur) => (cur.trim() ? cur : r.reference!));
+      const acc = matchSchoolAccount(r, accounts);
+      setMatchWarn(acc.warnings);
+      if (acc.account && acc.strength === "strong") setAccountId(acc.account.id);
     } catch {
-      setFound({});
+      setFound({ conf: {}, warnings: [], text: "" });
     } finally {
       const rest = 2400 - (Date.now() - t0);   // keep the scan visible for one full laser pass
       if (rest > 0) await new Promise((res) => setTimeout(res, rest));
@@ -1984,15 +1989,7 @@ function PayFeeModal({
               <p className="mt-1.5 text-[12px] font-semibold text-soft">Reading the receipt…</p>
             )}
             {file && !reading && found && (found.amount || found.reference) && (
-              <p className="mt-1.5 rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">
-                Read from the receipt: {found.amount ? <b>ETB {found.amount.toLocaleString()}</b> : "no amount"}
-                {found.reference ? <> · ref <b className="font-mono">{found.reference}</b></> : ""}. Please check it is right.
-                {found.amount && Math.abs(found.amount - outstanding) > 0.001 ? (
-                  <span className="block font-semibold text-rust-700 dark:text-ember-300">
-                    The receipt amount is different from the outstanding amount (ETB {outstanding.toLocaleString()}).
-                  </span>
-                ) : null}
-              </p>
+              <ReceiptNote r={found} money={(n) => `ETB ${n.toLocaleString()}`} warnings={[...matchWarn, ...(found.amount && Math.abs(found.amount - outstanding) > 0.001 ? [`The receipt amount is different from the outstanding amount (ETB ${outstanding.toLocaleString()}).`] : [])]} />
             )}
             {file && !reading && found && !found.amount && !found.reference && (
               <p className="mt-1.5 text-[12px] text-soft">Couldn't read this photo — please type the reference above.</p>

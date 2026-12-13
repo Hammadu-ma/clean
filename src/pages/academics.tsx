@@ -22,7 +22,8 @@ import { buildTimetablePdf, type TimetableSheet } from "../lib/timetablePdf";
 import { getLang } from "../lib/i18n";
 import { drawThemedHeader, drawThemedTable, newThemedDoc } from "../lib/exportKit";
 import { clearFeeReceipt, getDownloadUrl, getDownloadDataUrl, uploadFile, isStorageConfigured } from "../lib/storage";
-import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
+import { canReadReceipt, readReceipt, matchSchoolAccount, describeReading, canonicalBank, ETHIOPIAN_BANKS, type ReceiptReading } from "../lib/receiptOcr";
+import { ReceiptNote } from "../ReceiptNote";
 import { ScanOverlay, type ScanPhase } from "../ScanOverlay";
 import { buildReportCardsPdf, type CardData, type CardSubject } from "../lib/reportCardPdf";
 import { shrinkPhoto } from "../lib/idCardPdf";
@@ -5785,7 +5786,7 @@ const PAYMENT_METHODS: { id: PaymentMethod; label: string }[] = [
   { id: "cash", label: "Cash" },
   { id: "cheque", label: "Cheque" },
 ];
-const ETH_BANKS = ["Commercial Bank of Ethiopia", "Awash Bank", "Dashen Bank", "Bank of Abyssinia", "Wegagen Bank", "Cooperative Bank of Oromia", "Zemen Bank", "Hibret Bank"];
+const ETH_BANKS = ETHIOPIAN_BANKS;
 
 function methodLabel(m: PaymentMethod) { return PAYMENT_METHODS.find((x) => x.id === m)?.label ?? m; }
 
@@ -5805,7 +5806,8 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
   const [reading, setReading] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase | null>(null);
   const [scanDetail, setScanDetail] = useState("");
-  const [found, setFound] = useState<{ amount?: number; reference?: string } | null>(null);
+  const [found, setFound] = useState<ReceiptReading | null>(null);
+  const [matchWarn, setMatchWarn] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const cash = method === "cash";
   const amount = Number(amountStr) || 0;
@@ -5819,12 +5821,19 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
     const t0 = Date.now(); let ok = false; let detail = "";
     try {
       const r = await readReceipt(f);
-      setFound({ amount: r.amount, reference: r.reference });
+      setFound(r);
       ok = Boolean(r.amount || r.reference);
-      detail = [r.amount ? money(r.amount) : "", r.reference ? `ref ${r.reference}` : ""].filter(Boolean).join(" · ");
-      if (r.reference) setReference((cur) => (cur.trim() ? cur : r.reference!));
-      if (r.amount && r.amount <= outstanding + 0.001) setAmountStr((cur) => (cur.trim() ? cur : String(r.amount)));
-    } catch { setFound({}); } finally {
+      detail = describeReading(r, money);
+      const sure = (c?: string) => c === "high" || c === "medium";
+      if (r.reference && sure(r.conf.reference)) setReference((cur) => (cur.trim() ? cur : r.reference!));
+      if (r.amount && sure(r.conf.amount) && r.amount <= outstanding + 0.001) setAmountStr((cur) => (cur.trim() ? cur : String(r.amount)));
+      if (r.method && r.method !== method) setMethod(r.method);
+      const acc = matchSchoolAccount(r, accounts);
+      setMatchWarn(acc.warnings);
+      const bk = acc.account?.bankName ?? r.receiverBank;
+      const opt = bk ? bankNames.find((n) => canonicalBank(n) === canonicalBank(bk)) : undefined;
+      if (opt && (r.method ?? "bank_transfer") === "bank_transfer") setBank(opt);
+    } catch { setFound({ conf: {}, warnings: [], text: "" }); } finally {
       const rest = 2400 - (Date.now() - t0); if (rest > 0) await new Promise((res) => setTimeout(res, rest));
       setReading(false); setScanDetail(detail); setScanPhase(ok ? "success" : "fail");
       setTimeout(() => setScanPhase(null), ok ? 2200 : 2400);
@@ -5832,7 +5841,7 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
   };
   const pickFile = (next: File | null) => {
     if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
-    setFile(next); setPreviewUrl(next ? URL.createObjectURL(next) : null); setFound(null);
+    setFile(next); setPreviewUrl(next ? URL.createObjectURL(next) : null); setFound(null); setMatchWarn([]);
     if (next && !cash && canReadReceipt(next)) void scan(next);
   };
   const changeMethod = (m: PaymentMethod) => {
@@ -5850,7 +5859,7 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
       let note: string | null = null;
       if (file && isStorageConfigured) {
         const up = await uploadFile({ file, ownerType: "fee_receipt", ownerId: student.id, kind: "receipt" });
-        note = `Receipt file: ${file.name} (${up.key})`;
+        note = `Receipt file: ${file.name} (${up.key})${found?.date ? ` · receipt date ${found.date}` : ""}`;
       }
       const result = await recordFeePayment({ feeItemId: item.id, amount, method, reference: reference.trim() || null, bank: method === "bank_transfer" ? bank : null, paymentId: uid(), note });
       if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
@@ -5899,7 +5908,7 @@ function RecordPaymentModal({ item, student, onClose, onSaved }: { item: FeeItem
             )}
             {file && reading && <p className="mt-1.5 text-[12px] font-semibold text-soft">Reading the receipt…</p>}
             {file && !reading && found && (found.amount || found.reference) && (
-              <p className="mt-1.5 rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">Read from the receipt: {found.amount ? <b>{money(found.amount)}</b> : "no amount"}{found.reference ? <> · ref <b className="font-mono">{found.reference}</b></> : ""}. Please check it is right.{found.amount && found.amount > outstanding + 0.001 ? <span className="block font-semibold text-rust-700 dark:text-ember-300">The receipt amount is more than the outstanding balance — type the amount to record.</span> : null}</p>
+              <ReceiptNote r={found} money={money} warnings={[...matchWarn, ...(found.amount && found.amount > outstanding + 0.001 ? ["The receipt amount is more than the outstanding balance — type the amount to record."] : [])]} />
             )}
             {file && !reading && found && !found.amount && !found.reference && <p className="mt-1.5 text-[12px] text-soft">Couldn't read this photo — please type the amount and reference.</p>}
             {file && !canReadReceipt(file) && <p className="mt-1.5 text-[12px] text-soft">PDF receipts can't be read automatically — please type the amount and reference.</p>}

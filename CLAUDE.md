@@ -32,3 +32,8 @@ Most year-scoped tables use `year_id default current_year_id()`.
 
 ## Admission fee (0193)
 - `schools.site_content.admissionFee {enabled, amount}`, set on /admin/applications (`set_admission_fee`). When on and a bank account exists, `/apply` adds a Payment step; `api/public-apply.ts` stores the receipt in the private Supabase bucket `admission-receipts` (view: `?receipt=<application id>`).
+
+## Receipt scanner (`src/lib/receiptOcr.ts`)
+- On-device only (tesseract.js + jsQR, no AI). Reads amount, reference, date, bank/method, payer, receiver, reason; each key field has a confidence, forms pre-fill only medium/high.
+- Cross-checks: QR id, FT… ref encodes date (FT+YY+day-of-year), Awash id starts YYMMDDhhmm, total = amount+comm+VAT, amount in words, 2nd OCR pass merged. `matchSchoolAccount` picks the school bank account from the receiver tail/name.
+- Shared UI: `src/ReceiptNote.tsx`; used in academics (RecordPaymentModal), people (guardian pay), libraryCart.

@@ -5,7 +5,8 @@ import { useApp, fmtDate } from "../store";
 import { useStudents } from "../lib/api";
 import { useLibraryActions, useLibraryMyStudents, useOrderAmounts } from "../lib/library";
 import type { LibTx } from "../lib/library";
-import { canReadReceipt, readReceipt } from "../lib/receiptOcr";
+import { canReadReceipt, readReceipt, matchSchoolAccount, describeReading, type ReceiptReading } from "../lib/receiptOcr";
+import { ReceiptNote } from "../ReceiptNote";
 import type { CartLine, useLibraryCart } from "../lib/libraryCart";
 import { getDownloadUrl, isStorageConfigured, uploadFile } from "../lib/storage";
 import { Btn, Chip, Field, Modal, Select, TextArea, TextInput } from "../ui";
@@ -190,7 +191,8 @@ export function CheckoutModal({ cart, mgr, onClose }: { cart: Cart; mgr: boolean
   const [reading, setReading] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase | null>(null);
   const [scanDetail, setScanDetail] = useState("");
-  const [found, setFound] = useState<{ amount?: number; reference?: string } | null>(null);
+  const [found, setFound] = useState<ReceiptReading | null>(null);
+  const [matchWarn, setMatchWarn] = useState<string[]>([]);
   const [paidStr, setPaidStr] = useState("");                         // "" = the full total
 
   const accounts = db.settings.bankAccounts ?? [];
@@ -224,7 +226,7 @@ export function CheckoutModal({ cart, mgr, onClose }: { cart: Cart; mgr: boolean
   const pickFile = (next: File | null) => {
     if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
     setFile(next); setPreviewUrl(next ? URL.createObjectURL(next) : null);
-    setFound(null);
+    setFound(null); setMatchWarn([]);
     if (next && bank && canReadReceipt(next)) void scan(next);
   };
   /** Reads the amount + reference off the receipt photo and pre-fills the empty fields (the person can still edit). */
@@ -234,12 +236,15 @@ export function CheckoutModal({ cart, mgr, onClose }: { cart: Cart; mgr: boolean
     let ok = false; let detail = "";
     try {
       const r = await readReceipt(f);
-      setFound({ amount: r.amount, reference: r.reference });
+      setFound(r);
       ok = Boolean(r.amount || r.reference);
-      detail = [r.amount ? money(r.amount) : "", r.reference ? `ref ${r.reference}` : ""].filter(Boolean).join(" · ");
-      if (r.reference) setReference((cur) => (cur.trim() ? cur : r.reference!));
-      if (r.amount && r.amount <= total + 0.001) setPaidStr((cur) => (cur.trim() ? cur : String(r.amount)));
-    } catch { setFound({}); } finally {
+      detail = describeReading(r, money);
+      if (r.reference && r.conf.reference !== "low") setReference((cur) => (cur.trim() ? cur : r.reference!));
+      if (r.amount && r.conf.amount !== "low" && r.amount <= total + 0.001) setPaidStr((cur) => (cur.trim() ? cur : String(r.amount)));
+      const acc = matchSchoolAccount(r, accounts);
+      setMatchWarn(acc.warnings);
+      if (acc.account && acc.strength === "strong") setAccountId(acc.account.id);
+    } catch { setFound({ conf: {}, warnings: [], text: "" }); } finally {
       const rest = 2400 - (Date.now() - t0); if (rest > 0) await new Promise((res) => setTimeout(res, rest));   // keep the scan visible for one full laser pass
       setReading(false); setScanDetail(detail); setScanPhase(ok ? "success" : "fail");
       setTimeout(() => setScanPhase(null), ok ? 2200 : 2400);
@@ -437,10 +442,7 @@ export function CheckoutModal({ cart, mgr, onClose }: { cart: Cart; mgr: boolean
                 )}
                 {file && reading && <p className="mt-1.5 text-[12px] font-semibold text-soft">Reading the receipt…</p>}
                 {file && !reading && found && (found.amount || found.reference) && (
-                  <p className="mt-1.5 rounded-lg bg-pine-50 px-3 py-2 text-[12px] text-pine-800 dark:text-mint-100">
-                    Read from the receipt: {found.amount ? <b>{money(found.amount)}</b> : "no amount"}{found.reference ? <> · ref <b className="font-mono">{found.reference}</b></> : ""}. Please check it is right.
-                    {found.amount && found.amount > total + 0.001 ? <span className="block font-semibold text-rust-700 dark:text-ember-300">The receipt amount is more than the order total — type the amount you want to pay.</span> : null}
-                  </p>
+                  <ReceiptNote r={found} money={money} warnings={[...matchWarn, ...(found.amount && found.amount > total + 0.001 ? ["The receipt amount is more than the order total — type the amount you want to pay."] : [])]} />
                 )}
                 {file && !reading && found && !found.amount && !found.reference && <p className="mt-1.5 text-[12px] text-soft">Couldn't read the amount from this photo — please type it above.</p>}
                 {file && !canReadReceipt(file) && <p className="mt-1.5 text-[12px] text-soft">PDF receipts can't be read automatically — please type the amount and reference.</p>}

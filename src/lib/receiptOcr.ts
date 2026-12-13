@@ -209,6 +209,8 @@ function stripNoise(line: string): string {
   return line
     .replace(/\b20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, " ")
     .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.]20\d{2}\b/g, " ")
+    .replace(/\b[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+20\d{2}\b/g, " ")
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?[\s-]+[A-Za-z]{3,9}\.?,?[\s-]+20\d{2}\b/g, " ")
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?/gi, " ")
     .replace(/\bF[T7][0-9A-Z]{8,12}\b/gi, " ")
     .replace(/\bETB[-–]\s?\d{3,6}\b/gi, " ACCT ")
@@ -307,7 +309,7 @@ function pickAmount(lines: string[], text: string): { amount?: number; amounts?:
   const lonely = ranked.every((c) => c === top || c.score < 5);   // nothing else on the receipt looks like the paid amount
   const conf: Conf = top.score >= 9 && (corroborated || lonely) ? "high" : top.score >= 5 ? "medium" : "low";
   const runnerUp = ranked[1];
-  const amounts = ranked.filter((c) => c.score >= 4).map((c) => num2(c.v));
+  const amounts = ranked.filter((c) => c.score >= 5).map((c) => num2(c.v));
   return { amount: num2(top.v), amounts, conf: runnerUp && runnerUp.score >= top.score - 0.5 && runnerUp.v !== top.v && conf !== "high" ? "low" : conf };
 }
 

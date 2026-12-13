@@ -648,6 +648,8 @@ export const RPC_ALLOWLIST: Record<string, RpcSpec> = {
       p_year_id: ID,
     },
   },
+  list_fee_requests: { read: true, rateLimit: 120, args: { p_status: { type: "string", optional: true, maxLength: 16 } } },
+  review_fee_request: { read: false, rateLimit: 60, args: { p_id: { type: "string", maxLength: 64 }, p_decision: { type: "string", maxLength: 16 }, p_note: { type: "string", optional: true, maxLength: 500 } } },
   delete_fee_item: {
     read: false,
     rateLimit: 60,

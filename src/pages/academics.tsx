@@ -31,6 +31,8 @@ import { AccessDenied } from "./Auth";
 import { DeleteWithHistory } from "./deleteWithHistory";
 import { FeeSourceDetails } from "./library";
 import { FeeRecordsTab } from "./feeRecords";
+import { FeeApprovalsCard } from "./feeApprovals";
+import { isPendingFee } from "../lib/feeRequests";
 import { FeeGroupsModal, FeeWhitelistModal, EditFeeItemModal } from "./feeManage";
 import { formatsOf, formatForClass, periodSlots, lessonSpan, blockKey, isBlocked } from "../lib/bell";
 import { generateBest, type GenDemand, type GenFixed, type GenSection } from "../lib/ttgen";
@@ -5533,6 +5535,7 @@ export function FeesPage() {
 
       <div className="mb-4"><Tabs tabs={[{ id: "ledgers", label: "Ledgers" }, { id: "fees", label: "Fees" }]} active={feesTab} onChange={(id) => setFeesTab(id as "ledgers" | "fees")} /></div>
 
+      <FeeApprovalsCard />
       {feesTab === "fees" ? <FeeRecordsTab showStats={canAnalyze} /> : <>
       {feeQuery.isPending ? (
         <>{canAnalyze && <div className="anim-rise mb-4"><SkeletonCards n={3} /></div>}<SkeletonPanel rows={6} /></>
@@ -5599,6 +5602,7 @@ export function FeesPage() {
  *  separate individual flow. */
 function BulkFeeModal({ onClose }: { onClose: () => void }) {
   const { db, currentUser, toast, yearId } = useApp();
+  const qc = useQueryClient();
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState(0);
   const [win, setWin] = useState<FeeWindowValue>(emptyWindow(todayISO()));
@@ -5617,6 +5621,7 @@ function BulkFeeModal({ onClose }: { onClose: () => void }) {
     try {
       const result = await bulkCreateFeeItems({ yearId, classId: classId || null, sectionId: sectionId || null, label: label.trim(), amount, dueDate: win.to, dueFrom: win.from || null, penaltyPerDay: win.penalty });
       if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
+      if (isPendingFee(result)) { void qc.invalidateQueries({ queryKey: ["fee-requests"] }); toast(`"${label.trim()}" was sent for approval. It will be billed once someone with the approve permission accepts it.`); onClose(); return; }
       const count = Number((result as any)?.created ?? 0);
       toast(`Added "${label.trim()}" to ${count} student${count !== 1 ? "s" : ""}.`);
       onClose();
@@ -5926,6 +5931,7 @@ function FeeLedgerModal({ student, canManage, className, onClose }: { student: S
   const { db, toast, currentUser, yearId } = useApp();
   const confirm = useConfirm();
   const ledgerQuery = useFeeLedger(student.id);
+  const qc = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState(0);
@@ -5950,6 +5956,7 @@ function FeeLedgerModal({ student, canManage, className, onClose }: { student: S
     try {
       const result = await createFeeItem({ id: uid(), studentId: student.id, label: label.trim(), amount, dueDate: win.to, dueFrom: win.from || null, penaltyPerDay: win.penalty, yearId });
       if ((result as any)?.error) { toast((result as any).error, "warn"); return; }
+      if (isPendingFee(result)) { void qc.invalidateQueries({ queryKey: ["fee-requests"] }); toast("Sent for approval — it will be added once someone with the approve permission accepts it."); setAddOpen(false); setLabel(""); setAmount(0); return; }
       await Promise.all([ledgerQuery.refetch(), windowsQuery.refetch()]);
       toast("Fee item added.");
       setAddOpen(false); setLabel(""); setAmount(0);

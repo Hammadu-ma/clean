@@ -55,6 +55,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { id: "fees.view", name: "View fees", description: "See fee ledgers.", category: "Fees" },
   { id: "fees.view_children", name: "View children's fees", description: "See and pay fees for registered children.", category: "Fees" },
   { id: "fees.manage", name: "Manage fees", description: "Record payments and adjust fees.", category: "Fees" },
+  { id: "fees.approve", name: "Approve added fees", description: "Add fees without approval, and approve or reject fees other staff added. Without it, a fee added by someone with Manage fees stays pending until approved.", category: "Fees" },
   { id: "fees.analysis", name: "View payment analysis", description: "See school-wide billed, collected and outstanding totals and the library vs school fee breakdown.", category: "Fees" },
   { id: "expenses.view", name: "View expenses", description: "See the school expense ledger and summaries.", category: "Expenses" },
   { id: "expenses.manage", name: "Manage expenses", description: "Record, edit and void school expenses.", category: "Expenses" },
@@ -105,7 +106,7 @@ export const permDef = (id: string) => PERMISSION_CATALOG.find((p) => p.id === i
 export const ALL_PERMISSION_IDS = PERMISSION_CATALOG.map((p) => p.id);
 
 /** Not given to any role by default — only the Super Admin has them until one is granted in Roles & permissions. */
-export const SUPER_ADMIN_ONLY = ["roles.manage", "fees.analysis", "devices.track", "devices.manage"];
+export const SUPER_ADMIN_ONLY = ["roles.manage", "fees.analysis", "fees.approve", "devices.track", "devices.manage"];
 
 export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   superadmin: ["*"],

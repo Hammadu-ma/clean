@@ -16,6 +16,8 @@ export type Conf = "high" | "medium" | "low";
 export type ReceiptMethod = "telebirr" | "cbe_birr" | "bank_transfer";
 export interface ReceiptReading {
   amount?: number;
+  /** Every plausible paid amount on the receipt, best first (the first is `amount`). */
+  amounts?: number[];
   reference?: string;
   /** ISO date (YYYY-MM-DD) the payment was made, as printed on the receipt. */
   date?: string;
@@ -232,7 +234,7 @@ export function wordsToNumber(s: string): number | undefined {
   return seen ? total + cur : undefined;
 }
 
-function pickAmount(lines: string[], text: string): { amount?: number; conf?: Conf } {
+function pickAmount(lines: string[], text: string): { amount?: number; amounts?: number[]; conf?: Conf } {
   type C = { v: number; score: number; hits: number };
   const cands = new Map<number, C>();
   const all: number[] = [];
@@ -305,7 +307,8 @@ function pickAmount(lines: string[], text: string): { amount?: number; conf?: Co
   const lonely = ranked.every((c) => c === top || c.score < 5);   // nothing else on the receipt looks like the paid amount
   const conf: Conf = top.score >= 9 && (corroborated || lonely) ? "high" : top.score >= 5 ? "medium" : "low";
   const runnerUp = ranked[1];
-  return { amount: num2(top.v), conf: runnerUp && runnerUp.score >= top.score - 0.5 && runnerUp.v !== top.v && conf !== "high" ? "low" : conf };
+  const amounts = ranked.filter((c) => c.score >= 4).map((c) => num2(c.v));
+  return { amount: num2(top.v), amounts, conf: runnerUp && runnerUp.score >= top.score - 0.5 && runnerUp.v !== top.v && conf !== "high" ? "low" : conf };
 }
 
 /* ───────────────────────── parties ───────────────────────── */
@@ -385,7 +388,7 @@ export function parseReceiptText(raw: string): Parsed {
   const warnings: string[] = [];
   const conf: Parsed["conf"] = {};
 
-  const { amount, conf: amountConf } = pickAmount(lines, text);
+  const { amount, amounts, conf: amountConf } = pickAmount(lines, text);
   if (amount) { conf.amount = amountConf; }
 
   const refs = refCandidates(lines, text);
@@ -426,7 +429,7 @@ export function parseReceiptText(raw: string): Parsed {
   if (reference) conf.reference = refConf;
   if (date) conf.date = dateConf;
   return {
-    amount, reference, date: date ? iso(date.y, date.m, date.d) : undefined, time: date?.time,
+    amount, amounts, reference, date: date ? iso(date.y, date.m, date.d) : undefined, time: date?.time,
     bank, method, ...parties, conf, warnings,
   };
 }
@@ -442,6 +445,7 @@ export function mergeReadings(a: Parsed, b: Parsed): Parsed {
     else if (rank[b.conf[k] ?? "low"] > rank[a.conf[k] ?? "low"]) { (out as any)[k] = bv; out.conf[k] = b.conf[k]; }
     else if (rank[b.conf[k] ?? "low"] === rank[a.conf[k] ?? "low"] && rank[a.conf[k] ?? "low"] >= 1) { out.conf[k] = "low"; out.warnings.push(`Two reads of the receipt disagree on the ${k} — please check it.`); }
   }
+  if (a.amounts || b.amounts) out.amounts = [...new Set([...(out.amount !== undefined ? [out.amount] : []), ...(a.amounts ?? []), ...(b.amounts ?? [])])];
   for (const k of ["time", "bank", "method", "receiverBank", "payer", "payerAccount", "receiver", "receiverAccount", "reason"] as const) if (out[k] === undefined && b[k] !== undefined) (out as any)[k] = b[k];
   return out;
 }
